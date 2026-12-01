@@ -196,6 +196,7 @@ export function evaluateAssemblyPolicy(assembly: Assembly, policy: EditPolicy = 
       'estimateMissingMasses',
       'useDefaultStudConnection',
       'fullCheck',
+      'quick',
     ] as const)
       if (policy.physical?.[name] !== undefined && typeof policy.physical[name] !== 'boolean')
         throw new Error('Invalid physical option');

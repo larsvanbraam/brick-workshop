@@ -31,7 +31,8 @@ const sameOptions = (first: PhysicalOptions, second: PhysicalOptions) =>
   first.estimateMissingMasses === second.estimateMissingMasses &&
   first.useCatalogMasses === second.useCatalogMasses &&
   first.useDefaultStudConnection === second.useDefaultStudConnection &&
-  first.fullCheck === second.fullCheck;
+  first.fullCheck === second.fullCheck &&
+  first.quick === second.quick;
 
 /**
  * Sends builds to the physics worker one at a time. Each answer is primed into the engine's
@@ -96,7 +97,13 @@ export class PhysicsClient {
           this.queue.splice(this.queue.indexOf(waiting), 1);
           waiting.reject(new Superseded());
         }
-      this.queue.push({ request: { assembly, options, parts }, key, resolve, reject });
+      // Quick checks answer an edit or a resting pointer, so they go ahead of slower ones.
+      const job = { request: { assembly, options, parts }, key, resolve, reject };
+      const slower = options.quick
+        ? this.queue.findIndex((waiting) => !waiting.request.options.quick)
+        : -1;
+      if (slower < 0) this.queue.push(job);
+      else this.queue.splice(slower, 0, job);
       this.pump();
     });
     const entries = this.asked.get(assembly.bricks) ?? [];

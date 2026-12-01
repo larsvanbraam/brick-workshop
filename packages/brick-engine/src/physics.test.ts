@@ -765,3 +765,68 @@ describe('solving a build part by part', () => {
     }
   });
 });
+
+describe('quick checks after an edit', () => {
+  const options = { estimateMissingMasses: true };
+  const reach = (arms: number, id = 'arm'): Brick[] => [
+    { ...base, id: 'plate', partId: '3867' },
+    { ...base, id: 'post', partId: '3003', x: 4, y: 0.5, z: 4 },
+    ...Array.from({ length: arms }, (_, index) => ({
+      ...base,
+      id: `${id}-${index}`,
+      partId: '3008',
+      x: 4,
+      y: 3.5 + 3 * index,
+      z: 4,
+      rotation: 90 as const,
+    })),
+  ];
+  const quickly = (bricks: Brick[]) =>
+    assessPhysicalFeasibility({ ...empty, bricks }, { ...options, quick: true });
+
+  it('finds a balance around the change, and decides as the full check does', () => {
+    // Two offset layers of 2 x 2 bricks on a baseplate, all joined, and a 1 x 1 brick added on top.
+    const slab: Brick[] = [
+      { ...base, id: 'plate', partId: '3867' },
+      ...[0, 1].flatMap((layer) => {
+        const across = 8 - layer;
+        return Array.from({ length: across * across }, (_, index) => ({
+          ...base,
+          id: `slab-${layer}-${index}`,
+          partId: '3003',
+          x: layer + 2 * (index % across),
+          y: 0.5 + 3 * layer,
+          z: layer + 2 * Math.floor(index / across),
+        }));
+      }),
+    ];
+    const topped = [...slab, { ...base, id: 'topper', partId: '3005', x: 5, y: 6.5, z: 5 }];
+    expect(validateAssembly({ ...empty, bricks: topped })).toEqual([]);
+    // Solved in full once, as the workshop's display does, then edited.
+    assessPhysicalFeasibility({ ...empty, bricks: slab }, options);
+    const quick = quickly(topped);
+    const full = assessPhysicalFeasibility({ ...empty, bricks: topped }, options);
+    expect(quick.reasons.some((reason) => reason.startsWith('Quick check'))).toBe(true);
+    expect(quick).toMatchObject({ status: full.status, gravity: 'balanced' });
+    expect(quick.connectionStrength).toBe(full.connectionStrength);
+  });
+
+  it('refuses exactly what the full check refuses, naming the same joints', () => {
+    assessPhysicalFeasibility({ ...empty, bricks: reach(8, 'heavy') }, options);
+    const quick = quickly(reach(16, 'heavy'));
+    const full = assessPhysicalFeasibility({ ...empty, bricks: reach(16, 'heavy') }, options);
+    expect(quick).toMatchObject({
+      status: 'infeasible',
+      connectionStrength: 'exceeds-supplied-limit',
+    });
+    expect(quick.overloadedConnections).toEqual(full.overloadedConnections);
+    expect(quick.reasons.some((reason) => reason.startsWith('Quick check'))).toBe(false);
+  });
+
+  it('solves in full when nothing has been solved to start from', () => {
+    const fresh = reach(5, 'fresh');
+    const quick = quickly(fresh);
+    expect(quick.gravity).not.toBe('not-assessed');
+    expect(quick.reasons.some((reason) => reason.startsWith('Quick check'))).toBe(false);
+  });
+});

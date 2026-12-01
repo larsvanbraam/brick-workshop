@@ -49,6 +49,13 @@ export interface PhysicalOptions {
   useDefaultStudConnection?: boolean;
   /** Runs the static solve past the solver's piece limit (getPhysicsLimits), however long it takes. */
   fullCheck?: boolean;
+  /**
+   * Answers sooner after an edit, for checks that only need to know whether a build stands: a
+   * balance is first sought by solving again only around what changed since the last full solve,
+   * and the full solve runs when none is found there. Whether the build stands is decided exactly
+   * as without it, but the forces reported may be one balance rather than the least-tension one.
+   */
+  quick?: boolean;
 }
 
 /**
@@ -709,6 +716,24 @@ function solveOnce(
   return solution;
 }
 
+/** A program's solution if this solver has already solved it, without solving it. */
+function cachedSolution(solver: LinearSolver, model: { constraints: object; variables: object }) {
+  return (
+    solvedPrograms
+      .get(solver)
+      ?.programs.get(fingerprint(JSON.stringify([model.constraints, model.variables])))?.solution ??
+    undefined
+  );
+}
+
+/** How many forces each solver remembers from its full solves before starting over. */
+const REMEMBERED_FORCES = 2_000_000;
+/**
+ * The forces of each solver's latest full solves, by the joint and point they act at (the brick
+ * IDs either side and the point in studs), for quick checks to start from.
+ */
+const rememberedForces = new WeakMap<LinearSolver, Map<string, number>>();
+
 /**
  * The latest assessment of each bricks array, for the options it ran with. Like validations,
  * assemblies and physical data are treated as immutable.
@@ -722,6 +747,7 @@ const assessments = new WeakMap<
     useCatalogMasses: boolean | undefined;
     useDefaultStudConnection: boolean | undefined;
     fullCheck: boolean | undefined;
+    quick: boolean | undefined;
     /** The solver's piece limit when it was assessed: a capped answer holds only for that. */
     maxPieces: number;
     report: PhysicalAssessment;
@@ -753,6 +779,7 @@ export function primePhysicalAssessment(
     useCatalogMasses: options.useCatalogMasses,
     useDefaultStudConnection: options.useDefaultStudConnection,
     fullCheck: options.fullCheck,
+    quick: options.quick,
     maxPieces: getPhysicsLimits().maxPieces,
     report,
   });
@@ -775,6 +802,7 @@ export function sharedPhysicalAssessment(
     cached.useCatalogMasses === options.useCatalogMasses &&
     cached.useDefaultStudConnection === options.useDefaultStudConnection &&
     cached.fullCheck === options.fullCheck &&
+    cached.quick === options.quick &&
     cached.maxPieces === getPhysicsLimits().maxPieces
   )
     return cached.report;
@@ -788,6 +816,7 @@ export function sharedPhysicalAssessment(
       useCatalogMasses: options.useCatalogMasses,
       useDefaultStudConnection: options.useDefaultStudConnection,
       fullCheck: options.fullCheck,
+      quick: options.quick,
       maxPieces: getPhysicsLimits().maxPieces,
       report,
     });
@@ -1183,6 +1212,11 @@ function computePhysicalAssessment(
     small.contacts.sort((first, second) => first - second);
     blocks.set(-1, small);
   }
+  /** Each contact by the bricks either side, for forces remembered from one build to the next. */
+  const joints = contacts.map(
+    (contact) =>
+      `${contact.lower === null ? 'floor' : solids[contact.lower].brick.id}>${solids[contact.upper].brick.id}${contact.weld ? ':weld' : ''}`,
+  );
   type Block = typeof blocks extends Map<number, infer Entry> ? Entry : never;
   type Model = ReturnType<typeof buildModel>;
   /** One block's linear program, its pieces and contacts numbered within it. */
@@ -1192,7 +1226,7 @@ function computePhysicalAssessment(
       opType: 'min' as const,
       constraints: {} as Record<string, { equal?: number; max?: number }>,
       variables: {} as Record<string, Record<string, number>>,
-      forces: [] as { name: string; contact: number; tension: boolean }[],
+      forces: [] as { name: string; contact: number; tension: boolean; key: string }[],
     };
     const local = new Map(block.solids.map((index, position) => [index, position]));
     for (const [position, index] of block.solids.entries()) {
@@ -1230,11 +1264,40 @@ function computePhysicalAssessment(
             coefficients[name] = 1;
           }
           model.variables[name] = coefficients;
-          model.forces.push({ name, contact: contactIndex, tension: studTension });
+          model.forces.push({
+            name,
+            contact: contactIndex,
+            tension: studTension,
+            key: `${joints[contactIndex]}:${tension ? 'pull' : 'push'}:${site.x}:${site.z}`,
+          });
         }
       }
     }
     return model;
+  };
+  /** Whether values meet every constraint of a model, within the solver's tolerance. */
+  const satisfies = (model: Model, value: (variable: string) => number) => {
+    const totals = new Map<string, number>();
+    for (const [variable, coefficients] of Object.entries(model.variables)) {
+      const amount = value(variable);
+      if (amount < -TOLERANCE || !Number.isFinite(amount)) return false;
+      if (!amount) continue;
+      for (const [name, coefficient] of Object.entries(coefficients))
+        totals.set(name, (totals.get(name) ?? 0) + amount * coefficient);
+    }
+    for (const [name, bounds] of Object.entries(model.constraints)) {
+      const total = totals.get(name) ?? 0;
+      const expected = bounds.equal ?? bounds.max!;
+      const tolerance = 1e-7 * Math.max(Math.abs(expected), 0.001);
+      if (
+        !Number.isFinite(total) ||
+        (bounds.equal !== undefined
+          ? Math.abs(total - expected) > tolerance
+          : total > expected + tolerance)
+      )
+        return false;
+    }
+    return true;
   };
   const verifiedSolve = (model: Model) => {
     try {
@@ -1247,42 +1310,172 @@ function computePhysicalAssessment(
       if (typeof result.feasible !== 'boolean') return null;
       if (!result.feasible) return result;
       if (!result.bounded || !Number.isFinite(result.result)) return null;
-      const totals = new Map<string, number>();
-      for (const [variable, coefficients] of Object.entries(model.variables)) {
-        const value = Number(result[variable] ?? 0);
-        if (!value) continue;
-        for (const [name, coefficient] of Object.entries(coefficients))
-          totals.set(name, (totals.get(name) ?? 0) + value * coefficient);
-      }
-      for (const [name, bounds] of Object.entries(model.constraints)) {
-        const total = totals.get(name) ?? 0;
-        const expected = bounds.equal ?? bounds.max!;
-        const tolerance = 1e-7 * Math.max(Math.abs(expected), 0.001);
-        if (
-          !Number.isFinite(total) ||
-          (bounds.equal !== undefined
-            ? Math.abs(total - expected) > tolerance
-            : total > expected + tolerance)
-        )
-          return null;
-      }
-      if (
-        Object.keys(model.variables).some((variable) => Number(result[variable] ?? 0) < -TOLERANCE)
-      )
-        return null;
-      return result;
+      return satisfies(model, (variable) => Number(result[variable] ?? 0)) ? result : null;
     } catch {
       return null;
     }
   };
   const solve = (model: Model) => solveOnce(linearSolver, model, () => verifiedSolve(model));
+  const remembered = rememberedForces.get(linearSolver) ?? new Map<string, number>();
+  rememberedForces.set(linearSolver, remembered);
+  /**
+   * A balance found by solving again only around what changed: the forces last solved for are
+   * kept wherever they still balance, and the pieces they no longer balance, with a chain of
+   * supports from each down to the ground (for weight added or taken away must reach it), are
+   * solved again with everything around them held as it was, over a wider area each time. Null
+   * when no balance turns up before the area grows to half the block.
+   */
+  const repair = (block: Block, model: Model): LinearSolution | null => {
+    const values = new Map<string, number>();
+    let known = 0;
+    for (const force of model.forces) {
+      const value = remembered.get(force.key);
+      if (value === undefined) continue;
+      known += 1;
+      const cap = model.constraints[force.name]?.max ?? Infinity;
+      if (value > 0) values.set(force.name, Math.min(value, cap));
+    }
+    if (!known) return null;
+    const value = (variable: string) => values.get(variable) ?? 0;
+    const local = new Map(block.solids.map((index, position) => [index, position]));
+    // Each piece's contacts, the pieces under it, and whether it bears on something held still.
+    const touching = block.solids.map((): number[] => []);
+    const below = block.solids.map((): number[] => []);
+    const grounded = block.solids.map(() => false);
+    for (const [position, contactIndex] of block.contacts.entries()) {
+      const contact = contacts[contactIndex];
+      const upper = local.get(contact.upper);
+      const lower = contact.lower === null ? undefined : local.get(contact.lower);
+      for (const side of [upper, lower]) if (side !== undefined) touching[side].push(position);
+      if (upper === undefined || lower === undefined) grounded[(upper ?? lower)!] = true;
+      else below[upper].push(lower);
+    }
+    const ends = block.contacts.map((contactIndex) => {
+      const contact = contacts[contactIndex];
+      return [
+        local.get(contact.upper),
+        contact.lower === null ? undefined : local.get(contact.lower),
+      ];
+    });
+    const variablesOf = block.contacts.map((): string[] => []);
+    const position = new Map(block.contacts.map((contactIndex, index) => [contactIndex, index]));
+    for (const force of model.forces) variablesOf[position.get(force.contact)!].push(force.name);
+    // The pieces the remembered forces no longer balance.
+    const totals = new Map<string, number>();
+    for (const [variable, amount] of values)
+      for (const [name, coefficient] of Object.entries(model.variables[variable]))
+        totals.set(name, (totals.get(name) ?? 0) + amount * coefficient);
+    const unbalanced = new Set<number>();
+    for (const [index] of block.solids.entries())
+      for (const row of [`force${index}`, `momentX${index}`, `momentZ${index}`]) {
+        const expected = model.constraints[row].equal!;
+        if (
+          Math.abs((totals.get(row) ?? 0) - expected) >
+          1e-7 * Math.max(Math.abs(expected), 0.001)
+        )
+          unbalanced.add(index);
+      }
+    const finish = (): LinearSolution => {
+      const solution: LinearSolution = { feasible: true, bounded: true, result: 0 };
+      for (const [variable, amount] of values) {
+        solution[variable] = amount;
+        solution.result += amount * (model.variables[variable].tension ?? 0);
+      }
+      return solution;
+    };
+    if (!unbalanced.size) return satisfies(model, value) ? finish() : null;
+    const area = new Set(unbalanced);
+    for (const start of unbalanced) {
+      // The shortest chain of supports down to something held still.
+      const from = new Map<number, number>([[start, start]]);
+      const queue = [start];
+      let reached: number | undefined;
+      while (queue.length && reached === undefined) {
+        const piece = queue.shift()!;
+        if (grounded[piece]) reached = piece;
+        else
+          for (const next of below[piece])
+            if (!from.has(next)) {
+              from.set(next, piece);
+              queue.push(next);
+            }
+      }
+      for (let piece = reached; piece !== undefined && piece !== start; piece = from.get(piece))
+        area.add(piece);
+    }
+    for (let hops = 1; area.size * 2 <= block.solids.length; hops *= 2) {
+      for (let step = 0; step < hops; step++)
+        for (const piece of [...area])
+          for (const contact of touching[piece])
+            for (const side of ends[contact]) if (side !== undefined) area.add(side);
+      if (area.size * 2 > block.solids.length) return null;
+      // Contacts wholly inside the area are solved again; those reaching out are held.
+      const free = new Set<string>();
+      for (const [index, [upper, lower]] of ends.entries())
+        if ((upper === undefined || area.has(upper)) && (lower === undefined || area.has(lower)))
+          for (const variable of variablesOf[index]) free.add(variable);
+      const held = new Map<string, number>();
+      for (const [variable, amount] of values)
+        if (!free.has(variable))
+          for (const [name, coefficient] of Object.entries(model.variables[variable]))
+            held.set(name, (held.get(name) ?? 0) + amount * coefficient);
+      const constraints: Record<string, { equal?: number; max?: number }> = {};
+      for (const piece of area)
+        for (const row of [`force${piece}`, `momentX${piece}`, `momentZ${piece}`])
+          constraints[row] = { equal: model.constraints[row].equal! - (held.get(row) ?? 0) };
+      const variables: Record<string, Record<string, number>> = {};
+      for (const variable of free) {
+        const coefficients: Record<string, number> = {};
+        for (const [name, coefficient] of Object.entries(model.variables[variable]))
+          if (name === 'tension' || constraints[name] || model.constraints[name]?.max !== undefined)
+            coefficients[name] = coefficient;
+        if (model.constraints[variable]) constraints[variable] = model.constraints[variable];
+        variables[variable] = coefficients;
+      }
+      let result: LinearSolution;
+      try {
+        result = linearSolver({ optimize: 'tension', opType: 'min', constraints, variables });
+      } catch {
+        return null;
+      }
+      if (result.feasible !== true || result.bounded === false) continue;
+      for (const variable of free) {
+        const amount = Number(result[variable] ?? 0);
+        if (amount > 0) values.set(variable, amount);
+        else values.delete(variable);
+      }
+      if (satisfies(model, value)) return finish();
+      return null;
+    }
+    return null;
+  };
+  let quickly = false;
   const results: {
     block: Block;
     unlimited: Model;
     solution: LinearSolution;
     selected: { model: Model; solution: LinearSolution };
+    quick?: true;
   }[] = [];
   for (const block of blocks.values()) {
+    if (options.quick) {
+      // With a stud limit the balance must keep every stud within it, so each stud is a variable.
+      const model = studConnection
+        ? buildModel(block, studPulls, report.studTensionLimitNewtons!)
+        : buildModel(block, hullPulls);
+      const solution = cachedSolution(linearSolver, model) ?? repair(block, model);
+      if (solution?.feasible) {
+        quickly = true;
+        results.push({
+          block,
+          unlimited: model,
+          solution,
+          selected: { model, solution },
+          quick: true,
+        });
+        continue;
+      }
+    }
     const unlimited = buildModel(block, hullPulls);
     const solution = solve(unlimited);
     if (!solution) {
@@ -1367,6 +1560,15 @@ function computePhysicalAssessment(
       );
     }
   }
+  if (remembered.size > REMEMBERED_FORCES) remembered.clear();
+  for (const result of results)
+    if (!result.quick)
+      for (const force of result.selected.model.forces)
+        remembered.set(force.key, Math.max(0, Number(result.selected.solution[force.name] ?? 0)));
+  if (quickly)
+    report.reasons.push(
+      'Quick check: a balance was found by solving again around the change; the forces shown are one balance, not the least-tension one.',
+    );
   const forces = contacts.map(() => ({ compression: 0, tension: 0 }));
   for (const { selected } of results)
     for (const force of selected.model.forces) {

@@ -164,6 +164,10 @@ else is solved on its own with that piece held still, and only adds its weight
 and moment to it. This gives the same answer as one solve of the whole build.
 Small parts are solved together in one program, and every solved program is kept
 by a fingerprint of its contents, so an edit only re-solves the parts it changed.
+With `quick: true` an edit check first looks for a balance by solving again only
+around the change, starting from the forces of the last full solve, and solves in
+full only when none turns up there. Whether the build stands is decided exactly as
+without it; only the forces reported may be one balance, not the least-tension one.
 Each part solved on its own is capped at 1,000 pieces on the built-in simplex
 unless `fullCheck` is set. Hosts can swap in HiGHS with
 `setLinearSolver(createHighsSolver(...))`, which raises the cap to 4,000 pieces

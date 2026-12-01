@@ -13,6 +13,17 @@ import { PhysicsClient } from './physics-client';
 import { UNCHECKED, runtimePartsOf } from './app-support';
 
 /**
+ * The policy with its physical check made quick: an edit or preview only needs to know whether
+ * the build stands, which a quick check decides exactly. The forces shown come from each build's
+ * full check.
+ */
+function quickly(policy: EditPolicy): EditPolicy {
+  return policy.physical && !policy.physical.quick
+    ? { ...policy, physical: { ...policy.physical, quick: true } }
+    : policy;
+}
+
+/**
  * Checking edits against the policy, with the static solve run in a worker: `checkAssembly` for
  * a whole build and `checkPatch` for a patch, like applyPatch.
  */
@@ -38,9 +49,10 @@ export function useEditChecks(editPolicy: EditPolicy) {
   /** The policy check of a build, with its physical part run in the worker first. */
   async function checkAssembly(
     next: Assembly,
-    policy = policyRef.current,
+    given = policyRef.current,
     key?: string,
   ): Promise<PolicyAssessment> {
+    const policy = quickly(given);
     if (policy.physical)
       // On failure the policy check below assesses it here instead.
       await physics()
