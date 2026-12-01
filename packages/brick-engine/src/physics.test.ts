@@ -15,6 +15,7 @@ import type { Assembly, Brick } from './index';
 import {
   empty,
   base,
+  SIMPLEX_SLOW_EXAMPLES,
   SMALL_EXAMPLES,
   architecturalExpansionIds,
   finishingAndRoundIds,
@@ -542,9 +543,9 @@ describe('shaped and carried pieces in the static solver', () => {
     expect(report.gravity).not.toBe('not-assessed');
     expect(report.masses.map(({ brickId }) => brickId)).toEqual(['bracket', 'plate']);
   });
-  // The Jail Tower's gravity is solved with HiGHS in physics-solver.test.ts: the built-in simplex
-  // fallback takes minutes on its thin hollow walls.
-  it.each(SMALL_EXAMPLES.filter(({ id }) => id !== 'jail-tower'))(
+  // The examples the built-in simplex solves slowly are solved with HiGHS in
+  // physics-solver.slow.test.ts.
+  it.each(SMALL_EXAMPLES.filter(({ id }) => !SIMPLEX_SLOW_EXAMPLES.has(id)))(
     'assesses gravity for the $name example',
     ({ id }) => {
       const assembly = createExampleAssembly(id);

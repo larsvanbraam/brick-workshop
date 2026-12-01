@@ -66,6 +66,7 @@ export function writeSetting(key: string, value: string) {
 
 export function isTyping(target: EventTarget | null) {
   return (
+    typeof HTMLElement !== 'undefined' &&
     target instanceof HTMLElement &&
     (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
   );

@@ -13,6 +13,7 @@ import {
   setLinearSolver,
 } from './index.ts';
 import type { Assembly, PhysicalOptions } from './index.ts';
+import { SIMPLEX_SLOW_EXAMPLES } from './test-fixtures.ts';
 
 const SMALL_EXAMPLES = EXAMPLES.filter((example) => example.expectedPieceCount < 2500);
 /**
@@ -108,14 +109,18 @@ describe('the static solve limits', () => {
   }, 60_000);
 });
 
-describe('the Jail Tower under HiGHS', () => {
+describe('the examples the simplex solves slowly, under HiGHS', () => {
   afterAll(() => setLinearSolver(null));
-  it('holds under gravity with every connection inside its limit', async () => {
-    setLinearSolver(createHighsSolver(await highsLoader()));
-    const report = assessPhysicalFeasibility(createExampleAssembly('jail-tower'), options);
-    expect(['balanced', 'requires-clutch']).toContain(report.gravity);
-    expect(report.overloadedConnections).toHaveLength(0);
-  }, 60_000);
+  it.each([...SIMPLEX_SLOW_EXAMPLES])(
+    'holds %s under gravity with every connection inside its limit',
+    async (id) => {
+      setLinearSolver(createHighsSolver(await highsLoader()));
+      const report = assessPhysicalFeasibility(createExampleAssembly(id), options);
+      expect(['balanced', 'requires-clutch']).toContain(report.gravity);
+      expect(report.overloadedConnections).toHaveLength(0);
+    },
+    60_000,
+  );
 });
 
 describe('physical checks run elsewhere', () => {

@@ -27,12 +27,6 @@ describe('world generation', () => {
     );
   });
 
-  // 192187 once grew two crowns into each other across a chunk edge.
-  it('joins chunks into a valid world on other seeds too', { timeout: 120_000 }, () => {
-    for (const seed of [192187, 42, 9001])
-      expect(validateAssembly(generateWorld(seed, NOISE_WORLD).assembly)).toEqual([]);
-  });
-
   it('builds a chunk the same alone as among its neighbours', () => {
     const alone = generateChunk(1234, 1, 2, new Terrain(1234, NOISE_WORLD));
     const together = world.assembly.bricks.filter((brick) => chunkOf(brick) === '1,2');

@@ -11,6 +11,13 @@ export const boardFor = (part: { width: number; depth: number }) =>
   Math.max(16, 2 * Math.max(part.width, part.depth));
 /** The large museum takes too long to check piece by piece, so these tests use the smaller builds. */
 export const SMALL_EXAMPLES = EXAMPLES.filter((example) => example.expectedPieceCount < 2500);
+/**
+ * Examples whose gravity the built-in simplex solves slowly where HiGHS takes well under a
+ * second: the Jail Tower (minutes, on its thin hollow walls and two-layer deck) and the Wishing
+ * Well (15 to 30 s). The quick tests leave them out; physics-solver.slow.test.ts solves them with
+ * HiGHS, as the workshop does.
+ */
+export const SIMPLEX_SLOW_EXAMPLES: ReadonlySet<string> = new Set(['jail-tower', 'wishing-well']);
 export const architecturalExpansionIds = [
   '3193a',
   '3192a',
