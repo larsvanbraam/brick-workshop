@@ -1015,6 +1015,12 @@ function computePhysicalAssessment(
     return report;
   }
   type Model = ReturnType<typeof buildModel>;
+  /** A model's forces by the contact they act through. */
+  const byContact = (model: Model) => {
+    const forces = contacts.map((): Model['forces'] => []);
+    for (const force of model.forces) forces[force.contact].push(force);
+    return forces;
+  };
   const buildModel = (pulls: (typeof contacts)[number]['studs'][], limit?: number) => {
     const model = {
       optimize: 'tension',
@@ -1140,10 +1146,9 @@ function computePhysicalAssessment(
       else {
         // The joints whose share of the least-tension balance is more than their studs can
         // hold, or failing that, those pulling hardest on any one stud.
+        const unlimitedForces = byContact(unlimited);
         const pulls = contacts.map((contact, index) => {
-          const forces = unlimited.forces.filter(
-            (force) => force.tension && force.contact === index,
-          );
+          const forces = unlimitedForces[index].filter((force) => force.tension);
           const values = forces.map((force) => Math.max(0, Number(solution[force.name] ?? 0)));
           return {
             contact,
@@ -1175,6 +1180,7 @@ function computePhysicalAssessment(
       }
     }
   }
+  const selectedForces = byContact(selected.model);
   report.connections = contacts.flatMap((contact, index) => {
     if (contact.lower === null || contact.weld) return [];
     const load = {
@@ -1184,7 +1190,7 @@ function computePhysicalAssessment(
       compressionNewtons: 0,
       tensionNewtons: 0,
     };
-    for (const force of selected.model.forces.filter((force) => force.contact === index)) {
+    for (const force of selectedForces[index]) {
       const value = Math.max(0, Number(selected.solution[force.name] ?? 0));
       if (force.tension) load.tensionNewtons += value;
       else load.compressionNewtons += value;

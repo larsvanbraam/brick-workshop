@@ -22,6 +22,7 @@
     }
   },
   "scripts": {
+    "bench": "node bench/engine.bench.ts",
     "build": "vp pack",
     "test": "vp test",
     "typecheck": "tsc -p tsconfig.json"

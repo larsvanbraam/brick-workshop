@@ -4302,27 +4302,32 @@ type Size = ReturnType<typeof footprint>;
  * own: every piece is grounded or hung, so these are the studs and spaces the next one meets.
  */
 interface ValidationIndex {
+  /**
+   * The bricks array this index describes. An addition takes the index over and extends it in
+   * place, which moves this to the new array; an index whose array is not the assembly's own
+   * has been taken over and must be rebuilt.
+   */
   bricks: readonly Brick[];
-  ids: ReadonlySet<string>;
+  ids: Set<string>;
   /** Top studs of upright pieces, keyed `${y}:${x}:${z}`. */
-  groundedStuds: ReadonlySet<string>;
+  groundedStuds: Set<string>;
   /** Upright pieces by the height of their top, for the envelope contacts of runtime parts. */
-  groundedByTopHeight: ReadonlyMap<number, readonly Brick[]>;
+  groundedByTopHeight: Map<number, Brick[]>;
   runtimeBricks: number;
   /** Side studs keyed like getSideStuds, with the pieces that offer them. */
-  sideStuds: ReadonlyMap<string, readonly string[]>;
+  sideStuds: Map<string, string[]>;
   /** The pass that hung each piece: 0 for upright pieces, 1 and up for mounted ones. */
-  rounds: ReadonlyMap<string, number>;
-  hosts: ReadonlyMap<string, ReadonlySet<string>>;
-  /** Side studs that mounted pieces sit on. */
-  mountedReceivers: ReadonlySet<string>;
-  bounds: readonly Size[];
+  rounds: Map<string, number>;
+  hosts: Map<string, Set<string>>;
+  /** Side studs that mounted pieces sit on, with the pieces sitting on each. */
+  mountedOn: Map<string, string[]>;
+  /** Top studs of upright pieces, keyed like groundedStuds, with the pieces they belong to. */
+  studOwners: Map<string, string[]>;
+  bounds: Size[];
   /** Pieces by the 4 x 3 x 4 cells they reach into, as indices into `bricks`. */
-  buckets: ReadonlyMap<string, readonly number[]>;
+  buckets: Map<string, number[]>;
   /** Each mounted piece's hosts, down to the upright piece the chain hangs from. */
   chains: Map<string, Set<string>>;
-  /** How many pieces are tilted or strung; with any, additions are validated in full. */
-  tilted: number;
 }
 
 interface Validation {
@@ -4468,7 +4473,8 @@ interface Hanging {
   rounds: Map<string, number>;
   /** For pieces hung in later passes, the pieces holding them. */
   hosts: Map<string, Set<string>>;
-  mountedReceivers: Set<string>;
+  mountedOn: Map<string, string[]>;
+  studOwners: Map<string, string[]>;
   /** Upright pieces nothing holds, lowest first, then mounted ones. */
   unsupported: Brick[];
 }
@@ -4489,7 +4495,7 @@ function hang(valid: readonly Brick[]): Hanging {
   const sideStuds = new Map<string, string[]>();
   const rounds = new Map<string, number>();
   const hosts = new Map<string, Set<string>>();
-  const mountedReceivers = new Set<string>();
+  const mountedOn = new Map<string, string[]>();
   /** Held pieces with clips or bars, which can hold others. */
   const gripping: Brick[] = [];
   /** Top studs of held tilted pieces, keyed by frame and stud. */
@@ -4502,28 +4508,32 @@ function hang(valid: readonly Brick[]): Hanging {
       : [];
   // A hinge top hangs from its base in a later pass, even level, so that what it carries is
   // carried by the base.
+  const own = (owners: Map<string, string[]>, key: string, id: string) => {
+    const ids = owners.get(key);
+    if (ids) ids.push(id);
+    else owners.set(key, [id]);
+  };
   const hold = (brick: Brick, round: number) => {
     rounds.set(brick.id, round);
     if (brick.tilt) {
       const frame = tiltKey(brick.tilt);
       for (const site of frameSites(brick, 'top')) {
         const key = `${frame}|${studKey(site)}`;
-        frameStudOwners.set(key, [...(frameStudOwners.get(key) ?? []), brick.id]);
+        own(frameStudOwners, key, brick.id);
       }
     } else if (!brick.facing) {
       if (getPart(brick.partId).hinge?.role === 'base') hingeBases.push(brick);
       for (const site of getConnectionSites(brick, 'top')) {
         const key = studKey(site);
         groundedStuds.add(key);
-        studOwners.set(key, [...(studOwners.get(key) ?? []), brick.id]);
+        own(studOwners, key, brick.id);
       }
       const topHeight = brick.y + footprint(brick).height;
       const groundedAtHeight = groundedByTopHeight.get(topHeight) ?? [];
       groundedAtHeight.push(brick);
       groundedByTopHeight.set(topHeight, groundedAtHeight);
     }
-    for (const key of getSideStuds(brick))
-      sideStuds.set(key, [...(sideStuds.get(key) ?? []), brick.id]);
+    for (const key of getSideStuds(brick)) own(sideStuds, key, brick.id);
     if (hasClipsOrBars(getPart(brick.partId))) gripping.push(brick);
   };
   const unheld: Brick[] = [];
@@ -4575,7 +4585,11 @@ function hang(valid: readonly Brick[]): Hanging {
         for (const other of gripping) if (hasClipConnection(brick, other)) ids.add(other.id);
       if (!ids.size) return true;
       hosts.set(brick.id, ids);
-      for (const key of receivers) mountedReceivers.add(key);
+      for (const key of receivers) {
+        const sitting = mountedOn.get(key);
+        if (sitting) sitting.push(brick.id);
+        else mountedOn.set(key, [brick.id]);
+      }
       hold(brick, round);
       progress = true;
       return false;
@@ -4588,13 +4602,14 @@ function hang(valid: readonly Brick[]): Hanging {
     sideStuds,
     rounds,
     hosts,
-    mountedReceivers,
+    mountedOn,
+    studOwners,
     unsupported: pending,
   };
 }
 
-function computeValidation(assembly: Assembly): Validation {
-  const result = (issues: Issue[], index: ValidationIndex | null = null): Validation => ({
+function computeValidation(assembly: Assembly): Validation & { index: ValidationIndex | null } {
+  const result = (issues: Issue[], index: ValidationIndex | null = null) => ({
     buildArea: assembly.buildArea,
     partsVersion,
     issues,
@@ -4640,7 +4655,8 @@ function computeValidation(assembly: Assembly): Validation {
           ? UNTILTED_MESSAGE
           : UNSUPPORTED_MESSAGE,
     });
-  const { groundedStuds, groundedByTopHeight, sideStuds, rounds, hosts, mountedReceivers } = hung;
+  const { groundedStuds, groundedByTopHeight, sideStuds, rounds, hosts, mountedOn, studOwners } =
+    hung;
   // A mounted piece reaches into the recess or stud space of the pieces that hold it, down to
   // the upright brick the whole chain hangs from.
   const bounds = valid.map((brick) => footprint(brick));
@@ -4663,11 +4679,11 @@ function computeValidation(assembly: Assembly): Validation {
     sideStuds,
     rounds,
     hosts,
-    mountedReceivers,
+    mountedOn,
+    studOwners,
     bounds,
     buckets,
     chains: new Map(),
-    tilted: valid.filter((brick) => brick.tilt || brick.strung || brick.yaw).length,
   };
   const holds = (piece: Brick, host: Brick) =>
     !!piece.facing && chainOf(index, piece.id).has(host.id);
@@ -4709,7 +4725,10 @@ function computeValidation(assembly: Assembly): Validation {
       }
     }
   }
-  return result(issues, issues.length ? null : index);
+  if (issues.length) return result(issues);
+  // With no issues every piece is valid, so the index describes the assembly's own array.
+  index.bricks = assembly.bricks;
+  return result(issues, index);
 }
 
 function getValidation(assembly: Assembly): Validation {
@@ -4726,9 +4745,12 @@ function getValidation(assembly: Assembly): Validation {
   return validation;
 }
 
-function resolveIndex(validation: Validation): ValidationIndex | null {
-  if (typeof validation.index === 'function') validation.index = validation.index();
-  return validation.index;
+function resolveIndex(validation: Validation, assembly: Assembly): ValidationIndex | null {
+  let index = typeof validation.index === 'function' ? validation.index() : validation.index;
+  // A later addition took this index over; going back to this assembly rebuilds it once.
+  if (index && index.bricks !== assembly.bricks) index = computeValidation(assembly).index;
+  validation.index = index;
+  return index;
 }
 
 export function validateAssembly(assembly: Assembly): Issue[] {
@@ -4749,13 +4771,14 @@ export function validateAddition(
   brick: Brick,
 ): { assembly: Assembly; issues: Issue[] } | null {
   const base = getValidation(assembly);
-  const index = base.issues.length ? null : resolveIndex(base);
+  const index = base.issues.length ? null : resolveIndex(base, assembly);
   if (!index) return null;
   // A clip or bar can hang the piece, or let it overlap what it grips: check those in full.
   const part = PARTS_BY_ID.get(brick.partId) ?? RUNTIME_PARTS.get(brick.partId);
   if (part && hasClipsOrBars(part)) return null;
-  // Tilted frames and hinges are checked in full, as is anything added among tilted pieces.
-  if (brick.tilt || brick.strung || brick.yaw || part?.hinge || index.tilted) return null;
+  // Tilted and strung pieces hang from frames and cords, and hinges from each other: those are
+  // checked in full. Upright and yawed pieces are checked on their own, even among them.
+  if (brick.tilt || brick.strung || part?.hinge) return null;
   const bricks = [...assembly.bricks, brick];
   const next: Assembly = { ...assembly, bricks };
   const issues: Issue[] = [];
@@ -4768,7 +4791,23 @@ export function validateAddition(
     });
   } else {
     const offered = getSideStuds(brick);
-    if (offered.some((key) => index.mountedReceivers.has(key))) return null;
+    // Mounted pieces already sitting on a side stud this piece offers gain it as a host. That
+    // leaves how everything else hangs unchanged only when they hang in the first pass after
+    // the uprights, and this piece is one of those: on the ground or on their studs.
+    const gaining = [...new Set(offered.flatMap((key) => index.mountedOn.get(key) ?? []))];
+    if (
+      gaining.length &&
+      (brick.facing ||
+        gaining.some((id) => index.rounds.get(id) !== 1) ||
+        (brick.y !== 0 &&
+          !getConnectionSites(brick, 'bottom').some((site) =>
+            index.studOwners.get(studKey(site))?.some((id) => index.rounds.get(id) === 0),
+          )))
+    )
+      return null;
+    // Those pieces, and any hanging from them, may reach into this one's recess or studs.
+    const reachesInto = (other: Brick) =>
+      !!other.facing && gaining.some((id) => id === other.id || chainOf(index, other.id).has(id));
     let round = 0;
     let hosts: Set<string> | null = null;
     let receivers: string[] = [];
@@ -4817,7 +4856,7 @@ export function validateAddition(
       for (const host of hosts) for (const below of chainOf(index, host)) chain.add(below);
     }
     const size = footprint(brick);
-    const cells = bucketKeys(brick, size);
+    const cells = cellsOf(brick, size);
     const candidates = new Set<number>();
     for (const key of cells)
       for (const otherIndex of index.buckets.get(key) ?? []) candidates.add(otherIndex);
@@ -4830,7 +4869,8 @@ export function validateAddition(
         !isArchInfill(other, brick) &&
         !isArchInfill(brick, other) &&
         !jointed(other, brick) &&
-        !chain?.has(other.id)
+        !chain?.has(other.id) &&
+        !reachesInto(other)
       ) {
         issues.push({
           brickId: other.id,
@@ -4845,39 +4885,51 @@ export function validateAddition(
       }
     }
     if (!issues.length)
+      // Take the base's index over and extend it in place, so adding pieces one at a time stays
+      // linear. If another addition to the same base took it first, rebuild the base's.
       derive = () => {
-        const groundedStuds = new Set(index.groundedStuds);
-        const groundedByTopHeight = new Map(index.groundedByTopHeight);
+        const own = index.bricks === assembly.bricks ? index : computeValidation(assembly).index!;
         if (!brick.facing) {
-          for (const site of getConnectionSites(brick, 'top')) groundedStuds.add(studKey(site));
+          for (const site of getConnectionSites(brick, 'top')) {
+            const key = studKey(site);
+            own.groundedStuds.add(key);
+            const owners = own.studOwners.get(key);
+            if (owners) owners.push(brick.id);
+            else own.studOwners.set(key, [brick.id]);
+          }
           const topHeight = brick.y + size.height;
-          groundedByTopHeight.set(topHeight, [
-            ...(groundedByTopHeight.get(topHeight) ?? []),
-            brick,
-          ]);
+          const atHeight = own.groundedByTopHeight.get(topHeight);
+          if (atHeight) atHeight.push(brick);
+          else own.groundedByTopHeight.set(topHeight, [brick]);
         }
-        const sideStuds = new Map(index.sideStuds);
-        for (const key of offered) sideStuds.set(key, [...(sideStuds.get(key) ?? []), brick.id]);
-        const buckets = new Map(index.buckets);
-        for (const key of cells)
-          buckets.set(key, [...(buckets.get(key) ?? []), index.bricks.length]);
-        return {
-          bricks,
-          ids: new Set(index.ids).add(brick.id),
-          groundedStuds,
-          groundedByTopHeight,
-          runtimeBricks: index.runtimeBricks + (isRuntimePart(brick.partId) ? 1 : 0),
-          sideStuds,
-          rounds: new Map(index.rounds).set(brick.id, round),
-          hosts: hosts ? new Map(index.hosts).set(brick.id, hosts) : index.hosts,
-          mountedReceivers: receivers.length
-            ? new Set([...index.mountedReceivers, ...receivers])
-            : index.mountedReceivers,
-          bounds: [...index.bounds, size],
-          buckets,
-          chains: new Map(),
-          tilted: 0,
-        };
+        for (const key of offered) {
+          const offering = own.sideStuds.get(key);
+          if (offering) offering.push(brick.id);
+          else own.sideStuds.set(key, [brick.id]);
+        }
+        const position = own.bounds.length;
+        for (const key of cells) {
+          const occupants = own.buckets.get(key);
+          if (occupants) occupants.push(position);
+          else own.buckets.set(key, [position]);
+        }
+        own.bounds.push(size);
+        own.ids.add(brick.id);
+        own.rounds.set(brick.id, round);
+        if (hosts) own.hosts.set(brick.id, hosts);
+        for (const key of receivers) {
+          const sitting = own.mountedOn.get(key);
+          if (sitting) sitting.push(brick.id);
+          else own.mountedOn.set(key, [brick.id]);
+        }
+        if (gaining.length) {
+          for (const id of gaining) own.hosts.get(id)!.add(brick.id);
+          // Their chains, and those of everything hanging from them, now reach this piece.
+          own.chains = new Map();
+        }
+        if (isRuntimePart(brick.partId)) own.runtimeBricks += 1;
+        own.bricks = bricks;
+        return own;
       };
   }
   validations.set(bricks, {
