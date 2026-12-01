@@ -90,6 +90,8 @@ const CLIP_DIPS: Readonly<Record<string, number>> = {
   '29633': 32,
   '3624': 7,
   '13565': 12,
+  // A train bogie's wheel flanges hang a plate below the treads it stands on, beside the rails.
+  '2878c01': 8,
 };
 
 describe('local LDraw assets', () => {
@@ -902,7 +904,8 @@ describe('local LDraw assets', () => {
             batch.dispose();
           }
           const bounds = new Box3().setFromObject(model, true);
-          const quarterTurn = part.ldrawRotation === 90;
+          // A quarter turn either way (90 or 270) swaps the width and depth along x and z.
+          const quarterTurn = part.ldrawRotation === 90 || part.ldrawRotation === 270;
           if (
             part.clearance === 'reserved' ||
             [
@@ -986,7 +989,9 @@ describe('local LDraw assets', () => {
         vi.unstubAllGlobals();
       }
     },
-    30_000,
+    // It loads and measures every installed part: about 15 s alone, and more than twice that
+    // while the whole suite runs in parallel.
+    120_000,
   );
   it('searches IDs, names and keywords while preserving support and category filters', () => {
     const parts = [
