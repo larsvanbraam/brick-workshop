@@ -476,17 +476,18 @@ const FLAT_FOLIAGE_FILL = 0.25;
  * Sails and flags: thin sheets whose box, stood up on a mast, would weigh like a solid wall.
  * Their proxy is the sheet itself, about 0.3 mm thick and filling some 60% of its flat outline.
  */
-const SHEETS = new Set(['u66', '2335', '44676a']);
 const SHEET_MM = 0.3;
 const SHEET_FILL = 0.6;
 
 function estimatedMass(brick: Brick): PartMass {
   const size = footprint(brick);
   const part = getPart(brick.partId);
-  if (SHEETS.has(part.id)) {
-    // The flag parts stand upright, their cloth in the depth and height; the sail lies flat.
+  if (part.sheet) {
+    // A flag stands upright, its cloth in the depth and height; a sail lies flat.
     const [across, along] =
-      part.id === 'u66' ? [part.width * 8, part.depth * 8] : [part.depth * 8, part.height * 3.2];
+      part.sheet === 'flat'
+        ? [part.width * 8, part.depth * 8]
+        : [part.depth * 8, part.height * 3.2];
     return {
       massGrams: (across * along * SHEET_MM * 1.05 * SHEET_FILL) / 1000,
       kind: 'estimated',

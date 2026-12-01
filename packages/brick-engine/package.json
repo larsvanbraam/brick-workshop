@@ -25,6 +25,7 @@
     "bench": "node bench/engine.bench.ts",
     "build": "vp pack",
     "test": "vp test",
+    "test:fast": "vp test --exclude 'src/**/*.slow.test.ts'",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

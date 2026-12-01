@@ -13,14 +13,14 @@ colliding piece, and on a piece count that differs from `expectedPieceCount`.
 
 Rules the registry and the tests enforce:
 
-- **Build order.** Every piece must come after whatever holds it up. `build-order.test.ts`
+- **Build order.** Every piece must come after whatever holds it up. `build-order.slow.test.ts`
   replays every example in order and names the first piece out of order, the registry does the
   same when a finished build fails, and the validation tests rebuild the list course by course. A plan drawn in any
   other order reports bogus "unsupported" pieces. Wrap the adder in `bottomUp` (`layout.ts`)
   and call `flush()` at the end of `build` to hand pieces on bottom-up, side-mounted pieces
   last.
 - **The demo build.** `courtyard-house` is also `createDemoAssembly`, and the tests in
-  `index.test.ts` describe it in detail: piece count, board size, the resize shift, the
+  `examples.test.ts` describe it in detail: piece count, board size, the resize shift, the
   island's corners, window counts, the wheel's facing, the roof's height profile, the parts it
   must use and its brick IDs. When you change it, update those tests to describe the new
   model.
@@ -328,7 +328,7 @@ the notes were used and that the build is not a copy of an earlier one.
    the review's gaps, then read the score. Leave a `LOW` only with its reason written in the
    review file and the summary.
 10. **Verify.** `pnpm test` and `pnpm check`. Add the example's ID to the ID list in
-    `index.test.ts`. Trace every failing test before committing: run it alone, then on a clean
+    `examples.test.ts`. Trace every failing test before committing: run it alone, then on a clean
     checkout if needed, and say in the summary whether it is yours or was already failing.
     Some tests time out only under a full run; rerun those by name.
 

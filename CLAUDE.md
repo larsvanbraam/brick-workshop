@@ -13,7 +13,8 @@ physics); read it before placing pieces.
 ```sh
 pnpm dev:studio  # workshop on http://localhost:5173
 pnpm dev:world   # Brick World on http://localhost:5173 (or the next free port)
-pnpm test        # Vitest
+pnpm test        # Vitest, everything
+pnpm test:fast   # Vitest without the *.slow.test.ts files, for quick iteration
 pnpm check       # format, lint and typecheck; run before every commit
 pnpm fmt         # format the workspace
 ```
@@ -39,12 +40,12 @@ reach it per subject (walls, facades, roofs, flora and terrain, vehicles, fauna,
 
 Rules the registry and the tests enforce, whoever edits an example:
 
-- **Build order.** Every piece comes after whatever holds it up; `build-order.test.ts` replays
+- **Build order.** Every piece comes after whatever holds it up; `build-order.slow.test.ts` replays
   every example a piece at a time and names the first piece out of order. Wrap the adder in
   `bottomUp` (`layout.ts`) and call `flush()` at the end of `build`.
 - **Piece count.** `expectedPieceCount` must match; a wrong count throws in the app and the
   workshop hangs on "Preparing build…".
-- **The demo build.** `courtyard-house` is also `createDemoAssembly`; `index.test.ts` describes it
+- **The demo build.** `courtyard-house` is also `createDemoAssembly`; `examples.test.ts` describes it
   in detail (piece count, board size, windows, roof profile, brick IDs). Update those tests when
   you change it.
 - **Physics and instructions.** The full gravity solve runs up to `getPhysicsLimits().maxPieces`:

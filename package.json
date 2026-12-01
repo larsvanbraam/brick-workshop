@@ -13,6 +13,7 @@
     "build:island": "vp -C apps/brick-island build",
     "build:packages": "vp -C packages/brick-engine pack && vp -C packages/claude-adapter pack",
     "test": "vp test",
+    "test:fast": "vp test --exclude '**/*.slow.test.ts'",
     "check": "vp check && pnpm typecheck",
     "typecheck": "tsc -p packages/brick-engine/tsconfig.json && tsc -p packages/claude-adapter/tsconfig.json && tsc -p packages/brick-render/tsconfig.json && tsc -p packages/brick-walk/tsconfig.json && tsc -p packages/brick-npc/tsconfig.json && tsc -p packages/brick-audio/tsconfig.json && tsc -p packages/brick-vehicles/tsconfig.json && tsc -p packages/brick-game/tsconfig.json && tsc -b apps/brick-studio && tsc -b apps/brick-world && tsc -b apps/brick-island",
     "fmt": "vp fmt",
