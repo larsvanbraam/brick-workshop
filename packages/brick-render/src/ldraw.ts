@@ -157,7 +157,8 @@ export function loadLDrawPart(id: string): Promise<Group> {
 }
 
 export function useLDrawLibrary(requiredParts: readonly string[]): Library {
-  const requiredKey = [...new Set(requiredParts)].sort().join('\0');
+  // Keyed by the list's identity, so a caller that memoizes it pays for the sort once per change.
+  const requiredKey = useMemo(() => [...new Set(requiredParts)].sort().join('\0'), [requiredParts]);
   const [library, setLibrary] = useState<Omit<Library, 'pending'> & { failed: readonly string[] }>({
     status: 'loading',
     models: {},

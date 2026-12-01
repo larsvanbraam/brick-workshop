@@ -11,6 +11,11 @@ export interface MenuItem {
   onSelect: () => void;
 }
 
+export interface MenuSection {
+  title?: string;
+  items: MenuItem[];
+}
+
 /** A button with a popover list of actions; sections are separated by a divider. */
 export function Menu({
   label,
@@ -22,7 +27,7 @@ export function Menu({
   label: string;
   trigger: ReactNode;
   className?: string;
-  sections: { title?: string; items: MenuItem[] }[];
+  sections: MenuSection[];
   align?: 'start' | 'end';
 }) {
   const [open, setOpen] = useState(false);

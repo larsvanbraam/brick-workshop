@@ -60,6 +60,7 @@ import {
   DebugStore,
   useDebugOptions,
 } from '@brick-workshop/render/scene-debug';
+import { isTyping } from './app-support';
 
 /** Where the pointer rests on the board, in stud and plate units. */
 export interface PointerTarget {
@@ -86,6 +87,11 @@ interface SceneProps {
   onActivate?: (target: PointerTarget, modifiers: { alt: boolean; shift: boolean }) => void;
   /** Two-finger scrolling orbits instead of zooming. */
   trackpad?: boolean;
+  /**
+   * Whether the camera keys (Space to pan, F to fit) answer. The workshop turns them off while
+   * a dialog is open or the minifigure walks, by the same rule as its own shortcuts.
+   */
+  shortcuts?: boolean;
   onPointerDevice?: (device: PointerDevice) => void;
   ghost: Brick | null;
   ghostValid: boolean;
@@ -137,13 +143,13 @@ export function captureScene(canvas: HTMLCanvasElement): Promise<Blob | null> {
   return new Promise((resolve) => {
     const request: CaptureRequest = { resolve, handled: false };
     canvas.dispatchEvent(new CustomEvent(CAPTURE_EVENT, { detail: request }));
-    // The canvas keeps its drawing buffer, so without a scene it holds the last rendered frame.
-    if (!request.handled) canvas.toBlob(resolve, 'image/png');
+    // Without a scene to draw a fresh frame there is nothing to read.
+    if (!request.handled) resolve(null);
   });
 }
 
 function StillCapture({ onFull }: { onFull: (full: boolean) => void }) {
-  const { gl, invalidate } = useThree();
+  const { gl, invalidate, advance } = useThree();
   useEffect(() => {
     const element = gl.domElement;
     const capture = (event: Event) => {
@@ -151,23 +157,26 @@ function StillCapture({ onFull }: { onFull: (full: boolean) => void }) {
       request.handled = true;
       onFull(true);
       // A few frames: the resize, the effect passes catching up, and one clean frame to read.
+      // The drawing buffer is not kept between frames, so the last one is drawn here and read
+      // in the same task: toBlob copies the canvas as it is when called.
       let left = 4;
       const step = () => {
         invalidate();
         if (--left > 0) requestAnimationFrame(step);
         else
-          requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            advance(performance.now(), true);
             element.toBlob((blob) => {
               onFull(false);
               request.resolve(blob);
-            }, 'image/png'),
-          );
+            }, 'image/png');
+          });
       };
       requestAnimationFrame(step);
     };
     element.addEventListener(CAPTURE_EVENT, capture);
     return () => element.removeEventListener(CAPTURE_EVENT, capture);
-  }, [gl, invalidate, onFull]);
+  }, [gl, invalidate, advance, onFull]);
   return null;
 }
 
@@ -197,13 +206,6 @@ export function WorkshopEnvironment() {
 }
 
 const { ACTION } = CameraControlsImpl;
-
-function isTyping(target: EventTarget | null) {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  );
-}
 
 export type PointerDevice = 'mouse' | 'trackpad';
 
@@ -241,6 +243,7 @@ function CameraRig({
   bounds,
   controls,
   trackpad,
+  shortcuts,
   onDevice,
   cinematic,
   turntable,
@@ -252,6 +255,7 @@ function CameraRig({
   walking: boolean;
   turntable: boolean;
   trackpad: boolean;
+  shortcuts: boolean;
   onDevice?: (device: PointerDevice) => void;
   view: SceneProps['view'];
   revision: number;
@@ -266,6 +270,7 @@ function CameraRig({
     aspect: size.width / size.height,
     bounds,
     trackpad,
+    shortcuts,
     onDevice,
   });
   useEffect(() => {
@@ -274,6 +279,7 @@ function CameraRig({
       aspect: size.width / size.height,
       bounds,
       trackpad,
+      shortcuts,
       onDevice,
     };
   });
@@ -332,7 +338,14 @@ function CameraRig({
       element.style.cursor = enabled ? 'grab' : '';
     };
     const keydown = (event: KeyboardEvent) => {
-      if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (
+        !latest.current.shortcuts ||
+        isTyping(event.target) ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      )
+        return;
       if (event.code === 'Space') {
         event.preventDefault();
         pan(true);
@@ -1029,7 +1042,9 @@ export const Scene = memo(function Scene(props: SceneProps) {
         shadows
         frameloop="demand"
         camera={{ position: [21, 19, 24], fov: 38, near: 0.1, far: 500 }}
-        gl={{ antialias: true, preserveDrawingBuffer: true }}
+        // The drawing buffer is not kept between frames (that costs a copy every frame); a
+        // screenshot draws its own frame and reads it at once (StillCapture).
+        gl={{ antialias: true }}
         dpr={[1, 2]}
         onPointerMissed={(event) => {
           if (mode === 'select' && event.type === 'click') props.onSelect(null);
@@ -1140,6 +1155,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
           bounds={bounds}
           controls={rig}
           trackpad={props.trackpad ?? false}
+          shortcuts={props.shortcuts ?? true}
           onDevice={props.onPointerDevice}
           cinematic={cinematic !== null}
           turntable={cinematic?.turntable ?? false}

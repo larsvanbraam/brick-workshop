@@ -1,72 +1,20 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import {
-  ArrowUp,
-  Boxes,
-  Camera,
-  Feather,
-  Footprints,
-  ChevronDown,
-  ChevronUp,
-  Clapperboard,
-  Copy,
-  Download,
-  Eraser,
-  FilePlus2,
-  Hammer,
-  Layers3,
-  Leaf,
-  LibraryBig,
-  Maximize,
-  Minimize,
-  MousePointer2,
-  Orbit,
-  PersonStanding,
-  PanelRight,
-  Redo2,
-  RotateCcw,
-  RotateCw,
-  Rotate3d,
-  Save,
-  Search,
-  Sparkles,
-  Spline,
-  Trash2,
-  Undo2,
-  Upload,
-  Volume2,
-  VolumeX,
-  X,
-} from 'lucide-react';
-import {
-  COLORS,
-  DEFAULT_PART_COLOR_EVIDENCE,
-  EXAMPLES,
-  INSERT_FRAME_PARTS,
   MAX_HEIGHT,
   PARTS,
-  assessPhysicalFeasibility,
   previewPatch,
-  evaluateAssemblyPolicy,
   createDemoAssembly,
-  createExampleAssembly,
   exportLDraw,
-  FACINGS,
   footprint,
   getBillOfMaterials,
   getBuildArea,
   getBuildabilityReport,
-  getConnectionSites,
-  getPart,
   getPartColorStatus,
-  importPartColorEvidence,
-  importPhysicalData,
   importAssembly,
-  isMatchingInsertFrame,
   isRuntimePart,
   registerPart,
   resizeBuildArea,
-  seatOnClips,
-  seatOnSideStuds,
   smoothAssembly,
   validateAddition,
   validateAssembly,
@@ -75,23 +23,37 @@ import type {
   Assembly,
   AssemblyPatch,
   Brick,
-  PartColorEvidence,
   PatchResult,
-  PhysicalAssessment,
-  PhysicalData,
-  PhysicalOptions,
   Part,
-  PolicyAssessment,
   Rotation,
   EditPolicy,
   Facing,
 } from '@brick-workshop/engine';
-import { PhysicsClient } from './physics-client';
 import { Scene, captureScene } from './Scene';
-import { MOODS } from '@brick-workshop/render/cinematic';
-import type { CinematicMood } from '@brick-workshop/render/cinematic';
-import type { WalkCamera } from '@brick-workshop/walk/walk-view';
-import { AmbientMusic } from '@brick-workshop/audio/music';
+import { buildExample } from './examples-client';
+import { AppHeader } from './AppHeader';
+import { CinematicBar } from './CinematicBar';
+import { Dock } from './Dock';
+import { EmptyState } from './EmptyState';
+import { PartsTray } from './PartsTray';
+import { SelectionCard } from './SelectionCard';
+import { ViewControls } from './ViewControls';
+import { useStableActions } from './use-stable-actions';
+import { useBuildHistory } from './use-build-history';
+import { useCinematic } from './use-cinematic';
+import { useEditChecks, usePhysicalAssessment } from './use-physics';
+import { usePhysicalPolicy } from './use-physical-policy';
+import {
+  PREVIEW_REST_MS,
+  download,
+  isTyping,
+  readSetting,
+  refusal,
+  writeSetting,
+} from './app-support';
+import { LIFT_STEP, PLACEMENT_KEYS, nextNudge, nextTip, placementFor } from './placement';
+import type { Pose } from './placement';
+import type { MenuSection } from './Menu';
 import type {
   BuildProgress,
   PointerDevice,
@@ -103,14 +65,10 @@ import { Loader } from '@brick-workshop/render/loader';
 import { useFullscreen } from '@brick-workshop/render/fullscreen';
 import { dismissSplash, setSplashMessage } from '@brick-workshop/render/splash';
 import { useLDrawLibrary } from '@brick-workshop/render/ldraw';
-import { displayHex } from '@brick-workshop/render/ldraw-materials';
 import { PartBrowser } from './PartBrowser';
-import { usePartThumbnail } from '@brick-workshop/render/part-thumbnails';
-import { ColorPicker } from './ColorPicker';
 import { GenerationPanel } from './GenerationPanel';
 import { GENERATION_ENABLED } from './generation';
-import { BOARD_SIZES, DetailsPanel } from './DetailsPanel';
-import { Menu } from './Menu';
+import { DetailsPanel } from './DetailsPanel';
 import {
   createBuildDocument,
   listSavedBuilds,
@@ -122,424 +80,59 @@ import {
   writeAutosave,
 } from './saved-builds';
 import type { SavedBuildSummary } from './saved-builds';
-import brickLogo from './assets/brick-logo.svg';
-
-type History = { past: Assembly[]; present: Assembly; future: Assembly[] };
-
-const CATEGORIES = [
-  ['all', 'All'],
-  ['brick', 'Bricks'],
-  ['plate', 'Plates'],
-  ['tile', 'Tiles'],
-  ['slope', 'Slopes'],
-  ['round', 'Round'],
-  ['tall', 'Tall'],
-  ['arch', 'Arches'],
-  ['window', 'Windows'],
-  ['door', 'Doors'],
-  ['baseplate', 'Baseplates'],
-  ['cone', 'Cones'],
-  ['detail', 'Details'],
-  ['foliage', 'Foliage'],
-] as const;
-/** Everyday colors shown up front; the full LDraw catalogue sits behind "More colors". */
-const QUICK_COLORS = [15, 0, 71, 72, 4, 25, 14, 2, 1, 70, 19, 28].filter((id) =>
-  COLORS.some((entry) => entry.id === id),
-);
-const TOOLS = [
-  { id: 'select', label: 'Select', key: 'V', icon: MousePointer2 },
-  { id: 'place', label: 'Build', key: 'B', icon: Hammer },
-  { id: 'erase', label: 'Erase', key: 'E', icon: Eraser },
-] as const;
-
-const StableColorPicker = memo(ColorPicker);
-function PartTile({
-  part,
-  active,
-  onSelect,
-}: {
-  part: Part;
-  active: boolean;
-  onSelect: (id: string) => void;
-}) {
-  const [element, setElement] = useState<HTMLButtonElement | null>(null);
-  const thumbnail = usePartThumbnail(part.id, element);
-  return (
-    <button
-      ref={setElement}
-      className={`part-tile ${active ? 'active' : ''}`}
-      aria-pressed={active}
-      title={`${part.name} (${part.id})`}
-      onClick={() => onSelect(part.id)}
-    >
-      {thumbnail ? (
-        <img className="part-thumbnail" src={thumbnail} alt="" draggable={false} />
-      ) : (
-        <span className={`part-visual ${part.kind} ${part.family ?? ''}`}>
-          {part.family === 'foliage' && <Leaf size={22} aria-hidden="true" />}
-          <span
-            className="mini-studs"
-            style={{
-              gridTemplateColumns: `repeat(${part.depth * 2}, minmax(0, 1fr))`,
-              gridTemplateRows: `repeat(${part.width * 2}, minmax(0, 1fr))`,
-            }}
-          >
-            {part.connections.topStuds.map((site) => (
-              <i
-                key={`${site.x}:${site.z}`}
-                style={{
-                  gridRow: `${site.x * 2 + 1} / span 2`,
-                  gridColumn: `${site.z * 2 + 1} / span 2`,
-                }}
-              />
-            ))}
-          </span>
-        </span>
-      )}
-      <span className="part-name">{part.name}</span>
-    </button>
-  );
-}
-
-const PartGrid = memo(function PartGrid({
-  parts,
-  partId,
-  onSelect,
-}: {
-  parts: readonly Part[];
-  partId: string;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <div className="part-grid">
-      {parts.map((part) => (
-        <PartTile key={part.id} part={part} active={partId === part.id} onSelect={onSelect} />
-      ))}
-      {parts.length === 0 && <p className="empty-text">No matching parts</p>}
-    </div>
-  );
-});
-
-function download(contents: string | Blob, name: string, type: string) {
-  const url = URL.createObjectURL(
-    contents instanceof Blob ? contents : new Blob([contents], { type }),
-  );
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.hidden = true;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/**
- * A door or pane seated in the frame under the pointer, turned as chosen when that fits and
- * otherwise half or a quarter turn round (which picks the hinge end of a door). A casement goes
- * in the half of the frame nearest the pointer, upside down when that is the far end.
- */
-function seatInFrame(
-  frame: Brick,
-  insert: Brick,
-  pointer?: { x: number; z: number },
-): Brick | null {
-  const flips = getPart(insert.partId).flippable ? [false, true] : [false];
-  const seats: Brick[] = [];
-  for (const turn of [0, 180, 90, 270]) {
-    const rotation = ((insert.rotation + turn) % 360) as Rotation;
-    for (const upsideDown of flips)
-      for (const dx of [0, -0.5, 0.5, -2, 2])
-        for (const dz of [0, -0.5, 0.5, -2, 2]) {
-          const { upsideDown: _, ...upright } = insert;
-          const seated: Brick = {
-            ...upright,
-            rotation,
-            x: frame.x + dx,
-            y: frame.y,
-            z: frame.z + dz,
-            ...(upsideDown ? { upsideDown: true as const } : {}),
-          };
-          if (isMatchingInsertFrame(seated, frame)) seats.push(seated);
-        }
-    if (seats.length) break;
-  }
-  if (!pointer) return seats[0] ?? null;
-  const distance = (brick: Brick) => {
-    const size = footprint(brick);
-    return Math.hypot(brick.x + size.width / 2 - pointer.x, brick.z + size.depth / 2 - pointer.z);
-  };
-  return seats.sort((first, second) => distance(first) - distance(second))[0] ?? null;
-}
-
-/**
- * How a piece of `size` sits around the pointer before any nudge: centered on it and kept on the
- * board, with studs lined up with the brick that was hit. `along` is the axis [ and ] slide it
- * on (its long side, or the side it is set against), and `min`/`max` how far it can slide there
- * before it would leave the board.
- */
-function centeredAround(
-  target: PointerTarget,
-  size: { width: number; depth: number },
-  area: number,
-) {
-  const hit = target.brick;
-  const offsetX = hit ? hit.x % 1 : 0;
-  const offsetZ = hit ? hit.z % 1 : 0;
-  const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
-  const start = (pointer: number, length: number, offset: number) =>
-    clamp(Math.round(pointer - length / 2 - offset) + offset, area - length);
-  const x = start(target.x, size.width, offsetX);
-  const z = start(target.z, size.depth, offsetZ);
-  // Against a side the piece's place across that side is fixed, so it slides along it.
-  const along =
-    target.face === 'x-' || target.face === 'x+'
-      ? 'z'
-      : target.face === 'z-' || target.face === 'z+'
-        ? 'x'
-        : size.width >= size.depth
-          ? 'x'
-          : 'z';
-  const [from, length] = along === 'x' ? [x, size.width] : [z, size.depth];
-  return { x, z, along, min: -from, max: area - length - from } as const;
-}
-
-/** How the piece in hand is turned: spun about the vertical and, tipped over, on its side. */
-interface Pose {
-  rotation: Rotation;
-  facing?: Facing;
-}
-
-/** Upright, then tipped onto its side facing each level direction in turn. */
-const TIPS: readonly (Facing | undefined)[] = [undefined, ...FACINGS];
-const nextTip = (facing: Facing | undefined, direction: 1 | -1) =>
-  TIPS[(TIPS.indexOf(facing) + direction + TIPS.length) % TIPS.length];
-/** The way a piece's top points when it is mounted on the side of a brick facing out. */
-const SIDE_FACES: Partial<Record<PointerTarget['face'], Facing>> = {
-  'x-': '-x',
-  'x+': '+x',
-  'z-': '-z',
-  'z+': '+z',
-};
-/** Plates ↑ and ↓ lift a piece by: the finest height a clip can hold a bar at. */
-const LIFT_STEP = 0.5;
-
-/** The nudge [ or ] leads to from `nudge`, held to what keeps the piece on the board. */
-function nextNudge(
-  target: PointerTarget,
-  partId: string,
-  pose: Pose,
-  area: number,
-  nudge: number,
-  step: number,
-) {
-  const size = footprint({ id: '', partId, color: 0, x: 0, y: 0, z: 0, ...pose });
-  const { min, max } = centeredAround(target, size, area);
-  const clamp = (value: number) => Math.min(Math.max(value, min), max);
-  return clamp(clamp(nudge) + step);
-}
-
-/**
- * Where a piece lands for the face under the pointer: on top of a brick, against one of its
- * sides at the same level, below it, or on the board. Studs line up with the brick that was hit.
- * `nudge` slides it that many studs along its long side (or along the side it is set against),
- * so it can sit anywhere along a wall, not only centered on the pointer, and `lift` raises or
- * lowers it that many plates, such as a bar slid up or down through a clip.
- */
-function placementFor(
-  target: PointerTarget,
-  partId: string,
-  color: number,
-  pose: Pose,
-  area: number,
-  nudge = 0,
-  lift = 0,
-): Brick | null {
-  const upright: Brick = {
-    id: 'placement-preview',
-    partId,
-    color,
-    x: 0,
-    y: 0,
-    z: 0,
-    rotation: pose.rotation,
-  };
-  const hit = target.brick;
-  if (hit && INSERT_FRAME_PARTS[partId] === hit.partId) return seatInFrame(hit, upright, target);
-  const brick: Brick = pose.facing ? { ...upright, facing: pose.facing } : upright;
-  let size = footprint(brick);
-  if (!hit && (target.x < 0 || target.z < 0 || target.x > area || target.z > area)) return null;
-  const centered = centeredAround(target, size, area);
-  const shift = Math.min(Math.max(nudge, centered.min), centered.max);
-  let x = centered.x + (centered.along === 'x' ? shift : 0);
-  let z = centered.z + (centered.along === 'z' ? shift : 0);
-  let y = 0;
-  if (hit) {
-    const hitSize = footprint(hit);
-    y =
-      target.face === 'top'
-        ? hit.y + hitSize.height
-        : target.face === 'bottom'
-          ? hit.y - size.height
-          : hit.y;
-    if (target.face === 'x-') x = hit.x - size.width;
-    if (target.face === 'x+') x = hit.x + hitSize.width;
-    if (target.face === 'z-') z = hit.z - size.depth;
-    if (target.face === 'z+') z = hit.z + hitSize.depth;
-    // Tipped and pointed at a wall, it turns to face out from it and seats on its side studs:
-    // those on the face pointed at first, else on a side next to it (a recessed face, such as
-    // the one behind a side stud, reads as its neighbour).
-    const outward = SIDE_FACES[target.face];
-    if (pose.facing && outward) {
-      const turn = FACINGS.indexOf(outward);
-      for (const side of [outward, FACINGS[(turn + 1) % 4], FACINGS[(turn + 3) % 4]]) {
-        const seated = seatOnSideStuds({ ...brick, facing: side, x, y, z }, hit);
-        if (!seated) continue;
-        ({ x, y, z } = seated);
-        brick.facing = side;
-        size = footprint(brick);
-        break;
-      }
-    }
-  }
-  y += lift;
-  // Pointed at a piece it can clip to, it turns as needed and slides into the clip, or takes
-  // the clip onto its bar, staying where it is along the bar so ↑ ↓ [ ] slide it there.
-  // Pointing at one of its studs from above still stacks on them.
-  const onStud =
-    hit &&
-    target.face === 'top' &&
-    getConnectionSites(hit, 'top').some(
-      (site) => Math.abs(site.x - target.x) < 0.5 && Math.abs(site.z - target.z) < 0.5,
-    );
-  const clipped = hit && !onStud && clipInto({ ...brick, x, y, z }, hit);
-  if (clipped) {
-    ({ x, y, z } = clipped);
-    brick.rotation = clipped.rotation;
-    if (clipped.facing) brick.facing = clipped.facing;
-    else delete brick.facing;
-    size = footprint(brick);
-  }
-  if (
-    y < 0 ||
-    y + size.height > MAX_HEIGHT ||
-    x < 0 ||
-    z < 0 ||
-    x + size.width > area ||
-    z + size.depth > area
-  )
-    return null;
-  return { ...brick, x, y, z };
-}
-
-/** Whether one piece has a clip and the other a bar it could hold. */
-function canClip(first: Part, second: Part) {
-  return !!(
-    (first.clips?.length && second.bars?.length) ||
-    (first.bars?.length && second.clips?.length)
-  );
-}
-
-/**
- * `brick` clipped to `host` in the pose nearest the one it has: as it is, then tipped other
- * ways, then turned, so a bar finds the way a clip runs without the user hunting for it.
- */
-function clipInto(brick: Brick, host: Brick): Brick | null {
-  if (!canClip(getPart(brick.partId), getPart(host.partId))) return null;
-  const { facing: _, ...upright } = brick;
-  const turns = [0, 90, 180, 270].map((turn) => ((brick.rotation + turn) % 360) as Rotation);
-  for (const facing of [brick.facing, ...TIPS.filter((tip) => tip !== brick.facing)])
-    for (const rotation of turns) {
-      const seated = seatOnClips({ ...upright, rotation, ...(facing ? { facing } : {}) }, host);
-      if (seated) return seated;
-    }
-  return null;
-}
-
-/** A short, plain reason a placement or removal was refused. */
-const PLACEMENT_KEYS = ['partId', 'color', 'x', 'y', 'z', 'rotation', 'facing'] as const;
-
-/** How long the pointer rests on a spot before the ghost's physical check runs. */
-const PREVIEW_REST_MS = 120;
-/** What the Details panel shows before the first physical check of a session returns. */
-const UNCHECKED = assessPhysicalFeasibility({ name: '', bricks: [] });
-
-/** The library parts an assembly uses, which the physics worker must register too. */
-function runtimePartsOf(assembly: Assembly): Part[] {
-  const ids = new Set(assembly.bricks.map((brick) => brick.partId).filter(isRuntimePart));
-  return [...ids].map(getPart);
-}
-
-function refusal(result: Extract<PatchResult, { ok: false }>) {
-  const code = result.assessment?.geometry[0]?.code;
-  if (code === 'collision') return 'That spot is already taken.';
-  if (code === 'unsupported') return 'Nothing underneath to hold it.';
-  if (result.error.code === 'physical_rejected')
-    return result.assessment?.physical?.connectionStrength === 'exceeds-supplied-limit'
-      ? 'Too much would hang off its studs: they would pull apart.'
-      : 'It would tip over: its weight falls outside what it stands on.';
-  return result.error.message;
-}
-
-function readSetting<T extends string>(key: string, values: readonly T[], fallback: T): T {
-  try {
-    const value = localStorage.getItem(key);
-    return values.includes(value as T) ? (value as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-function writeSetting(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Settings then last for this session only.
-  }
-}
-
-function isTyping(target: EventTarget | null) {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  );
-}
 
 export default function App() {
   const fullscreen = useFullscreen();
+  const {
+    cinematic,
+    setCinematic,
+    mood,
+    setMood,
+    turntable,
+    setTurntable,
+    walk,
+    setWalk,
+    flying,
+    setFlying,
+    gamepad,
+    walkSound,
+    toggleWalkSound,
+    toggleWalk,
+    cinematicStage,
+  } = useCinematic();
   // Restored once: the last session's build, with the library parts it needs registered.
   const [autosave] = useState(readAutosave);
   const [runtimeParts, setRuntimeParts] = useState<Part[]>(() => autosave?.parts ?? []);
   const [sceneReady, setSceneReady] = useState(false);
   const onSceneReady = useCallback(() => setSceneReady(true), []);
   const assemblyFile = useRef<HTMLInputElement>(null);
+  const [message, setMessage] = useState('');
+  const {
+    physicalData,
+    evidence,
+    physicalOptions,
+    editPolicy,
+    settings: physicalSettings,
+    applySettings,
+    importPhysics,
+    clearPhysics,
+    importEvidence,
+  } = usePhysicalPolicy(setMessage);
   const partSearch = useRef<HTMLInputElement>(null);
-  const [physicalData, setPhysicalData] = useState<PhysicalData>(() => {
-    try {
-      const saved = localStorage.getItem('brick-workshop-physical-data-v1');
-      return importPhysicalData(saved ? JSON.parse(saved) : { version: 1, parts: {} });
-    } catch {
-      return { version: 1, parts: {} };
-    }
-  });
-  const [estimateMissingMasses, setEstimateMissingMasses] = useState(true);
-  const [useCatalogMasses, setUseCatalogMasses] = useState(true);
-  const [useDefaultStudConnection, setUseDefaultStudConnection] = useState(true);
-  const [rejectInfeasible, setRejectInfeasible] = useState(true);
-  const [evidence, setEvidence] = useState<PartColorEvidence>(() => {
-    try {
-      const saved = localStorage.getItem('brick-workshop-part-color-evidence-v1');
-      return saved ? importPartColorEvidence(JSON.parse(saved)) : DEFAULT_PART_COLOR_EVIDENCE;
-    } catch {
-      return DEFAULT_PART_COLOR_EVIDENCE;
-    }
-  });
-  const [history, setHistory] = useState<History>(() => ({
-    past: [],
-    present: autosave?.assembly ?? createDemoAssembly(),
-    future: [],
-  }));
   /** The file in the builds folder this build saves to; null until it is first saved. */
   const [savedId, setSavedId] = useState<string | null>(() => autosave?.savedId ?? null);
+  const editChecks = useEditChecks(editPolicy);
+  const { checkAssembly, checkPatch } = editChecks;
+  const { history, assembly, assemblyRef, commit, editing, exclusively, undo, redo } =
+    useBuildHistory(
+      () => autosave?.assembly ?? createDemoAssembly(),
+      (next) => checkAssembly(next),
+      setMessage,
+      () => {
+        setSelectedId(null);
+        setMessage('');
+      },
+    );
   const [savedBuilds, setSavedBuilds] = useState<SavedBuildSummary[]>([]);
   const [partId, setPartId] = useState('3001');
   const [color, setColor] = useState<number>(4);
@@ -578,68 +171,13 @@ export default function App() {
     scrollSetting === 'trackpad' || (scrollSetting === 'auto' && detectedDevice === 'trackpad');
   const [view, setView] = useState<'perspective' | 'top' | 'front'>('perspective');
   const [cameraRevision, setCameraRevision] = useState(0);
-  const [cinematic, setCinematic] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [buildProgress, setBuildProgress] = useState<BuildProgress | null>(null);
-  const [mood, setMood] = useState<CinematicMood>('studio');
-  const [turntable, setTurntable] = useState(false);
-  const [walk, setWalk] = useState<WalkCamera | null>(null);
-  const [flying, setFlying] = useState(false);
-  const gamepad = useGamepadConnected(Boolean(walk));
-  const [walkSound, setWalkSound] = useState(
-    () => readSetting('brick-workshop-walk-sound', ['on', 'off'], 'on') === 'on',
-  );
-  function toggleWalkSound() {
-    writeSetting('brick-workshop-walk-sound', walkSound ? 'off' : 'on');
-    setWalkSound(!walkSound);
-    if (!walkSound) music.start();
-  }
-  // Ambient piano while walking, under the same mute as the footsteps; it fades out when the
-  // walk ends and turns to its night loop under the night mood.
-  const [music] = useState(() => new AmbientMusic());
-  useEffect(() => () => music.dispose(), [music]);
-  // Leaving the walk lets the music die away over a few seconds rather than cutting it.
-  useEffect(
-    () => music.setVolume(walk && walkSound ? 0.6 : 0, walk ? 1.5 : 3),
-    [music, walk, walkSound],
-  );
-  useEffect(() => music.setMood(mood === 'night' ? 'night' : 'day'), [music, mood]);
-  const cinematicStage = useMemo(
-    () =>
-      cinematic
-        ? {
-            mood,
-            turntable: turntable && !walk,
-            walk,
-            flying,
-            onFlyingChange: setFlying,
-            onWalkViewChange: setWalk,
-            onWalkExit: () => {
-              setWalk(null);
-              setFlying(false);
-            },
-            sound: walkSound,
-          }
-        : null,
-    [cinematic, mood, turntable, walk, flying, walkSound],
-  );
-  function toggleWalk() {
-    setWalk(walk ? null : 'first');
-    // Browsers only start sound from a click or key, which this is.
-    if (!walk) music.start();
-    setFlying(false);
-  }
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [trayOpen, setTrayOpen] = useState(false);
-  const [message, setMessage] = useState('');
   const [browserOpen, setBrowserOpen] = useState(false);
   const [generation, setGeneration] = useState<{ prompt: string } | null>(null);
   const [brief, setBrief] = useState('');
-  const assembly = history.present;
-  const assemblyRef = useRef(assembly);
-  useLayoutEffect(() => {
-    assemblyRef.current = assembly;
-  }, [assembly]);
   useEffect(() => {
     writeAutosave(createBuildDocument(assembly, runtimeParts), savedId);
   }, [assembly, runtimeParts, savedId]);
@@ -647,7 +185,11 @@ export default function App() {
     // Without the dev or preview server there is no builds folder; the list stays empty.
     listSavedBuilds().then(setSavedBuilds, () => {});
   }, []);
-  const library = useLDrawLibrary([...assembly.bricks.map((brick) => brick.partId), partId]);
+  const requiredParts = useMemo(
+    () => [...assembly.bricks.map((brick) => brick.partId), partId],
+    [assembly, partId],
+  );
+  const library = useLDrawLibrary(requiredParts);
   const loading = library.status === 'loading' || !sceneReady;
   const hasNativeModels = Object.keys(library.models).length > 0;
   useEffect(() => {
@@ -660,100 +202,19 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [message]);
   const buildArea = getBuildArea(assembly);
-  const physicalOptions = useMemo<PhysicalOptions>(
-    () => ({
-      data: physicalData,
-      estimateMissingMasses,
-      useCatalogMasses,
-      useDefaultStudConnection,
-    }),
-    [physicalData, estimateMissingMasses, useCatalogMasses, useDefaultStudConnection],
+  const { physical, physicsCurrent, fullReport, fullCheckState, runFullCheck, cancelFullCheck } =
+    usePhysicalAssessment(assembly, physicalOptions, editChecks, setMessage);
+  const selected = useMemo(
+    () => assembly.bricks.find((brick) => brick.id === selectedId),
+    [assembly, selectedId],
   );
-  // The static solve runs in a worker. Its client is made on first use, so React's development
-  // double mount, which disposes it, simply makes another.
-  const physicsRef = useRef<PhysicsClient | null>(null);
-  const physics = () => (physicsRef.current ??= new PhysicsClient());
-  const fullCheckRef = useRef<PhysicsClient | null>(null);
-  useEffect(
-    () => () => {
-      physicsRef.current?.dispose();
-      physicsRef.current = null;
-      fullCheckRef.current?.dispose();
-      fullCheckRef.current = null;
-    },
-    [],
-  );
-  const [assessed, setAssessed] = useState<{
-    assembly: Assembly;
-    options: PhysicalOptions;
-    report: PhysicalAssessment;
-  } | null>(null);
-  useEffect(() => {
-    let live = true;
-    physics()
-      .assess(assembly, physicalOptions, runtimePartsOf(assembly), 'display')
-      .then((report) => live && setAssessed({ assembly, options: physicalOptions, report }))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [assembly, physicalOptions]);
-  // Past the solver's piece limit only tipping is checked; a full check runs on request, on its own
-  // worker so edits are not held up, and stops when the build changes.
-  const [fullCheck, setFullCheck] = useState<{
-    assembly: Assembly;
-    report: PhysicalAssessment | null;
-  } | null>(null);
-  function cancelFullCheck() {
-    fullCheckRef.current?.dispose();
-    fullCheckRef.current = null;
-    setFullCheck(null);
-  }
-  function runFullCheck() {
-    fullCheckRef.current?.dispose();
-    const client = (fullCheckRef.current = new PhysicsClient());
-    const target = assembly;
-    setFullCheck({ assembly: target, report: null });
-    client
-      .assess(target, { ...physicalOptions, fullCheck: true }, runtimePartsOf(target))
-      .then((report) =>
-        setFullCheck((state) =>
-          state?.assembly === target ? { assembly: target, report } : state,
-        ),
-      )
-      .catch((error: unknown) => {
-        if (fullCheckRef.current === client) {
-          setFullCheck(null);
-          setMessage(`Full check failed. ${error instanceof Error ? error.message : ''}`.trim());
-        }
-      })
-      .finally(() => {
-        client.dispose();
-        if (fullCheckRef.current === client) fullCheckRef.current = null;
-      });
-  }
-  useEffect(() => {
-    // A full check is of one build; an edit stops it.
-    if (fullCheck && fullCheck.assembly !== assembly) cancelFullCheck();
-  }, [assembly, fullCheck]);
-  const physicsCurrent = assessed?.assembly === assembly && assessed.options === physicalOptions;
-  const fullReport = fullCheck?.assembly === assembly ? fullCheck.report : null;
-  // Until this build's check returns, the last one stays up, marked as checking.
-  const physical = fullReport ?? assessed?.report ?? UNCHECKED;
-  const fullCheckState = fullReport
-    ? 'done'
-    : fullCheck?.assembly === assembly
-      ? 'running'
-      : // Standing groups with gravity unassessed means a limit skipped the solve: the worker's
-        // on HiGHS, or the built-in solver's if HiGHS failed to load.
-        physicsCurrent && physical.gravity === 'not-assessed' && physical.groundedGroups.length > 0
-        ? 'available'
-        : 'none';
-  const selected = assembly.bricks.find((brick) => brick.id === selectedId);
   useEffect(() => setSelectionColorsOpen(false), [selectedId, tool]);
   const buildability = useMemo(() => getBuildabilityReport(physical), [physical]);
   const issues = useMemo(() => validateAssembly(assembly), [assembly]);
-  const hasEnvelopeOnlyParts = assembly.bricks.some((brick) => isRuntimePart(brick.partId));
+  const hasEnvelopeOnlyParts = useMemo(
+    () => assembly.bricks.some((brick) => isRuntimePart(brick.partId)),
+    [assembly],
+  );
   const bill = useMemo(() => getBillOfMaterials(assembly), [assembly]);
   const height = useMemo(
     () => Math.max(1, ...assembly.bricks.map((brick) => brick.y + footprint(brick).height)),
@@ -782,19 +243,6 @@ export default function App() {
   useLayoutEffect(() => {
     ghostRef.current = { assembly, ghost };
   }, [assembly, ghost]);
-  const editPolicy = useMemo<EditPolicy>(
-    () => ({
-      evidence,
-      requireObservedColors: false,
-      rejectInfeasible,
-      physical: physicalOptions,
-    }),
-    [evidence, rejectInfeasible, physicalOptions],
-  );
-  const policyRef = useRef(editPolicy);
-  useLayoutEffect(() => {
-    policyRef.current = editPolicy;
-  }, [editPolicy]);
   const [settled, setSettled] = useState<{
     assembly: Assembly;
     ghost: Brick;
@@ -877,64 +325,12 @@ export default function App() {
     setTrayOpen(false);
   }, []);
   const selectColor = useCallback((id: number) => setColor(id), []);
-  const colorName = (id: number) => COLORS.find((entry) => entry.id === id)?.name;
 
   function chooseTool(next: SceneMode) {
     setTool(next);
     if (next !== 'select') {
       setExplode(false);
       setSelectedId(null);
-    }
-  }
-  function commit(next: Assembly) {
-    setHistory((current) => ({
-      past: [...current.past.slice(-49), current.present],
-      present: next,
-      future: [],
-    }));
-    setMessage('');
-  }
-  /** The policy check of a build, with its physical part run in the worker first. */
-  async function checkAssembly(
-    next: Assembly,
-    policy = policyRef.current,
-    key?: string,
-  ): Promise<PolicyAssessment> {
-    if (policy.physical)
-      // On failure the policy check below assesses it here instead.
-      await physics()
-        .assess(next, policy.physical, runtimePartsOf(next), key)
-        .catch(() => {});
-    return evaluateAssemblyPolicy(next, policy);
-  }
-  /** A patch's result, like applyPatch's, with the physical check run in the worker. */
-  async function checkPatch(
-    base: Assembly,
-    patch: AssemblyPatch,
-    policy = policyRef.current,
-    key?: string,
-  ): Promise<PatchResult> {
-    const draft = previewPatch(base, patch, { policy: { ...policy, assessPhysics: false } });
-    if (!draft.ok) return draft;
-    const assessment = await checkAssembly(draft.assembly, policy, key);
-    if (assessment.allowed) return { ok: true, revision: 0, assembly: draft.assembly, assessment };
-    const issue = assessment.issues[0];
-    return {
-      ok: false,
-      revision: 0,
-      error: { code: issue.code, message: issue.message, issues: issue.details },
-      assessment,
-    };
-  }
-  // One edit is checked at a time, and only lands if the build is still the one it started from.
-  const editing = useRef(false);
-  async function exclusively(task: (base: Assembly) => Promise<void>) {
-    if (editing.current) return;
-    editing.current = true;
-    try {
-      await task(assemblyRef.current);
-    } finally {
-      editing.current = false;
     }
   }
   function edit(patch: AssemblyPatch, done: (result: PatchResult) => void) {
@@ -1057,48 +453,7 @@ export default function App() {
     // Clicked before the preview settled: no hint explains a refusal yet.
     if (brick) addBrick(brick);
   }
-  function undo() {
-    const previous = history.past.at(-1);
-    if (!previous) return;
-    void exclusively(async (base) => {
-      const assessment = await checkAssembly(previous);
-      if (assemblyRef.current !== base) return;
-      if (!assessment.allowed) {
-        setMessage(`Undo rejected by current policy. ${assessment.issues[0].message}`);
-        return;
-      }
-      setHistory((current) =>
-        current.present !== base || current.past.at(-1) !== previous
-          ? current
-          : {
-              past: current.past.slice(0, -1),
-              present: previous,
-              future: [base, ...current.future],
-            },
-      );
-      setSelectedId(null);
-      setMessage('');
-    });
-  }
-  function redo() {
-    const next = history.future[0];
-    if (!next) return;
-    void exclusively(async (base) => {
-      const assessment = await checkAssembly(next);
-      if (assemblyRef.current !== base) return;
-      if (!assessment.allowed) {
-        setMessage(`Redo rejected by current policy. ${assessment.issues[0].message}`);
-        return;
-      }
-      setHistory((current) =>
-        current.present !== base || current.future[0] !== next
-          ? current
-          : { past: [...current.past, base], present: next, future: current.future.slice(1) },
-      );
-      setSelectedId(null);
-      setMessage('');
-    });
-  }
+
   function report() {
     return {
       billOfMaterials: bill,
@@ -1106,12 +461,7 @@ export default function App() {
       buildability,
       exportPurpose: 'unverified-draft',
       physicalData,
-      physicalPolicy: {
-        rejectInfeasible,
-        estimateMissingMasses,
-        useCatalogMasses,
-        useDefaultStudConnection,
-      },
+      physicalPolicy: physicalSettings,
       partColorEvidence: evidence,
       partColorStatuses: bill.map((entry) => ({
         partId: entry.partId,
@@ -1178,17 +528,22 @@ export default function App() {
     });
   }
   function loadExample(id: string) {
-    // Building and checking a big example takes a moment; the loader paints first.
+    // A big example takes a moment to build and check; the worker does it while the loader
+    // keeps moving.
     setPreparing(true);
-    requestAnimationFrame(() =>
-      setTimeout(() => {
-        resetAssembly(createExampleAssembly(id));
+    buildExample(id)
+      .then((next) => {
+        resetAssembly(next);
         setSavedId(null);
         setTool('select');
         resetView();
-        setPreparing(false);
-      }, 0),
-    );
+      })
+      .catch((error: unknown) =>
+        setMessage(
+          `The example could not be loaded. ${error instanceof Error ? error.message : ''}`.trim(),
+        ),
+      )
+      .finally(() => setPreparing(false));
   }
   function resizeBoard(size: number) {
     if (size === buildArea) return;
@@ -1258,56 +613,6 @@ export default function App() {
       if (await applyImportedAssembly(next, original, `Saved build “${next.name}”`)) setSavedId(id);
     } catch (error) {
       setMessage(`Open failed. ${error instanceof Error ? error.message : 'Invalid saved build.'}`);
-    }
-  }
-
-  async function importPhysics(file?: File) {
-    if (!file) return;
-    try {
-      if (file.size > 2_000_000) throw new Error('Physical data must be smaller than 2 MB.');
-      const next = importPhysicalData(JSON.parse(await file.text()));
-      setPhysicalData(next);
-      try {
-        localStorage.setItem('brick-workshop-physical-data-v1', JSON.stringify(next));
-        setMessage(
-          'Physical data imported. Provenance is supplied by the data owner, not independently verified.',
-        );
-      } catch {
-        setMessage('Physical data imported for this session; browser storage is unavailable.');
-      }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Invalid physical data.');
-    }
-  }
-
-  function clearPhysics() {
-    setPhysicalData({ version: 1, parts: {} });
-    try {
-      localStorage.removeItem('brick-workshop-physical-data-v1');
-    } catch {
-      setMessage('Physical data cleared for this session; browser storage is unavailable.');
-    }
-  }
-
-  async function importEvidence(file?: File) {
-    if (!file) return;
-    try {
-      if (file.size > 2_000_000) throw new Error('Evidence JSON must be smaller than 2 MB.');
-      const next = importPartColorEvidence(JSON.parse(await file.text()));
-      setEvidence(next);
-      let saved = true;
-      try {
-        localStorage.setItem('brick-workshop-part-color-evidence-v1', JSON.stringify(next));
-      } catch {
-        saved = false;
-      }
-      setMessage(
-        `Imported ${next.observations.length} observed combinations.${saved ? '' : ' Available for this session only.'}`,
-      );
-    } catch (error) {
-      setMessage(
-        `Evidence import failed: ${error instanceof Error ? error.message : 'Invalid JSON'}`,
-      );
     }
   }
 
@@ -1421,275 +726,113 @@ export default function App() {
       ? null
       : candidate && refusal(candidate);
   const empty = assembly.bricks.length === 0;
-  const savedBuildsSection = savedBuilds.length
-    ? [
-        {
-          title: 'Saved builds',
-          items: savedBuilds.map((build) => ({
-            key: build.id,
-            label: build.name,
-            hint: build.id === savedId ? 'current' : `${build.pieces} pcs`,
-            onSelect: () => void openSaved(build.id),
-          })),
-        },
-      ]
-    : [];
+  function newBuild() {
+    resetAssembly({ name: 'Untitled build', bricks: [] });
+    setSavedId(null);
+    setTool('select');
+    resetView();
+  }
+  // Handlers for the memoized panels: stable identities that always run the latest version, so a
+  // pointer move, which re-renders this component, leaves the panels alone.
+  const actions = useStableActions({
+    activate,
+    captureScreenshot,
+    chooseScrollSetting,
+    chooseTool,
+    detectDevice,
+    enterCinematic,
+    exitCinematic,
+    exportAssembly,
+    exportParts,
+    importAssemblyFile,
+    liftSelected,
+    loadExample,
+    newBuild,
+    openGeneration,
+    openSaved,
+    pickColor,
+    pickUp,
+    recolorSelected,
+    redo,
+    removeBrick,
+    rename,
+    resetView,
+    resizeBoard,
+    rotateSelected,
+    saveCurrent,
+    smoothBuild,
+    tipSelected,
+    toggleFullscreen: () => fullscreen.toggle(),
+    toggleWalk,
+    toggleWalkSound,
+    undo,
+  });
+  const savedBuildsSection = useMemo<MenuSection[]>(
+    () =>
+      savedBuilds.length
+        ? [
+            {
+              title: 'Saved builds',
+              items: savedBuilds.map((build) => ({
+                key: build.id,
+                label: build.name,
+                hint: build.id === savedId ? 'current' : `${build.pieces} pcs`,
+                onSelect: () => void actions.openSaved(build.id),
+              })),
+            },
+          ]
+        : [],
+    [savedBuilds, savedId, actions],
+  );
 
   return (
     <div className="app-shell" inert={loading} aria-busy={loading}>
-      <header className="app-header">
-        <div className="brand">
-          <img className="brand-logo" src={brickLogo} alt="" width={30} height={30} />
-          <h1 className="visually-hidden">Brick Studio</h1>
-          <input
-            key={assembly.name}
-            className="build-name"
-            aria-label="Build name"
-            defaultValue={assembly.name}
-            onBlur={(event) => rename(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
-              if (event.key === 'Escape') {
-                event.currentTarget.value = assembly.name;
-                event.currentTarget.blur();
-              }
-            }}
-          />
-          <Menu
-            label="File"
-            className="icon-button"
-            align="start"
-            trigger={<ChevronDown size={16} />}
-            sections={[
-              {
-                items: [
-                  {
-                    label: 'New build',
-                    icon: <FilePlus2 size={15} />,
-                    onSelect: () => {
-                      resetAssembly({ name: 'Untitled build', bricks: [] });
-                      setSavedId(null);
-                      setTool('select');
-                      resetView();
-                    },
-                  },
-                  ...(SAVED_BUILDS_ENABLED
-                    ? [
-                        {
-                          label: 'Save',
-                          icon: <Save size={15} />,
-                          hint: '⌘S',
-                          disabled: empty || issues.length > 0,
-                          onSelect: () => void saveCurrent(),
-                        },
-                      ]
-                    : []),
-                  {
-                    label: 'Smooth surfaces',
-                    icon: <Spline size={15} />,
-                    disabled: empty || issues.length > 0,
-                    onSelect: () => smoothBuild(false),
-                  },
-                  {
-                    label: 'Smooth surfaces and add flowers',
-                    icon: <Leaf size={15} />,
-                    disabled: empty || issues.length > 0,
-                    onSelect: () => smoothBuild(true),
-                  },
-                  {
-                    label: 'Import JSON…',
-                    icon: <Upload size={15} />,
-                    onSelect: () => assemblyFile.current?.click(),
-                  },
-                ],
-              },
-              ...savedBuildsSection,
-              {
-                title: 'Examples',
-                items: EXAMPLES.map((example) => ({
-                  label: example.name,
-                  onSelect: () => loadExample(example.id),
-                })),
-              },
-            ]}
-          />
-          <input
-            ref={assemblyFile}
-            type="file"
-            accept=".json,application/json"
-            hidden
-            aria-label="Import assembly JSON"
-            onChange={(event) => {
-              void importAssemblyFile(event.target.files?.[0]);
-              event.target.value = '';
-            }}
-          />
-        </div>
-        <div className="header-actions">
-          <div className="button-group">
-            <button
-              className="icon-button"
-              title="Undo (⌘Z)"
-              aria-label="Undo"
-              disabled={!history.past.length}
-              onClick={undo}
-            >
-              <Undo2 size={17} />
-            </button>
-            <button
-              className="icon-button"
-              title="Redo (⇧⌘Z)"
-              aria-label="Redo"
-              disabled={!history.future.length}
-              onClick={redo}
-            >
-              <Redo2 size={17} />
-            </button>
-          </div>
-          {fullscreen.supported && (
-            <button
-              className="icon-button"
-              title={fullscreen.active ? 'Exit fullscreen' : 'Fullscreen'}
-              aria-label={fullscreen.active ? 'Exit fullscreen' : 'Fullscreen'}
-              aria-pressed={fullscreen.active}
-              onClick={fullscreen.toggle}
-            >
-              {fullscreen.active ? <Minimize size={17} /> : <Maximize size={17} />}
-            </button>
-          )}
-          <button
-            className="icon-button"
-            title="Details"
-            aria-label="Details"
-            aria-pressed={detailsOpen}
-            onClick={() => setDetailsOpen(!detailsOpen)}
-          >
-            <PanelRight size={17} />
-          </button>
-          <Menu
-            label="Export"
-            className="secondary compact"
-            trigger={
-              <>
-                <Download size={15} />
-                <span className="wide-only">Export</span>
-              </>
-            }
-            sections={[
-              {
-                items: [
-                  {
-                    label: 'LDraw model',
-                    hint: '.ldr',
-                    disabled: empty || issues.length > 0,
-                    onSelect: () => exportAssembly('ldr'),
-                  },
-                  {
-                    label: 'Assembly',
-                    hint: '.json',
-                    disabled: empty || issues.length > 0,
-                    onSelect: () => exportAssembly('json'),
-                  },
-                  {
-                    label: 'Parts list',
-                    hint: '.json',
-                    disabled: empty,
-                    onSelect: exportParts,
-                  },
-                ],
-              },
-              {
-                items: [
-                  {
-                    label: 'Building instructions…',
-                    hint: '.pdf',
-                    disabled: empty || issues.length > 0,
-                    // The autosave already holds the current build, so the new tab reads it.
-                    onSelect: () => window.open('/instructions.html?build=current', '_blank'),
-                  },
-                ],
-              },
-            ]}
-          />
-          {GENERATION_ENABLED && (
-            <button className="primary compact generate-button" onClick={() => openGeneration()}>
-              <Sparkles size={15} />
-              Generate
-            </button>
-          )}
-        </div>
-      </header>
+      <AppHeader
+        name={assembly.name}
+        rename={actions.rename}
+        newBuild={actions.newBuild}
+        empty={empty}
+        hasIssues={issues.length > 0}
+        saveCurrent={actions.saveCurrent}
+        smoothBuild={actions.smoothBuild}
+        assemblyFile={assemblyFile}
+        savedBuildsSection={savedBuildsSection}
+        loadExample={actions.loadExample}
+        importAssemblyFile={actions.importAssemblyFile}
+        canUndo={history.past.length > 0}
+        canRedo={history.future.length > 0}
+        undo={actions.undo}
+        redo={actions.redo}
+        fullscreenSupported={fullscreen.supported}
+        fullscreenActive={fullscreen.active}
+        toggleFullscreen={actions.toggleFullscreen}
+        detailsOpen={detailsOpen}
+        setDetailsOpen={setDetailsOpen}
+        exportAssembly={actions.exportAssembly}
+        exportParts={actions.exportParts}
+        openGeneration={actions.openGeneration}
+      />
       <main
         className={`workspace ${detailsOpen ? 'with-details' : ''} ${cinematic ? 'cinematic' : ''}`}
       >
-        <aside className={`tray ${trayOpen ? 'open' : ''}`} aria-label="Parts">
-          <div className="tray-header">
-            <label className="search-field">
-              <Search size={15} />
-              <input
-                ref={partSearch}
-                aria-label="Search parts"
-                placeholder="Search parts"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <kbd>/</kbd>
-            </label>
-            <div className="chips" aria-label="Part category">
-              {CATEGORIES.map(([value, label]) => (
-                <button
-                  key={value}
-                  aria-pressed={category === value}
-                  onClick={() => setCategory(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <PartGrid parts={parts} partId={partId} onSelect={choosePart} />
-          <button className="quiet browse-library-button" onClick={() => setBrowserOpen(true)}>
-            <LibraryBig size={15} />
-            Browse full library
-          </button>
-          <section className="color-section" aria-label="Color">
-            <div className="section-heading">
-              <h2>{editingSelection ? 'Selected piece color' : 'Color'}</h2>
-              <span
-                className="muted"
-                title={`Manufacturing: ${colorStatus.manufactured === 'observed' ? 'inventory observed' : 'unknown'}. ${colorStatus.reason}`}
-              >
-                {colorName(activeColor)}
-                {colorStatus.manufactured !== 'observed' && ' · unverified'}
-              </span>
-            </div>
-            <div className="quick-colors" role="group" aria-label="Common colors">
-              {QUICK_COLORS.map((id) => {
-                const entry = COLORS.find((item) => item.id === id)!;
-                return (
-                  <button
-                    key={id}
-                    className="swatch"
-                    aria-label={entry.name}
-                    aria-pressed={activeColor === id}
-                    title={entry.name}
-                    style={{ backgroundColor: displayHex(entry) }}
-                    onClick={() => pickColor(id)}
-                  />
-                );
-              })}
-            </div>
-            <button
-              className="quiet more-colors"
-              aria-expanded={moreColors}
-              onClick={() => setMoreColors(!moreColors)}
-            >
-              {moreColors ? 'Fewer colors' : 'More colors'}
-              <ChevronDown size={14} className={moreColors ? 'flipped' : ''} />
-            </button>
-            {moreColors && <StableColorPicker color={activeColor} onChange={pickColor} />}
-          </section>
-        </aside>
+        <PartsTray
+          trayOpen={trayOpen}
+          partSearch={partSearch}
+          search={search}
+          setSearch={setSearch}
+          category={category}
+          setCategory={setCategory}
+          parts={parts}
+          partId={partId}
+          choosePart={choosePart}
+          setBrowserOpen={setBrowserOpen}
+          editingSelection={editingSelection}
+          colorStatus={colorStatus}
+          activeColor={activeColor}
+          pickColor={actions.pickColor}
+          moreColors={moreColors}
+          setMoreColors={setMoreColors}
+        />
         <section className="viewport" aria-label="3D brick assembly">
           {library.status !== 'loading' && (
             <Scene
@@ -1700,8 +843,9 @@ export default function App() {
               highlightId={removing && !cinematic ? target?.brick?.id : null}
               onHover={setTarget}
               trackpad={trackpad}
-              onPointerDevice={detectDevice}
-              onActivate={activate}
+              shortcuts={generation === null && !browserOpen && !walk}
+              onPointerDevice={actions.detectDevice}
+              onActivate={actions.activate}
               ghost={cinematic ? null : ghost}
               ghostValid={preview === 'pending' || (candidate?.ok ?? false)}
               layer={visibleLayer}
@@ -1744,84 +888,21 @@ export default function App() {
             </>
           )}
           {cinematic && (
-            <div className="cinematic-bar" role="toolbar" aria-label="Cinematic view">
-              <div className="segmented" role="group" aria-label="Lighting">
-                {(Object.keys(MOODS) as CinematicMood[]).map((entry) => (
-                  <button key={entry} aria-pressed={mood === entry} onClick={() => setMood(entry)}>
-                    {MOODS[entry].label}
-                  </button>
-                ))}
-              </div>
-              <span className="divider" />
-              <button
-                className="icon-button"
-                title="Turntable"
-                aria-label="Turntable"
-                aria-pressed={turntable}
-                disabled={walk !== null}
-                onClick={() => setTurntable(!turntable)}
-              >
-                <Orbit size={16} />
-              </button>
-              <button
-                className="icon-button"
-                title="Walk around as a minifigure"
-                aria-label="Walk around"
-                aria-pressed={walk !== null}
-                onClick={toggleWalk}
-              >
-                <Footprints size={16} />
-              </button>
-              {walk && (
-                <button
-                  className="icon-button"
-                  title="Over the shoulder (V)"
-                  aria-label="Over the shoulder"
-                  aria-pressed={walk === 'third'}
-                  onClick={() => setWalk(walk === 'first' ? 'third' : 'first')}
-                >
-                  <PersonStanding size={16} />
-                </button>
-              )}
-              {walk && (
-                <button
-                  className="icon-button"
-                  title="Fly (double-tap Space)"
-                  aria-label="Fly"
-                  aria-pressed={flying}
-                  onClick={() => setFlying(!flying)}
-                >
-                  <Feather size={16} />
-                </button>
-              )}
-              {walk && (
-                <button
-                  className="icon-button"
-                  title={walkSound ? 'Mute sound (M)' : 'Unmute sound (M)'}
-                  aria-label="Footsteps and music"
-                  aria-pressed={walkSound}
-                  onClick={toggleWalkSound}
-                >
-                  {walkSound ? <Volume2 size={16} /> : <VolumeX size={16} />}
-                </button>
-              )}
-              <button
-                className="icon-button"
-                title="Save screenshot"
-                aria-label="Save screenshot"
-                onClick={captureScreenshot}
-              >
-                <Camera size={16} />
-              </button>
-              <button
-                className="icon-button"
-                title="Exit cinematic view (Esc)"
-                aria-label="Exit cinematic view"
-                onClick={exitCinematic}
-              >
-                <X size={16} />
-              </button>
-            </div>
+            <CinematicBar
+              mood={mood}
+              setMood={setMood}
+              turntable={turntable}
+              setTurntable={setTurntable}
+              walk={walk}
+              setWalk={setWalk}
+              toggleWalk={actions.toggleWalk}
+              flying={flying}
+              setFlying={setFlying}
+              walkSound={walkSound}
+              toggleWalkSound={actions.toggleWalkSound}
+              captureScreenshot={actions.captureScreenshot}
+              exitCinematic={actions.exitCinematic}
+            />
           )}
 
           <button
@@ -1840,358 +921,74 @@ export default function App() {
             </span>
           </button>
 
-          <div className="view-controls floating">
-            <div className="segmented" role="group" aria-label="Camera view">
-              {(['perspective', 'top', 'front'] as const).map((entry) => (
-                <button
-                  key={entry}
-                  aria-pressed={view === entry}
-                  onClick={() => {
-                    setView(entry);
-                    setCameraRevision((revision) => revision + 1);
-                  }}
-                >
-                  {entry === 'perspective' ? '3D' : entry === 'top' ? 'Top' : 'Front'}
-                </button>
-              ))}
-            </div>
-            <span className="divider" />
-            <div className="layers">
-              <button
-                className="icon-button"
-                title="Layers"
-                aria-label="Layers"
-                aria-expanded={layersOpen}
-                aria-pressed={visibleLayer < height}
-                onClick={() => setLayersOpen(!layersOpen)}
-              >
-                <Layers3 size={16} />
-              </button>
-              {layersOpen && (
-                <div className="layers-popover floating">
-                  <label htmlFor="layer-slider">
-                    Show up to layer <strong>{visibleLayer}</strong> of {height}
-                  </label>
-                  <input
-                    id="layer-slider"
-                    type="range"
-                    step={0.5}
-                    min={0}
-                    max={height}
-                    value={visibleLayer}
-                    onChange={(event) => setLayer(Number(event.target.value))}
-                  />
-                  <div className="button-row">
-                    <label className="switch">
-                      <span>Explode</span>
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={explode}
-                        onChange={(event) => {
-                          setExplode(event.target.checked);
-                          if (event.target.checked) setTool('select');
-                        }}
-                      />
-                    </label>
-                    <label
-                      className="switch"
-                      title="Where the build's weight sits over what it stands on"
-                    >
-                      <span>Balance</span>
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={showBalance}
-                        onChange={(event) => setShowBalance(event.target.checked)}
-                      />
-                    </label>
-                    <button className="quiet" onClick={() => setLayer(MAX_HEIGHT)}>
-                      Show all
-                    </button>
-                  </div>
-                  <div className="scroll-setting">
-                    <span>Two-finger scroll</span>
-                    <div className="segmented" role="group" aria-label="Scrolling">
-                      {(['auto', 'mouse', 'trackpad'] as const).map((value) => (
-                        <button
-                          key={value}
-                          aria-pressed={scrollSetting === value}
-                          onClick={() => chooseScrollSetting(value)}
-                        >
-                          {value === 'auto' ? 'Auto' : value === 'mouse' ? 'Zooms' : 'Orbits'}
-                        </button>
-                      ))}
-                    </div>
-                    <small>
-                      {trackpad
-                        ? 'Scroll orbits, ⇧ scroll pans, pinch zooms.'
-                        : 'Scroll and pinch zoom toward the pointer.'}
-                    </small>
-                  </div>
-                </div>
-              )}
-            </div>
-            <button
-              className="icon-button"
-              title="Reset camera"
-              aria-label="Reset camera"
-              onClick={resetView}
-            >
-              <Maximize size={16} />
-            </button>
-            <button
-              className="icon-button"
-              title="Cinematic view"
-              aria-label="Cinematic view"
-              disabled={empty}
-              onClick={enterCinematic}
-            >
-              <Clapperboard size={16} />
-            </button>
-          </div>
+          <ViewControls
+            view={view}
+            setView={setView}
+            setCameraRevision={setCameraRevision}
+            layersOpen={layersOpen}
+            setLayersOpen={setLayersOpen}
+            visibleLayer={visibleLayer}
+            height={height}
+            setLayer={setLayer}
+            explode={explode}
+            setExplode={setExplode}
+            setTool={setTool}
+            showBalance={showBalance}
+            setShowBalance={setShowBalance}
+            scrollSetting={scrollSetting}
+            chooseScrollSetting={actions.chooseScrollSetting}
+            trackpad={trackpad}
+            resetView={actions.resetView}
+            empty={empty}
+            enterCinematic={actions.enterCinematic}
+          />
 
           {empty && tool === 'select' && (
-            <div className="empty-state floating">
-              <Sparkles size={22} className="empty-icon" />
-              <h2>What do you want to build?</h2>
-              <p>
-                {GENERATION_ENABLED
-                  ? 'Describe it and Claude drafts it, or build it yourself brick by brick.'
-                  : 'Build it yourself brick by brick, or start from an example.'}
-              </p>
-              {GENERATION_ENABLED && (
-                <form
-                  className="prompt-field"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    openGeneration(brief);
-                  }}
-                >
-                  <input
-                    aria-label="Describe a build"
-                    placeholder="A small cottage with a red roof"
-                    value={brief}
-                    onChange={(event) => setBrief(event.target.value)}
-                  />
-                  <button
-                    className="primary icon-button"
-                    type="submit"
-                    aria-label="Generate"
-                    title="Generate"
-                  >
-                    <ArrowUp size={17} />
-                  </button>
-                </form>
-              )}
-              <div className="board-setting">
-                <span>Board</span>
-                <div className="segmented" role="group" aria-label="Board size">
-                  {BOARD_SIZES.map((size) => (
-                    <button
-                      key={size}
-                      aria-pressed={buildArea === size}
-                      title={`${size} × ${size} studs`}
-                      onClick={() => resizeBoard(size)}
-                    >
-                      {size}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="empty-actions">
-                <button className="secondary" onClick={() => chooseTool('place')}>
-                  <Hammer size={15} />
-                  Build by hand
-                </button>
-                <Menu
-                  label="Open an example"
-                  className="secondary"
-                  align="start"
-                  trigger={
-                    <>
-                      Open an example
-                      <ChevronDown size={14} />
-                    </>
-                  }
-                  sections={[
-                    ...savedBuildsSection,
-                    {
-                      title: savedBuilds.length ? 'Examples' : undefined,
-                      items: EXAMPLES.map((example) => ({
-                        label: example.name,
-                        onSelect: () => loadExample(example.id),
-                      })),
-                    },
-                  ]}
-                />
-              </div>
-            </div>
+            <EmptyState
+              brief={brief}
+              setBrief={setBrief}
+              openGeneration={actions.openGeneration}
+              buildArea={buildArea}
+              resizeBoard={actions.resizeBoard}
+              chooseTool={actions.chooseTool}
+              savedBuildsSection={savedBuildsSection}
+              savedBuilds={savedBuilds}
+              loadExample={actions.loadExample}
+            />
           )}
 
           <div className="bottom-stack">
             {tool === 'select' && selected && (
-              <div className="selection-card floating" aria-label="Selected piece">
-                {selectionColorsOpen && (
-                  <div className="selection-colors floating" aria-label="Recolor piece">
-                    <div className="quick-colors" role="group" aria-label="Common colors">
-                      {QUICK_COLORS.map((id) => {
-                        const entry = COLORS.find((item) => item.id === id)!;
-                        return (
-                          <button
-                            key={id}
-                            className="swatch"
-                            aria-label={entry.name}
-                            aria-pressed={selected.color === id}
-                            title={entry.name}
-                            style={{ backgroundColor: displayHex(entry) }}
-                            onClick={() => recolorSelected(id)}
-                          />
-                        );
-                      })}
-                    </div>
-                    <StableColorPicker color={selected.color} onChange={recolorSelected} />
-                  </div>
-                )}
-                <button
-                  className="selection-color"
-                  title="Change color"
-                  aria-label={`Change color, currently ${colorName(selected.color)}`}
-                  aria-expanded={selectionColorsOpen}
-                  style={{
-                    backgroundColor: displayHex(
-                      COLORS.find((entry) => entry.id === selected.color)!,
-                    ),
-                  }}
-                  onClick={() => setSelectionColorsOpen(!selectionColorsOpen)}
-                />
-                <div className="selection-copy">
-                  <strong>{getPart(selected.partId).name}</strong>
-                  <small>
-                    {colorName(selected.color)} · #{selected.partId}
-                  </small>
-                </div>
-                <button
-                  className="icon-button"
-                  title="Rotate left (⇧R)"
-                  aria-label="Rotate piece counter-clockwise"
-                  onClick={() => rotateSelected(-1)}
-                >
-                  <RotateCcw size={16} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Rotate right (R)"
-                  aria-label="Rotate piece clockwise"
-                  onClick={() => rotateSelected(1)}
-                >
-                  <RotateCw size={16} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Tip onto its side (T)"
-                  aria-label="Tip piece onto its side"
-                  onClick={() => tipSelected(1)}
-                >
-                  <Rotate3d size={16} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Move up half a plate (↑)"
-                  aria-label="Move piece up"
-                  onClick={() => liftSelected(LIFT_STEP)}
-                >
-                  <ChevronUp size={16} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Move down half a plate (↓)"
-                  aria-label="Move piece down"
-                  onClick={() => liftSelected(-LIFT_STEP)}
-                >
-                  <ChevronDown size={16} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Build with this part and color"
-                  aria-label="Build with this part and color"
-                  onClick={() => pickUp(selected)}
-                >
-                  <Copy size={16} />
-                </button>
-                <button
-                  className="icon-button danger"
-                  title="Remove (Delete)"
-                  aria-label="Remove piece"
-                  onClick={() => removeBrick(selected.id)}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
+              <SelectionCard
+                selected={selected}
+                selectionColorsOpen={selectionColorsOpen}
+                setSelectionColorsOpen={setSelectionColorsOpen}
+                recolorSelected={actions.recolorSelected}
+                rotateSelected={actions.rotateSelected}
+                tipSelected={actions.tipSelected}
+                liftSelected={actions.liftSelected}
+                pickUp={actions.pickUp}
+                removeBrick={actions.removeBrick}
+              />
             )}
             {hint && (
               <div className={`hint ${ghost ? 'invalid' : ''}`} role="status">
                 {hint}
               </div>
             )}
-            <div className="dock floating" role="toolbar" aria-label="Tools">
-              <button
-                className="dock-button narrow-only"
-                aria-label="Parts"
-                aria-pressed={trayOpen}
-                onClick={() => setTrayOpen(!trayOpen)}
-              >
-                <Boxes size={18} />
-              </button>
-              {TOOLS.map(({ id, label, key, icon: Icon }) => (
-                <button
-                  key={id}
-                  className="dock-button"
-                  aria-pressed={tool === id}
-                  title={`${label} (${key})`}
-                  onClick={() => chooseTool(id)}
-                >
-                  <Icon size={18} />
-                  <span>{label}</span>
-                </button>
-              ))}
-              <span className="divider" />
-              <button
-                className="dock-brush"
-                title="Current part, click to change"
-                onClick={() => {
-                  setTrayOpen(true);
-                  partSearch.current?.focus();
-                }}
-              >
-                <span
-                  className="brush-color"
-                  style={{
-                    backgroundColor: displayHex(COLORS.find((entry) => entry.id === color)!),
-                  }}
-                />
-                <span className="brush-name">{getPart(partId).name}</span>
-              </button>
-              <button
-                className="dock-button"
-                title="Rotate piece (R)"
-                aria-label={`Rotate piece, currently ${rotation} degrees`}
-                onClick={() => setRotation(((rotation + 90) % 360) as Rotation)}
-              >
-                <RotateCw size={18} />
-                <span className="mono">{rotation}°</span>
-              </button>
-              <button
-                className="dock-button"
-                title="Tip piece onto its side (T)"
-                aria-label={`Tip piece, currently ${facing ? `on its side, top facing ${facing}` : 'upright'}`}
-                aria-pressed={!!facing}
-                onClick={() => setFacing(nextTip(facing, 1))}
-              >
-                <Rotate3d size={18} />
-                <span className="mono">{facing ?? 'up'}</span>
-              </button>
-            </div>
+            <Dock
+              trayOpen={trayOpen}
+              setTrayOpen={setTrayOpen}
+              tool={tool}
+              chooseTool={actions.chooseTool}
+              partSearch={partSearch}
+              color={color}
+              partId={partId}
+              rotation={rotation}
+              setRotation={setRotation}
+              facing={facing}
+              setFacing={setFacing}
+            />
             {tool === 'place' && (
               <p className="shortcut-hint">
                 <kbd>Click</kbd> place · <kbd>R</kbd> rotate · <kbd>T</kbd> tip · <kbd>[</kbd>{' '}
@@ -2242,18 +1039,8 @@ export default function App() {
             buildArea={buildArea}
             evidence={evidence}
             physicalData={physicalData}
-            settings={{
-              useCatalogMasses,
-              estimateMissingMasses,
-              useDefaultStudConnection,
-              rejectInfeasible,
-            }}
-            onSettings={(next) => {
-              setUseCatalogMasses(next.useCatalogMasses);
-              setUseDefaultStudConnection(next.useDefaultStudConnection);
-              setEstimateMissingMasses(next.estimateMissingMasses);
-              setRejectInfeasible(next.rejectInfeasible);
-            }}
+            settings={physicalSettings}
+            onSettings={applySettings}
             onImportPhysics={(file) => void importPhysics(file)}
             onClearPhysics={clearPhysics}
             onImportEvidence={(file) => void importEvidence(file)}
@@ -2320,24 +1107,4 @@ export default function App() {
       )}
     </div>
   );
-}
-
-/**
- * Whether a game controller is connected, watched only while `active`. Browsers announce one only
- * once a button on it is pressed with the page open.
- */
-function useGamepadConnected(active: boolean) {
-  const [connected, setConnected] = useState(false);
-  useEffect(() => {
-    if (!active || typeof navigator === 'undefined' || !navigator.getGamepads) return;
-    const update = () => setConnected(navigator.getGamepads().some((pad) => pad?.connected));
-    update();
-    window.addEventListener('gamepadconnected', update);
-    window.addEventListener('gamepaddisconnected', update);
-    return () => {
-      window.removeEventListener('gamepadconnected', update);
-      window.removeEventListener('gamepaddisconnected', update);
-    };
-  }, [active]);
-  return active && connected;
 }
