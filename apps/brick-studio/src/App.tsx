@@ -16,6 +16,8 @@ import {
   registerPart,
   resizeBuildArea,
   smoothAssembly,
+  translateBricks,
+  turnBricks,
   validateAddition,
   validateAssembly,
 } from '@brick-workshop/engine';
@@ -37,6 +39,7 @@ import { Dock } from './Dock';
 import { EmptyState } from './EmptyState';
 import { PartsTray } from './PartsTray';
 import { SelectionCard } from './SelectionCard';
+import { ShortcutSheet } from './ShortcutSheet';
 import { ViewControls } from './ViewControls';
 import { useStableActions } from './use-stable-actions';
 import { useBuildHistory } from './use-build-history';
@@ -51,7 +54,14 @@ import {
   refusal,
   writeSetting,
 } from './app-support';
-import { LIFT_STEP, PLACEMENT_KEYS, nextNudge, nextTip, placementFor } from './placement';
+import {
+  LIFT_STEP,
+  PLACEMENT_KEYS,
+  nextNudge,
+  nextTip,
+  pastePlacement,
+  placementFor,
+} from './placement';
 import type { Pose } from './placement';
 import type { MenuSection } from './Menu';
 import type {
@@ -80,6 +90,28 @@ import {
   writeAutosave,
 } from './saved-builds';
 import type { SavedBuildSummary } from './saved-builds';
+
+const NO_IDS: readonly string[] = [];
+const NO_BRICKS: readonly Brick[] = [];
+
+/** What changes when pieces are turned or moved as a group, as patch changes. */
+function moveChanges(brick: Brick) {
+  return {
+    x: brick.x,
+    y: brick.y,
+    z: brick.z,
+    rotation: brick.rotation,
+    facing: brick.facing ?? null,
+    tilt: brick.tilt ?? null,
+    strung: brick.strung ?? null,
+  };
+}
+
+const addAll = (bricks: readonly Brick[]): AssemblyPatch => ({
+  operations: bricks.map((brick) => ({ type: 'add', brick })),
+});
+
+const pieces = (count: number) => `${count} ${count === 1 ? 'piece' : 'pieces'}`;
 
 export default function App() {
   const fullscreen = useFullscreen();
@@ -129,7 +161,7 @@ export default function App() {
       (next) => checkAssembly(next),
       setMessage,
       () => {
-        setSelectedId(null);
+        setSelectedIds(NO_IDS);
         setMessage('');
       },
     );
@@ -152,7 +184,12 @@ export default function App() {
   const [tool, setTool] = useState<SceneMode>('select');
   const [target, setTarget] = useState<PointerTarget | null>(null);
   const [shiftHeld, setShiftHeld] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<readonly string[]>(NO_IDS);
+  /** Pieces copied with ⌘C or ⌘X, as they stood. */
+  const [clipboard, setClipboard] = useState<readonly Brick[] | null>(null);
+  /** Copied pieces in hand: while set, the place tool pastes them instead of one part. */
+  const [pasting, setPasting] = useState<readonly Brick[] | null>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
   const [moreColors, setMoreColors] = useState(false);
@@ -204,11 +241,13 @@ export default function App() {
   const buildArea = getBuildArea(assembly);
   const { physical, physicsCurrent, fullReport, fullCheckState, runFullCheck, cancelFullCheck } =
     usePhysicalAssessment(assembly, physicalOptions, editChecks, setMessage);
-  const selected = useMemo(
-    () => assembly.bricks.find((brick) => brick.id === selectedId),
-    [assembly, selectedId],
-  );
-  useEffect(() => setSelectionColorsOpen(false), [selectedId, tool]);
+  const selection = useMemo(() => {
+    if (!selectedIds.length) return NO_BRICKS;
+    const ids = new Set(selectedIds);
+    return assembly.bricks.filter((brick) => ids.has(brick.id));
+  }, [assembly, selectedIds]);
+  const selected = selection.length === 1 ? selection[0] : undefined;
+  useEffect(() => setSelectionColorsOpen(false), [selectedIds, tool]);
   const buildability = useMemo(() => getBuildabilityReport(physical), [physical]);
   const issues = useMemo(() => validateAssembly(assembly), [assembly]);
   const hasEnvelopeOnlyParts = useMemo(
@@ -224,28 +263,39 @@ export default function App() {
   const removing = tool === 'erase' || (tool === 'place' && shiftHeld);
   // The ghost keeps its identity while the pointer stays on one spot, and gets an ID of its own
   // so that its preview can be committed as is.
-  const ghostRef = useRef<{ assembly: Assembly; ghost: Brick | null }>({ assembly, ghost: null });
+  const ghostRef = useRef<{ assembly: Assembly; ghost: readonly Brick[] | null }>({
+    assembly,
+    ghost: null,
+  });
+  /** What a click on that spot would place: the part in hand, or the copied pieces. */
+  function placementsFor(hit: PointerTarget): Brick[] | null {
+    if (pasting) return pastePlacement(hit, pasting, buildArea, lift);
+    const brick = placementFor(hit, partId, color, pose, buildArea, nudge, lift);
+    return brick && [brick];
+  }
   const ghost = useMemo(() => {
-    const brick =
-      tool === 'place' && !shiftHeld && target
-        ? placementFor(target, partId, color, pose, buildArea, nudge, lift)
-        : null;
-    const previous = ghostRef.current;
+    const bricks = tool === 'place' && !shiftHeld && target ? placementsFor(target) : null;
+    const previous = ghostRef.current.ghost;
     if (
-      brick &&
-      previous.ghost &&
-      previous.assembly === assembly &&
-      PLACEMENT_KEYS.every((key) => brick[key] === previous.ghost![key])
+      bricks &&
+      previous &&
+      ghostRef.current.assembly === assembly &&
+      previous.length === bricks.length &&
+      bricks.every((brick, index) =>
+        PLACEMENT_KEYS.every((key) => brick[key] === previous[index][key]),
+      )
     )
-      return previous.ghost;
-    return brick && { ...brick, id: crypto.randomUUID() };
-  }, [assembly, tool, shiftHeld, target, partId, color, pose, buildArea, nudge, lift]);
+      return previous;
+    return bricks && bricks.map((brick) => ({ ...brick, id: crypto.randomUUID() }));
+    // placementsFor reads only the values listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assembly, tool, shiftHeld, target, partId, color, pose, buildArea, nudge, lift, pasting]);
   useLayoutEffect(() => {
     ghostRef.current = { assembly, ghost };
   }, [assembly, ghost]);
   const [settled, setSettled] = useState<{
     assembly: Assembly;
-    ghost: Brick;
+    ghost: readonly Brick[];
     policy: EditPolicy;
     result: PatchResult;
   } | null>(null);
@@ -253,27 +303,30 @@ export default function App() {
     if (!ghost) return null;
     if (settled?.assembly === assembly && settled.ghost === ghost && settled.policy === editPolicy)
       return settled.result;
-    // Shape and support are checked at once. The physical check covers the whole build, so on
-    // a spot that fits it waits until the pointer rests.
-    const added = validateAddition(assembly, ghost);
-    if (added && !added.issues.length) return 'pending';
-    return previewPatch(
-      assembly,
-      { operations: [{ type: 'add', brick: ghost }] },
-      { policy: { ...editPolicy, assessPhysics: false } },
-    );
+    // Shape and support are checked at once, a piece at a time where the engine can. The
+    // physical check covers the whole build, so on a spot that fits it waits until the pointer
+    // rests.
+    let base: Assembly | null = assembly;
+    for (const brick of ghost) {
+      const added: ReturnType<typeof validateAddition> = validateAddition(base, brick);
+      if (!added || added.issues.length) {
+        base = null;
+        break;
+      }
+      base = added.assembly;
+    }
+    if (base) return 'pending';
+    const result = previewPatch(assembly, addAll(ghost), {
+      policy: { ...editPolicy, assessPhysics: false },
+    });
+    return result.ok ? 'pending' : result;
   }, [assembly, ghost, editPolicy, settled]);
   useEffect(() => {
     if (preview !== 'pending' || !ghost) return;
     let live = true;
     const timer = setTimeout(
       () =>
-        void checkPatch(
-          assembly,
-          { operations: [{ type: 'add', brick: ghost }] },
-          editPolicy,
-          'preview',
-        )
+        void checkPatch(assembly, addAll(ghost), editPolicy, 'preview')
           .then((result) => live && setSettled({ assembly, ghost, policy: editPolicy, result }))
           .catch(() => {}),
       PREVIEW_REST_MS,
@@ -291,6 +344,26 @@ export default function App() {
     candidate && !candidate.ok && candidate.error.code === 'physical_rejected'
       ? (candidate.assessment?.physical ?? null)
       : null;
+  // Pieces in the way of a refused placement are outlined, and the reason floats over it.
+  const blocking = useMemo(() => {
+    if (!ghost || !candidate || candidate.ok) return NO_IDS;
+    const own = new Set(ghost.map((brick) => brick.id));
+    const ids = (candidate.assessment?.geometry ?? [])
+      .filter((issue) => issue.code === 'collision' && !own.has(issue.brickId))
+      .map((issue) => issue.brickId);
+    return ids.length ? [...new Set(ids)] : NO_IDS;
+  }, [ghost, candidate]);
+  const ghostLabel =
+    ghost && candidate && !candidate.ok
+      ? blocking.length
+        ? `In the way of ${blocking.length === 1 ? 'the piece' : pieces(blocking.length)} outlined in red.`
+        : refusal(candidate)
+      : null;
+  const removalTarget = removing && !cinematic ? target?.brick?.id : undefined;
+  const highlightIds = useMemo(
+    () => (removalTarget ? [removalTarget] : blocking),
+    [removalTarget, blocking],
+  );
   const balanceShown = rejectedPhysical ?? (showBalance ? physical : null);
   const stability = useMemo<SceneStability | null>(
     () =>
@@ -301,9 +374,9 @@ export default function App() {
     [balanceShown],
   );
   // With a piece selected, the color controls recolor that piece instead of the brush.
-  const editingSelection = tool === 'select' && selected !== undefined;
-  const activeColor = editingSelection ? selected.color : color;
-  const activePartId = editingSelection ? selected.partId : partId;
+  const editingSelection = tool === 'select' && selection.length > 0;
+  const activeColor = editingSelection ? selection[0].color : color;
+  const activePartId = editingSelection ? selection[0].partId : partId;
   const colorStatus = useMemo(
     () => getPartColorStatus(activePartId, activeColor, evidence),
     [activePartId, activeColor, evidence],
@@ -319,19 +392,35 @@ export default function App() {
   );
   const choosePart = useCallback((id: string) => {
     setPartId(id);
+    setPasting(null);
     setTool('place');
     setExplode(false);
-    setSelectedId(null);
+    setSelectedIds(NO_IDS);
     setTrayOpen(false);
   }, []);
   const selectColor = useCallback((id: number) => setColor(id), []);
 
   function chooseTool(next: SceneMode) {
     setTool(next);
+    setPasting(null);
     if (next !== 'select') {
       setExplode(false);
-      setSelectedId(null);
+      setSelectedIds(NO_IDS);
     }
+  }
+  /** A click in select mode: picks the piece, or with ⇧ or ⌘ adds it to the selection or drops it. */
+  function selectPiece(id: string | null, additive: boolean) {
+    if (!id) {
+      if (!additive) setSelectedIds(NO_IDS);
+      return;
+    }
+    setSelectedIds((current) =>
+      !additive
+        ? [id]
+        : current.includes(id)
+          ? current.filter((entry) => entry !== id)
+          : [...current, id],
+    );
   }
   function edit(patch: AssemblyPatch, done: (result: PatchResult) => void) {
     return exclusively(async (base) => {
@@ -339,31 +428,58 @@ export default function App() {
       if (assemblyRef.current === base) done(result);
     });
   }
-  function addBrick(brick: Brick) {
-    void edit(
-      { operations: [{ type: 'add', brick: { ...brick, id: crypto.randomUUID() } }] },
-      (result) => {
-        if (result.ok) {
-          commit(result.assembly);
-          setLayer(MAX_HEIGHT);
-        } else setMessage(refusal(result));
-      },
-    );
-  }
-  function removeBrick(id: string) {
-    void edit({ operations: [{ type: 'remove', id }] }, (result) => {
+  function addBricks(bricks: readonly Brick[]) {
+    void edit(addAll(bricks.map((brick) => ({ ...brick, id: crypto.randomUUID() }))), (result) => {
       if (result.ok) {
         commit(result.assembly);
-        setSelectedId((current) => (current === id ? null : current));
+        setLayer(MAX_HEIGHT);
+      } else setMessage(refusal(result));
+    });
+  }
+  function removeBricks(ids: readonly string[]) {
+    if (!ids.length) return;
+    void edit({ operations: ids.map((id) => ({ type: 'remove', id })) }, (result) => {
+      if (result.ok) {
+        commit(result.assembly);
+        setSelectedIds((current) => {
+          const next = current.filter((entry) => !ids.includes(entry));
+          return next.length ? next : NO_IDS;
+        });
       } else
         setMessage(
           result.error.code === 'physical_rejected'
-            ? 'Removing it would make the build fall: the physical check rejects it.'
-            : 'Other pieces rest on this one. Remove those first.',
+            ? `Removing ${ids.length === 1 ? 'it' : 'them'} would make the build fall: the physical check rejects it.`
+            : `Other pieces rest on ${ids.length === 1 ? 'this one' : 'these'}. Remove those first.`,
         );
     });
   }
+  function removeBrick(id: string) {
+    removeBricks([id]);
+  }
+  function removeSelected() {
+    removeBricks(selection.map((brick) => brick.id));
+  }
+  /** Applies the same kind of change to every selected piece, as one undoable edit. */
+  function updateSelection(moved: readonly Brick[], failure: string) {
+    void edit(
+      {
+        operations: moved.map((brick) => ({
+          type: 'update',
+          id: brick.id,
+          changes: moveChanges(brick),
+        })),
+      },
+      (result) => {
+        if (result.ok) commit(result.assembly);
+        else setMessage(`${failure} ${refusal(result)}`);
+      },
+    );
+  }
   function rotateSelected(direction: 1 | -1 = 1) {
+    if (selection.length > 1) {
+      updateSelection(turnBricks(selection, direction), "Can't turn them here.");
+      return;
+    }
     if (!selected) return;
     void edit(
       {
@@ -401,6 +517,14 @@ export default function App() {
   }
   /** Raises or lowers the selected piece, such as a bar slid up or down through a clip. */
   function liftSelected(plates: number) {
+    if (selection.length > 1) {
+      if (selection.some((brick) => brick.y + plates < 0)) return;
+      updateSelection(
+        translateBricks(selection, 0, plates, 0),
+        `Can't move them ${plates > 0 ? 'up' : 'down'} here.`,
+      );
+      return;
+    }
     if (!selected) return;
     const y = selected.y + plates;
     if (y < 0) return;
@@ -410,17 +534,49 @@ export default function App() {
     });
   }
   function recolorSelected(id: number) {
-    if (!selected || selected.color === id) return;
+    const changing = selection.filter((brick) => brick.color !== id);
+    if (!changing.length) return;
     void edit(
-      { operations: [{ type: 'update', id: selected.id, changes: { color: id } }] },
+      {
+        operations: changing.map((brick) => ({
+          type: 'update',
+          id: brick.id,
+          changes: { color: id },
+        })),
+      },
       (result) => {
         if (result.ok) commit(result.assembly);
-        else setMessage(`Can't recolor this piece. ${refusal(result)}`);
+        else
+          setMessage(
+            `Can't recolor ${selection.length === 1 ? 'this piece' : 'these pieces'}. ${refusal(result)}`,
+          );
       },
     );
   }
+  function copySelection(cut = false) {
+    if (!selection.length) return false;
+    setClipboard(selection);
+    if (cut) removeSelected();
+    else setMessage(`Copied ${pieces(selection.length)}. Press ⌘V to place a copy.`);
+    return true;
+  }
+  /** Takes the copied pieces in hand: the place tool then sets them down together. */
+  function paste(bricks: readonly Brick[] | null = clipboard) {
+    if (!bricks?.length) return;
+    setTool('place');
+    setExplode(false);
+    setSelectedIds(NO_IDS);
+    setPasting(bricks);
+    setLifted({ partId, plates: 0 });
+  }
+  function selectAll() {
+    setTool('select');
+    setPasting(null);
+    setSelectedIds(assembly.bricks.length ? assembly.bricks.map((brick) => brick.id) : NO_IDS);
+  }
   const pickColor = editingSelection ? recolorSelected : selectColor;
   function pickUp(brick: Brick) {
+    setPasting(null);
     setPartId(brick.partId);
     setColor(brick.color);
     setRotation(brick.rotation);
@@ -436,11 +592,14 @@ export default function App() {
       if (hit.brick) pickUp(hit.brick);
       return;
     }
-    const brick = placementFor(hit, partId, color, pose, buildArea, nudge, lift);
+    const bricks = placementsFor(hit);
     const previewed =
       ghost !== null &&
-      brick !== null &&
-      (['x', 'y', 'z', 'rotation', 'facing'] as const).every((key) => ghost[key] === brick[key]);
+      bricks !== null &&
+      ghost.length === bricks.length &&
+      bricks.every((brick, index) =>
+        PLACEMENT_KEYS.every((key) => ghost[index][key] === brick[key]),
+      );
     // On the previewed spot the preview already holds the checked build, or the refusal that the
     // hint above the dock explains.
     if (previewed && candidate) {
@@ -451,7 +610,7 @@ export default function App() {
       return;
     }
     // Clicked before the preview settled: no hint explains a refusal yet.
-    if (brick) addBrick(brick);
+    if (bricks) addBricks(bricks);
   }
 
   function report() {
@@ -498,7 +657,7 @@ export default function App() {
   }
   function resetAssembly(next: Assembly) {
     commit(next);
-    setSelectedId(null);
+    setSelectedIds(NO_IDS);
     setLayer(MAX_HEIGHT);
   }
   function resetView() {
@@ -508,7 +667,8 @@ export default function App() {
   }
   function enterCinematic() {
     setTool('select');
-    setSelectedId(null);
+    setPasting(null);
+    setSelectedIds(NO_IDS);
     setLayersOpen(false);
     setCinematic(true);
   }
@@ -638,6 +798,14 @@ export default function App() {
     const keydown = (event: KeyboardEvent) => {
       setShiftHeld(event.shiftKey);
       if (modal || isTyping(event.target)) return;
+      if (shortcutsOpen) {
+        if (event.key === 'Escape' || event.key === '?') setShortcutsOpen(false);
+        return;
+      }
+      if (event.key === '?') {
+        setShortcutsOpen(true);
+        return;
+      }
       if (cinematic) {
         // Escape leaves the walk first, then the stage.
         if (event.key === 'Escape') {
@@ -660,41 +828,63 @@ export default function App() {
       } else if (command && key === 's') {
         event.preventDefault();
         if (SAVED_BUILDS_ENABLED) void saveCurrent();
+      } else if (command && (key === 'c' || key === 'x')) {
+        if (copySelection(key === 'x')) event.preventDefault();
+      } else if (command && key === 'v') {
+        if (clipboard) {
+          event.preventDefault();
+          paste();
+        }
+      } else if (command && key === 'd') {
+        event.preventDefault();
+        if (selection.length) {
+          setClipboard(selection);
+          paste(selection);
+        }
+      } else if (command && key === 'a') {
+        event.preventDefault();
+        selectAll();
       } else if (command || event.altKey) return;
       else if (key === 'v') chooseTool('select');
       else if (key === 'b') chooseTool('place');
       else if (key === 'e') chooseTool('erase');
       else if (key === 'r') {
         const direction = event.shiftKey ? -1 : 1;
-        if (tool === 'select' && selected) rotateSelected(direction);
+        if (tool === 'place' && pasting) setPasting(turnBricks(pasting, direction));
+        else if (tool === 'select' && selection.length) rotateSelected(direction);
         else setRotation(((rotation + 360 + direction * 90) % 360) as Rotation);
       } else if (key === 't') {
         const direction = event.shiftKey ? -1 : 1;
         if (tool === 'select' && selected) tipSelected(direction);
-        else setFacing(nextTip(facing, direction));
-      } else if ((key === 'arrowup' || key === 'arrowdown') && (tool === 'place' || selected)) {
+        else if (tool === 'select' && selection.length) setMessage('Tip one piece at a time.');
+        else if (!pasting) setFacing(nextTip(facing, direction));
+      } else if (
+        (key === 'arrowup' || key === 'arrowdown') &&
+        (tool === 'place' || selection.length)
+      ) {
         event.preventDefault();
         const plates = (key === 'arrowup' ? 1 : -1) * LIFT_STEP * (event.shiftKey ? 6 : 1);
         if (tool === 'select') liftSelected(plates);
         else if (tool === 'place') {
           // Held above the board, so a press below it is not counted and stepping back shows.
-          const base = target && placementFor(target, partId, color, pose, buildArea, nudge);
-          setLifted({ partId, plates: Math.max(lift + plates, base ? -base.y : -Infinity) });
+          const base = target && placementsFor(target);
+          const lowest = base ? Math.min(...base.map((brick) => brick.y)) - lift : Infinity;
+          setLifted({ partId, plates: Math.max(lift + plates, -lowest) });
         }
-      } else if ((key === '[' || key === ']') && tool === 'place') {
+      } else if ((key === '[' || key === ']') && tool === 'place' && !pasting) {
         // Held to the board, so a press past its edge is not counted and stepping back shows.
         const step = key === ']' ? 1 : -1;
         const steps = target
           ? nextNudge(target, partId, pose, buildArea, nudge, step)
           : nudge + step;
         setNudged({ partId, steps });
-      } else if ((key === 'delete' || key === 'backspace') && selected) {
+      } else if ((key === 'delete' || key === 'backspace') && selection.length) {
         event.preventDefault();
-        removeBrick(selected.id);
+        removeSelected();
       } else if (key === 'escape') {
         if (selectionColorsOpen) setSelectionColorsOpen(false);
         else if (tool !== 'select') chooseTool('select');
-        else setSelectedId(null);
+        else setSelectedIds(NO_IDS);
       } else if (key === '/') {
         event.preventDefault();
         setTrayOpen(true);
@@ -714,17 +904,18 @@ export default function App() {
   });
 
   const healthy = !issues.length && buildability.status !== 'failed';
-  const hint = !ghost
-    ? tool === 'place'
+  // A refused placement says why over the ghost itself, in the scene.
+  const hint = ghost
+    ? null
+    : tool === 'place'
       ? shiftHeld
         ? 'Click a piece to remove it'
-        : 'Point at the board or a piece'
+        : pasting
+          ? `Point where the ${pieces(pasting.length)} go`
+          : 'Point at the board or a piece'
       : tool === 'erase'
         ? 'Click a piece to remove it'
-        : null
-    : candidate?.ok
-      ? null
-      : candidate && refusal(candidate);
+        : null;
   const empty = assembly.bricks.length === 0;
   function newBuild() {
     resetAssembly({ name: 'Untitled build', bricks: [] });
@@ -755,11 +946,19 @@ export default function App() {
     recolorSelected,
     redo,
     removeBrick,
+    removeSelected,
     rename,
     resetView,
     resizeBoard,
     rotateSelected,
     saveCurrent,
+    selectPiece,
+    openShortcuts: () => setShortcutsOpen(true),
+    copySelection: () => copySelection(),
+    duplicateSelection: () => {
+      setClipboard(selection);
+      paste(selection);
+    },
     smoothBuild,
     tipSelected,
     toggleFullscreen: () => fullscreen.toggle(),
@@ -811,6 +1010,7 @@ export default function App() {
         exportAssembly={actions.exportAssembly}
         exportParts={actions.exportParts}
         openGeneration={actions.openGeneration}
+        openShortcuts={actions.openShortcuts}
       />
       <main
         className={`workspace ${detailsOpen ? 'with-details' : ''} ${cinematic ? 'cinematic' : ''}`}
@@ -837,17 +1037,18 @@ export default function App() {
           {library.status !== 'loading' && (
             <Scene
               assembly={assembly}
-              selectedId={cinematic ? null : selectedId}
-              onSelect={setSelectedId}
+              selectedIds={cinematic ? NO_IDS : selectedIds}
+              onSelect={actions.selectPiece}
               mode={tool}
-              highlightId={removing && !cinematic ? target?.brick?.id : null}
+              highlightIds={cinematic ? NO_IDS : highlightIds}
               onHover={setTarget}
               trackpad={trackpad}
-              shortcuts={generation === null && !browserOpen && !walk}
+              shortcuts={generation === null && !browserOpen && !shortcutsOpen && !walk}
               onPointerDevice={actions.detectDevice}
               onActivate={actions.activate}
               ghost={cinematic ? null : ghost}
               ghostValid={preview === 'pending' || (candidate?.ok ?? false)}
+              ghostLabel={cinematic ? null : ghostLabel}
               layer={visibleLayer}
               explode={explode}
               view={view}
@@ -958,9 +1159,9 @@ export default function App() {
           )}
 
           <div className="bottom-stack">
-            {tool === 'select' && selected && (
+            {tool === 'select' && selection.length > 0 && (
               <SelectionCard
-                selected={selected}
+                selection={selection}
                 selectionColorsOpen={selectionColorsOpen}
                 setSelectionColorsOpen={setSelectionColorsOpen}
                 recolorSelected={actions.recolorSelected}
@@ -968,7 +1169,8 @@ export default function App() {
                 tipSelected={actions.tipSelected}
                 liftSelected={actions.liftSelected}
                 pickUp={actions.pickUp}
-                removeBrick={actions.removeBrick}
+                duplicateSelection={actions.duplicateSelection}
+                removeSelected={actions.removeSelected}
               />
             )}
             {hint && (
@@ -991,22 +1193,38 @@ export default function App() {
             />
             {tool === 'place' && (
               <p className="shortcut-hint">
-                <kbd>Click</kbd> place · <kbd>R</kbd> rotate · <kbd>T</kbd> tip · <kbd>[</kbd>{' '}
-                <kbd>]</kbd> slide · <kbd>↑</kbd> <kbd>↓</kbd> lift · <kbd>⇧</kbd> remove ·{' '}
-                <kbd>⌥</kbd> pick · <kbd>Esc</kbd> done
+                {pasting ? (
+                  <>
+                    <kbd>Click</kbd> place copy · <kbd>R</kbd> turn · <kbd>↑</kbd> <kbd>↓</kbd> lift
+                    · <kbd>Esc</kbd> done · <kbd>?</kbd> all shortcuts
+                  </>
+                ) : (
+                  <>
+                    <kbd>Click</kbd> place · <kbd>R</kbd> rotate · <kbd>T</kbd> tip · <kbd>[</kbd>{' '}
+                    <kbd>]</kbd> slide · <kbd>↑</kbd> <kbd>↓</kbd> lift · <kbd>⇧</kbd> remove ·{' '}
+                    <kbd>⌥</kbd> pick · <kbd>Esc</kbd> done · <kbd>?</kbd> all
+                  </>
+                )}
               </p>
             )}
-            {tool === 'select' && !selected && !empty && (
+            {tool === 'select' && selection.length > 0 && (
+              <p className="shortcut-hint">
+                <kbd>⇧ Click</kbd> select more · <kbd>⌘C</kbd> copy · <kbd>⌘D</kbd> duplicate ·{' '}
+                <kbd>Delete</kbd> remove · <kbd>?</kbd> all shortcuts
+              </p>
+            )}
+            {tool === 'select' && !selection.length && !empty && (
               <p className="shortcut-hint">
                 {trackpad ? (
                   <>
                     <kbd>Scroll</kbd> orbit · <kbd>⇧ Scroll</kbd> pan · <kbd>Pinch</kbd> zoom ·{' '}
-                    <kbd>Double-tap</kbd> focus · <kbd>F</kbd> fit
+                    <kbd>Double-tap</kbd> focus · <kbd>F</kbd> fit · <kbd>?</kbd> all shortcuts
                   </>
                 ) : (
                   <>
                     <kbd>Drag</kbd> orbit · <kbd>Right-drag</kbd> or <kbd>Space</kbd> pan ·{' '}
-                    <kbd>Scroll</kbd> zoom · <kbd>Double-click</kbd> focus · <kbd>F</kbd> fit
+                    <kbd>Scroll</kbd> zoom · <kbd>Double-click</kbd> focus · <kbd>F</kbd> fit ·{' '}
+                    <kbd>?</kbd> all shortcuts
                   </>
                 )}
               </p>
@@ -1074,6 +1292,9 @@ export default function App() {
             )
           }
         />
+      )}
+      {shortcutsOpen && (
+        <ShortcutSheet trackpad={trackpad} onClose={() => setShortcutsOpen(false)} />
       )}
       {browserOpen && (
         <PartBrowser

@@ -7,6 +7,7 @@ import {
   Edges,
   Environment,
   Grid,
+  Html,
   Line as FatLine,
 } from '@react-three/drei';
 import {
@@ -49,6 +50,7 @@ import {
   COLORS,
   PLATE_HEIGHT,
   footprint,
+  getBricksBounds,
   getBuildArea,
   getLDrawTransform,
 } from '@brick-workshop/engine';
@@ -79,10 +81,13 @@ export interface SceneStability {
 
 interface SceneProps {
   assembly: Assembly;
-  selectedId: string | null;
-  onSelect: (id: string | null) => void;
+  /** The selected pieces, outlined in blue. */
+  selectedIds: readonly string[];
+  /** A click in select mode: the piece hit (null for empty space), and whether ⇧ or ⌘ was held. */
+  onSelect: (id: string | null, additive: boolean) => void;
   mode?: SceneMode;
-  highlightId?: string | null;
+  /** Pieces outlined in red: the one a click would remove, or those in a placement's way. */
+  highlightIds?: readonly string[];
   onHover?: (target: PointerTarget | null) => void;
   onActivate?: (target: PointerTarget, modifiers: { alt: boolean; shift: boolean }) => void;
   /** Two-finger scrolling orbits instead of zooming. */
@@ -93,8 +98,11 @@ interface SceneProps {
    */
   shortcuts?: boolean;
   onPointerDevice?: (device: PointerDevice) => void;
-  ghost: Brick | null;
+  /** The pieces a click would place, drawn see-through. */
+  ghost: readonly Brick[] | null;
   ghostValid: boolean;
+  /** Why the ghost can't go there, shown over it. */
+  ghostLabel?: string | null;
   layer: number;
   explode: boolean;
   view: 'perspective' | 'top' | 'front';
@@ -695,6 +703,63 @@ function Outline({
   );
 }
 
+/** More outlined pieces than this get one box round them all, which stays cheap to draw. */
+const OUTLINE_LIMIT = 120;
+
+/** Outlines a set of pieces, or boxes them together when there are many. */
+function Outlines({
+  bricks,
+  buildArea,
+  explode,
+  color,
+  fill,
+}: {
+  bricks: readonly Brick[];
+  buildArea: number;
+  explode: boolean;
+  color: string;
+  fill?: string;
+}) {
+  if (!bricks.length) return null;
+  if (bricks.length <= OUTLINE_LIMIT)
+    return bricks.map((brick) => (
+      <Outline
+        key={brick.id}
+        brick={brick}
+        buildArea={buildArea}
+        explode={explode}
+        color={color}
+        fill={fill}
+      />
+    ));
+  const bounds = getBricksBounds(bricks);
+  const width = bounds.maxX - bounds.minX;
+  const depth = bounds.maxZ - bounds.minZ;
+  const height = (bounds.maxY - bounds.minY) * PLATE_HEIGHT;
+  const lift = explode ? bounds.maxY * 0.18 : 0;
+  return (
+    <mesh
+      raycast={() => null}
+      position={[
+        bounds.minX + width / 2 - buildArea / 2,
+        bounds.minY * PLATE_HEIGHT + (height + lift) / 2,
+        worldZ(bounds.minZ + depth / 2, buildArea),
+      ]}
+    >
+      <boxGeometry args={[width + 0.08, height + lift + 0.08, depth + 0.08]} />
+      <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      <Edges color={color} linewidth={2} />
+    </mesh>
+  );
+}
+
+const NO_POINTER = { pointerEvents: 'none' } as const;
+/**
+ * Most see-through pieces drawn for a ghost. A big paste draws its first pieces and the box round
+ * all of them, since each ghost piece is a mesh of its own.
+ */
+const GHOST_LIMIT = 300;
+
 const STABLE = '#30d158';
 const FAILING = '#ff453a';
 const BACKING = '#1c1c1e';
@@ -969,8 +1034,25 @@ export const Scene = memo(function Scene(props: SceneProps) {
     [props.assembly, props.layer],
   );
   const visibleBricks = useMemo(() => [...visible.values()], [visible]);
-  const selected = props.selectedId ? visible.get(props.selectedId) : undefined;
-  const highlighted = props.highlightId ? visible.get(props.highlightId) : undefined;
+  const selected = useMemo(
+    () => props.selectedIds.flatMap((id) => visible.get(id) ?? []),
+    [props.selectedIds, visible],
+  );
+  const highlighted = useMemo(() => {
+    const chosen = new Set(props.selectedIds);
+    return (props.highlightIds ?? []).flatMap((id) =>
+      chosen.has(id) ? [] : (visible.get(id) ?? []),
+    );
+  }, [props.highlightIds, props.selectedIds, visible]);
+  const ghostTop = useMemo(() => {
+    if (!props.ghost?.length) return null;
+    const bounds = getBricksBounds(props.ghost);
+    return new Vector3(
+      (bounds.minX + bounds.maxX) / 2 - buildArea / 2,
+      bounds.maxY * PLATE_HEIGHT + 0.3,
+      worldZ((bounds.minZ + bounds.maxZ) / 2, buildArea),
+    );
+  }, [props.ghost, buildArea]);
   const mode = props.mode ?? 'select';
   const bounds = useMemo(() => {
     if (!visible.size) return null;
@@ -1047,7 +1129,8 @@ export const Scene = memo(function Scene(props: SceneProps) {
         gl={{ antialias: true }}
         dpr={[1, 2]}
         onPointerMissed={(event) => {
-          if (mode === 'select' && event.type === 'click') props.onSelect(null);
+          if (mode === 'select' && event.type === 'click')
+            props.onSelect(null, event.shiftKey || event.metaKey || event.ctrlKey);
         }}
         onPointerLeave={() => hover(null)}
         style={{ cursor: mode === 'place' ? 'crosshair' : 'default' }}
@@ -1073,7 +1156,11 @@ export const Scene = memo(function Scene(props: SceneProps) {
             if (event.delta > 5) return;
             const target = resolve(event);
             if (target === undefined) return;
-            if (mode === 'select') props.onSelect(target?.brick?.id ?? null);
+            if (mode === 'select')
+              props.onSelect(
+                target?.brick?.id ?? null,
+                event.shiftKey || event.metaKey || event.ctrlKey,
+              );
             else if (target)
               props.onActivate?.(target, {
                 alt: event.altKey,
@@ -1114,38 +1201,46 @@ export const Scene = memo(function Scene(props: SceneProps) {
             />
           ))}
         </group>
-        {selected && (
-          <Outline brick={selected} buildArea={buildArea} explode={props.explode} color="#0a84ff" />
-        )}
-        {highlighted && highlighted !== selected && (
-          <Outline
-            brick={highlighted}
-            buildArea={buildArea}
-            explode={props.explode}
-            color="#b0000f"
-            fill="#ffffff"
-          />
-        )}
+        <Outlines bricks={selected} buildArea={buildArea} explode={props.explode} color="#0a84ff" />
+        <Outlines
+          bricks={highlighted}
+          buildArea={buildArea}
+          explode={props.explode}
+          color="#b0000f"
+          fill="#ffffff"
+        />
         {props.stability && !props.explode && !cinematic && (
           <StabilityOverlay stability={props.stability} visible={visible} buildArea={buildArea} />
         )}
         {props.ghost && (
           <group raycast={() => null}>
-            <BrickMesh
-              brick={props.ghost}
-              buildArea={buildArea}
-              opacity={props.ghostValid ? 0.6 : 0.45}
-              overrideColor={props.ghostValid ? undefined : '#ff453a'}
-              // Its shadow would redraw the whole build's shadow map on every pointer move.
-              castShadow={false}
-            />
-            <Outline
-              brick={props.ghost}
+            {props.ghost.slice(0, GHOST_LIMIT).map((brick) => (
+              <BrickMesh
+                key={brick.id}
+                brick={brick}
+                buildArea={buildArea}
+                opacity={props.ghostValid ? 0.6 : 0.45}
+                overrideColor={props.ghostValid ? undefined : '#ff453a'}
+                // Its shadow would redraw the whole build's shadow map on every pointer move.
+                castShadow={false}
+              />
+            ))}
+            <Outlines
+              bricks={props.ghost}
               buildArea={buildArea}
               explode={false}
               color={props.ghostValid ? '#ffffff' : '#ff453a'}
             />
           </group>
+        )}
+        {props.ghostLabel && ghostTop && (
+          // Without a transform, Html applies only `style`: the label must let the pointer
+          // through, or the canvas reads it as the pointer leaving and drops the ghost.
+          <Html position={ghostTop} center zIndexRange={[20, 0]} style={NO_POINTER}>
+            <div className="ghost-label" role="status">
+              {props.ghostLabel}
+            </div>
+          </Html>
         )}
         <CameraRig
           view={props.view}

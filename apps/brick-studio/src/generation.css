@@ -570,3 +570,21 @@
     opacity: 1;
   }
 }
+/* Once pieces appear, the busy overlay shrinks to a strip so the preview stays visible. */
+.generation-working.strip {
+  inset: auto 8px 8px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: flex-start;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #eef0eee6;
+}
+.generation-working.strip .generation-bricks {
+  display: none;
+}
+.generation-working.strip .generation-meter {
+  width: 100%;
+  margin-top: 0;
+}

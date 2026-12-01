@@ -9,6 +9,7 @@ import {
   isMatchingInsertFrame,
   seatOnClips,
   seatOnSideStuds,
+  translateBricks,
 } from '@brick-workshop/engine';
 import type { Brick, Facing, Part, Rotation } from '@brick-workshop/engine';
 import type { PointerTarget } from './Scene';
@@ -237,3 +238,36 @@ export function clipInto(brick: Brick, host: Brick): Brick | null {
 
 /** The fields that make one ghost the same as another. */
 export const PLACEMENT_KEYS = ['partId', 'color', 'x', 'y', 'z', 'rotation', 'facing'] as const;
+
+/** The piece a pasted group goes by: its lowest upright piece, placed as it would be alone. */
+function pasteAnchor(group: readonly Brick[]) {
+  const upright = group.filter(
+    (brick) => !brick.facing && !brick.tilt && !brick.strung && !brick.yaw,
+  );
+  return (upright.length ? upright : group).reduce((low, brick) => (brick.y < low.y ? brick : low));
+}
+
+/**
+ * Where copied pieces land under the pointer: moved together so that their lowest upright piece
+ * sits where it would on its own, keeping how they stand to each other.
+ */
+export function pastePlacement(
+  target: PointerTarget,
+  group: readonly Brick[],
+  area: number,
+  lift = 0,
+): Brick[] | null {
+  if (!group.length) return null;
+  const anchor = pasteAnchor(group);
+  const spot = placementFor(
+    target,
+    anchor.partId,
+    anchor.color,
+    { rotation: anchor.rotation },
+    area,
+    0,
+    lift,
+  );
+  if (!spot) return null;
+  return translateBricks(group, spot.x - anchor.x, spot.y - anchor.y, spot.z - anchor.z);
+}

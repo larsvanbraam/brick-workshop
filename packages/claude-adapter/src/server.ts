@@ -18,6 +18,46 @@ import type { ClaudeTransport, ReferenceImage } from './runner.ts';
 import type { EncodedVoxelModel } from '@brick-workshop/engine';
 
 const MAX_BODY_BYTES = 12_000_000;
+const DRAFT_INTERVAL_MS = 1000;
+
+/** The message Anthropic gave for a failed request, without the status prefix or JSON wrapper. */
+function apiMessage(error: InstanceType<typeof Anthropic.APIError>) {
+  const body = error.error as { error?: { message?: unknown }; message?: unknown } | undefined;
+  const message = body?.error?.message ?? body?.message;
+  return typeof message === 'string' && message ? message : error.message;
+}
+
+/** Turns an error from a generation run into a specific message the user can act on. */
+export function describeGenerationError(error: unknown, backend: string, model?: string) {
+  if (error instanceof Anthropic.APIConnectionTimeoutError)
+    return 'Anthropic did not answer in time. Check your connection and try again.';
+  if (error instanceof Anthropic.APIConnectionError)
+    return "Couldn't reach Anthropic. Check your internet connection and try again.";
+  if (error instanceof Anthropic.APIError) {
+    const status = error.status;
+    if (status === 401)
+      return 'Anthropic refused the API key. Check ANTHROPIC_API_KEY in .env and restart the workshop server.';
+    if (status === 403)
+      return `The API key has no access to the model ${model ?? DEFAULT_CLAUDE_MODEL}. Use another key or set CLAUDE_MODEL to a model it can use.`;
+    if (status === 404)
+      return `Model ${model ?? DEFAULT_CLAUDE_MODEL} was not found. Check CLAUDE_MODEL in .env.`;
+    if (status === 429)
+      return 'The Anthropic rate limit or quota was reached. Wait a moment, or check your usage and billing.';
+    if (status === 529 || /overloaded/i.test(error.message))
+      return 'Anthropic is overloaded right now. Try again shortly.';
+    if (status === 400) return `Anthropic rejected the request: ${apiMessage(error)}`;
+    if (status !== undefined && status >= 500)
+      return `Anthropic had a server error (${status}). Try again shortly.`;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  if (
+    backend === 'claude-code' &&
+    /log(ged)? ?in|auth|credential|api key|401|unauthorized/i.test(message)
+  )
+    return 'Claude Code is not signed in. Run `claude` in a terminal to log in, or set ANTHROPIC_API_KEY in .env, then restart the workshop server.';
+  const text = message.length > 300 ? `${message.slice(0, 299)}…` : message;
+  return `Generation failed: ${text || 'unknown error'}`;
+}
 const schema = new Ajv({ allErrors: true }).compile({
   type: 'object',
   additionalProperties: false,
@@ -245,6 +285,7 @@ export function createWorkshopServer(
       return timer;
     };
     let deadline = arm(300_000);
+    let draftTimer: ReturnType<typeof setTimeout> | undefined;
     try {
       const value = await readJSON(request);
       if (!schema(value)) {
@@ -299,18 +340,43 @@ export function createWorkshopServer(
         if (!controller.signal.aborted && !response.write(`${JSON.stringify(value)}\n`))
           controller.abort();
       };
+      // Send the working assembly now and then, so the preview shows pieces as they are placed.
+      let sentRevision: number | undefined;
+      let lastDraft = 0;
+      let latest: number | undefined;
+      const sendDraft = () => {
+        draftTimer = undefined;
+        if (latest === undefined || latest === sentRevision) return;
+        if (controller.signal.aborted || response.writableEnded || response.destroyed) return;
+        sentRevision = latest;
+        lastDraft = Date.now();
+        emit({ type: 'draft', revision: sentRevision, assembly: session.snapshot() });
+      };
       const buildOptions = {
         model,
         images,
         render,
         maxTurns: input.maxTurns,
         signal: controller.signal,
-        onProgress: emit,
+        onProgress: (event: { type: string; revision?: number }) => {
+          emit(event);
+          if (event.type !== 'tool' || typeof event.revision !== 'number') return;
+          latest = event.revision;
+          if (latest === sentRevision || draftTimer) return;
+          const wait = lastDraft + DRAFT_INTERVAL_MS - Date.now();
+          if (wait <= 0) sendDraft();
+          else {
+            draftTimer = setTimeout(sendDraft, wait);
+            draftTimer.unref();
+          }
+        },
       };
       const result =
         backend === 'claude-code'
           ? await runClaudeCodeBuild(input.prompt, session, buildOptions)
           : await runClaudeBuild(input.prompt, session, transport, buildOptions);
+      clearTimeout(draftTimer);
+      draftTimer = undefined;
       if (!response.destroyed)
         response.end(
           `${JSON.stringify(
@@ -328,16 +394,18 @@ export function createWorkshopServer(
           )}\n`,
         );
     } catch (error) {
+      if (!(error instanceof RequestError) && !controller.signal.aborted)
+        console.error('Generation failed:', error);
       if (response.destroyed) return;
+      const message =
+        error instanceof RequestError
+          ? error.message
+          : describeGenerationError(error, backend ?? '', model);
       if (response.headersSent)
-        response.end(
-          `${JSON.stringify({ type: 'error', error: 'Generation failed. Check the local server model, API configuration or quota.' })}\n`,
-        );
-      else
-        json(response, error instanceof RequestError ? error.status : 500, {
-          error: error instanceof RequestError ? error.message : 'Local generation failed.',
-        });
+        response.end(`${JSON.stringify({ type: 'error', error: message })}\n`);
+      else json(response, error instanceof RequestError ? error.status : 500, { error: message });
     } finally {
+      clearTimeout(draftTimer);
       clearTimeout(deadline);
       response.off('close', disconnect);
       if (active === controller) active = null;

@@ -51,6 +51,7 @@ import type { DraftResult, GenerationEvent, PhotoReference } from './generation'
 import './generation.css';
 
 const ignore = () => {};
+const NO_SELECTION: readonly string[] = [];
 
 /** What each workshop tool call means, shown while Claude works. */
 const TOOL_ACTIVITY: Record<string, string> = {
@@ -155,7 +156,10 @@ export function GenerationPanel({
   const [cameraRevision, setCameraRevision] = useState(0);
   const [previewMode, setPreviewMode] = useState<'draft' | 'reference'>('draft');
   const [photoIndex, setPhotoIndex] = useState(0);
-  const library = useLDrawLibrary(result?.assembly.bricks.map((brick) => brick.partId) ?? []);
+  // The latest draft Claude has placed so far in the running generation.
+  const [liveDraft, setLiveDraft] = useState<Assembly | null>(null);
+  const shown = busy && liveDraft ? liveDraft : (result?.assembly ?? null);
+  const library = useLDrawLibrary(shown?.bricks.map((brick) => brick.partId) ?? []);
   const [checked, setChecked] = useState<{
     draft: Assembly;
     policy: EditPolicy;
@@ -339,6 +343,9 @@ export function GenerationPanel({
     setEvents([]);
     setTurn(0);
     setUsage({ inputTokens: 0, outputTokens: 0 });
+    setLiveDraft(null);
+    let live: Assembly | null = null;
+    let latestUsage: DraftResult['usage'] = { inputTokens: 0, outputTokens: 0 };
     try {
       const next = await streamGeneration(
         {
@@ -360,14 +367,23 @@ export function GenerationPanel({
         controller.signal,
         (event) => {
           if (event.type === 'turn') setTurn(event.turn ?? 0);
-          if (event.type === 'usage')
-            setUsage({
+          if (event.type === 'usage') {
+            latestUsage = {
               inputTokens: event.inputTokens ?? 0,
               cachedInputTokens: event.cachedInputTokens ?? 0,
               outputTokens: event.outputTokens ?? 0,
-            });
+            };
+            setUsage(latestUsage);
+          }
           if (event.type === 'tool' || event.type === 'text')
             setEvents((current) => [...current, event].slice(-12));
+        },
+        fetch,
+        (assembly) => {
+          // Frame the first live draft only; later ones keep the user's camera.
+          if (!live) setCameraRevision((current) => current + 1);
+          live = assembly;
+          setLiveDraft(assembly);
         },
       );
       setResult(next);
@@ -380,14 +396,31 @@ export function GenerationPanel({
       setPreviewMode('draft');
       setCameraRevision((current) => current + 1);
     } catch (error) {
+      const partial: Assembly | null = live;
+      const cancelled = controller.signal.aborted;
+      if (partial) {
+        // Keep what Claude had placed, so it can still be reviewed, revised, exported or applied.
+        setResult({
+          assembly: partial,
+          complete: false,
+          reason: cancelled ? 'cancelled' : 'error',
+          text: cancelled
+            ? 'Generation was cancelled. This is a partial draft with the pieces placed so far.'
+            : 'Generation failed before it finished. This is a partial draft with the pieces placed so far.',
+          usage: latestUsage,
+        });
+        setSource('draft');
+        setPreviewMode('draft');
+      }
       setError(
-        controller.signal.aborted
-          ? 'Generation cancelled. Any earlier draft is retained.'
-          : error instanceof Error
-            ? error.message
-            : 'Generation failed.',
+        cancelled
+          ? partial
+            ? 'Generation cancelled. The partial draft is kept.'
+            : 'Generation cancelled. Any earlier draft is retained.'
+          : `${error instanceof Error ? error.message : 'Generation failed.'}${partial ? ' The partial draft is kept.' : ''}`,
       );
     } finally {
+      setLiveDraft(null);
       setBusy(false);
       abort.current = null;
       void refreshStatus();
@@ -783,10 +816,10 @@ export function GenerationPanel({
                 src={`data:image/jpeg;base64,${photos[photoIndex].data}`}
                 alt={photos[photoIndex].name}
               />
-            ) : result ? (
+            ) : shown ? (
               <Scene
-                assembly={result.assembly}
-                selectedId={null}
+                assembly={shown}
+                selectedIds={NO_SELECTION}
                 onSelect={ignore}
                 ghost={null}
                 ghostValid={false}
@@ -805,7 +838,7 @@ export function GenerationPanel({
             )}
             {busy && previewMode === 'draft' && (
               <div
-                className={`generation-working${result ? ' over-draft' : ''}`}
+                className={`generation-working${liveDraft ? ' strip' : result ? ' over-draft' : ''}`}
                 aria-hidden="true"
               >
                 <div className="generation-bricks">
@@ -814,7 +847,11 @@ export function GenerationPanel({
                   <span />
                 </div>
                 <strong>
-                  {result ? 'Claude is revising the draft' : 'Claude is building a draft'}
+                  {liveDraft
+                    ? `Claude is building: ${liveDraft.bricks.length} pieces so far`
+                    : result
+                      ? 'Claude is revising the draft'
+                      : 'Claude is building a draft'}
                 </strong>
                 <span key={activity} className="generation-activity">
                   {activity}…

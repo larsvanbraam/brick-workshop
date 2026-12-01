@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Download,
   FilePlus2,
+  Keyboard,
   Leaf,
   Maximize,
   Minimize,
@@ -47,6 +48,7 @@ export const AppHeader = memo(function AppHeader({
   exportAssembly,
   exportParts,
   openGeneration,
+  openShortcuts,
 }: {
   name: string;
   rename: (name: string) => void;
@@ -71,6 +73,7 @@ export const AppHeader = memo(function AppHeader({
   exportAssembly: (format: 'ldr' | 'json') => void;
   exportParts: () => void;
   openGeneration: (prompt?: string) => void;
+  openShortcuts: () => void;
 }) {
   return (
     <header className="app-header">
@@ -188,6 +191,14 @@ export const AppHeader = memo(function AppHeader({
             {fullscreenActive ? <Minimize size={17} /> : <Maximize size={17} />}
           </button>
         )}
+        <button
+          className="icon-button wide-only"
+          title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts"
+          onClick={openShortcuts}
+        >
+          <Keyboard size={17} />
+        </button>
         <button
           className="icon-button"
           title="Details"

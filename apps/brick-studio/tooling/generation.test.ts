@@ -66,4 +66,47 @@ describe('workshop generation stream', () => {
       streamGeneration({}, controller.signal, () => {}, transport([JSON.stringify(draft)])),
     ).rejects.toThrow();
   });
+  it('delivers live drafts and rejects malformed ones', async () => {
+    const drafts: [unknown, number][] = [];
+    const live = { type: 'draft', revision: 3, assembly: { name: 'Live', bricks: [] } };
+    await streamGeneration(
+      {},
+      new AbortController().signal,
+      () => {},
+      transport([`${JSON.stringify(live)}\n${JSON.stringify(draft)}`]),
+      (assembly, revision) => drafts.push([assembly, revision]),
+    );
+    expect(drafts).toEqual([[{ name: 'Live', bricks: [] }, 3]]);
+    for (const bad of [
+      { ...live, revision: 'x' },
+      { ...live, assembly: { name: 'Broken', bricks: [{}] } },
+    ])
+      await expect(
+        streamGeneration(
+          {},
+          new AbortController().signal,
+          () => {},
+          transport([`${JSON.stringify(bad)}\n`]),
+        ),
+      ).rejects.toThrow();
+  });
+  it('explains an unreachable server and a dropped stream', async () => {
+    const signal = new AbortController().signal;
+    await expect(
+      streamGeneration(
+        {},
+        signal,
+        () => {},
+        async () => {
+          throw new TypeError('Failed to fetch');
+        },
+      ),
+    ).rejects.toThrow('pnpm workshop:server');
+    await expect(
+      streamGeneration({}, signal, () => {}, transport(['Bad gateway'], 502)),
+    ).rejects.toThrow('pnpm workshop:server');
+    await expect(
+      streamGeneration({}, signal, () => {}, transport([`${JSON.stringify({ type: 'turn' })}\n`])),
+    ).rejects.toThrow('dropped');
+  });
 });

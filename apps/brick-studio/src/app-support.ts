@@ -40,6 +40,7 @@ export function refusal(result: Extract<PatchResult, { ok: false }>) {
   const code = result.assessment?.geometry[0]?.code;
   if (code === 'collision') return 'That spot is already taken.';
   if (code === 'unsupported') return 'Nothing underneath to hold it.';
+  if (code === 'invalid') return 'It would stick out past the edge of the board.';
   if (result.error.code === 'physical_rejected')
     return result.assessment?.physical?.connectionStrength === 'exceeds-supplied-limit'
       ? 'Too much would hang off its studs: they would pull apart.'

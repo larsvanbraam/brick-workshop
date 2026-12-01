@@ -69,21 +69,38 @@ export function captureCanvas(source: HTMLCanvasElement): string | null {
   return data && data.length <= 2_796_204 ? data : null;
 }
 
+const DROPPED = 'The connection to the workshop server dropped before the draft was finished.';
+const UNREACHABLE =
+  "Can't reach the workshop server. Start it with `pnpm workshop:server` and try again.";
+
 export async function streamGeneration(
   input: unknown,
   signal: AbortSignal,
   onProgress: (event: GenerationEvent) => void,
   transport: typeof fetch = fetch,
+  onDraft?: (assembly: Assembly, revision: number) => void,
 ): Promise<DraftResult> {
-  const response = await transport('/api/workshop/generate', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(input),
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await transport('/api/workshop/generate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+      signal,
+    });
+  } catch (error) {
+    if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError'))
+      throw error;
+    throw new Error(UNREACHABLE);
+  }
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-    throw new Error(payload?.error ?? `Generation request failed (${response.status}).`);
+    if (typeof payload?.error === 'string') throw new Error(payload.error);
+    throw new Error(
+      [500, 502, 503, 504].includes(response.status)
+        ? UNREACHABLE
+        : `Generation request failed (${response.status}).`,
+    );
   }
   if (!response.body) throw new Error('Generation stream is unavailable.');
   const reader = response.body.getReader();
@@ -111,13 +128,20 @@ export async function streamGeneration(
       )
         throw new Error('Invalid generation result.');
       result = { ...value, assembly: importAssembly(value.assembly) };
+    } else if (event.type === 'draft') {
+      if (!Number.isSafeInteger(event.revision) || event.revision < 0)
+        throw new Error('Invalid generation draft.');
+      onDraft?.(importAssembly(event.assembly), event.revision);
     } else if (['turn', 'tool', 'text', 'usage'].includes(event.type)) onProgress(event);
     else throw new Error('Unknown generation event.');
   };
   try {
     while (true) {
       signal.throwIfAborted();
-      const { value, done } = await reader.read();
+      const { value, done } = await reader.read().catch((error) => {
+        if (signal.aborted) throw error;
+        throw new Error(DROPPED);
+      });
       buffer += decoder.decode(value, { stream: !done });
       if (buffer.length > 4_000_000) throw new Error('Generation response is too large.');
       const lines = buffer.split('\n');
@@ -126,7 +150,7 @@ export async function streamGeneration(
       if (done) break;
     }
     consume(buffer);
-    if (!result) throw new Error('Generation ended without a draft.');
+    if (!result) throw new Error(DROPPED);
     return result;
   } finally {
     await reader.cancel().catch(() => {});

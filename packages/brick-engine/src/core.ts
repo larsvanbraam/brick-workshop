@@ -20,6 +20,7 @@ export type {
 } from './core/part-types.ts';
 export { PARTS } from './core/catalog.ts';
 export { footprint, getPart, isRuntimePart, registerPart } from './core/parts.ts';
+export { getBricksBounds, translateBricks, turnBricks } from './core/transform.ts';
 export {
   BUILD_AREA,
   MAX_BUILD_AREA,

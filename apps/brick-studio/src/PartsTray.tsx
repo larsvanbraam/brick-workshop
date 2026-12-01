@@ -161,7 +161,7 @@ export const PartsTray = memo(function PartsTray({
       </button>
       <section className="color-section" aria-label="Color">
         <div className="section-heading">
-          <h2>{editingSelection ? 'Selected piece color' : 'Color'}</h2>
+          <h2>{editingSelection ? 'Selection color' : 'Color'}</h2>
           <span
             className="muted"
             title={`Manufacturing: ${colorStatus.manufactured === 'observed' ? 'inventory observed' : 'unknown'}. ${colorStatus.reason}`}

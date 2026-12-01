@@ -6,7 +6,7 @@ import {
   validateAssembly,
 } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
-import { LIFT_STEP, nextNudge, nextTip, placementFor } from '../src/placement';
+import { LIFT_STEP, nextNudge, nextTip, pastePlacement, placementFor } from '../src/placement';
 
 const AREA = 16;
 const upright = { rotation: 0 as const };
@@ -91,5 +91,31 @@ describe('tipping and nudging', () => {
     expect(Math.max(placed.x + size.width, placed.z + size.depth)).toBe(AREA);
     // One more step changes nothing: the piece is held at the edge.
     expect(nextNudge(target, '3001', upright, AREA, nudge, 1)).toBe(nudge);
+  });
+});
+
+describe('pastePlacement', () => {
+  const stack: Brick[] = [
+    { ...brick('3001', 2, 0, 2), id: 'base' },
+    { ...brick('3003', 2, 3, 2), id: 'top' },
+  ];
+
+  it('moves the group together so its lowest piece lands under the pointer', () => {
+    const placed = pastePlacement({ face: 'ground', x: 10.2, z: 10.7 }, stack, AREA)!;
+    const dx = placed[0].x - stack[0].x;
+    const dz = placed[0].z - stack[0].z;
+    expect(placed[0].y).toBe(0);
+    expect(placed.map((piece) => [piece.x - dx, piece.y, piece.z - dz])).toEqual(
+      stack.map((piece) => [piece.x, piece.y, piece.z]),
+    );
+    expect(validateAssembly({ name: 't', buildArea: AREA, bricks: placed })).toEqual([]);
+  });
+
+  it('stacks a pasted group on top of the piece pointed at', () => {
+    const hit = { ...brick('3001', 8, 0, 8), id: 'hit' };
+    const placed = pastePlacement({ face: 'top', x: 9, z: 10, brick: hit }, stack, AREA)!;
+    expect(placed.map((piece) => piece.y)).toEqual([3, 6]);
+    const bricks = [hit, ...placed.map((piece, index) => ({ ...piece, id: `copy-${index}` }))];
+    expect(validateAssembly({ name: 't', buildArea: AREA, bricks })).toEqual([]);
   });
 });

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vite-plus/test';
 import type { Server } from 'node:http';
-import type Anthropic from '@anthropic-ai/sdk';
+import Anthropic from '@anthropic-ai/sdk';
 import sharp from 'sharp';
 import { MAX_PIECES } from '@brick-workshop/engine';
-import { createWorkshopServer } from './server.ts';
+import { createWorkshopServer, describeGenerationError } from './server.ts';
 
 const servers: Server[] = [];
 afterEach(async () => {
@@ -167,5 +167,98 @@ describe('local workshop generation server', () => {
     expect(await (await fetch(`${api.url}/api/workshop/status`)).json()).toMatchObject({
       busy: false,
     });
+  });
+
+  it('streams throttled live drafts and always sends the final revision', async () => {
+    let calls = 0;
+    const place = (x: number) =>
+      reply(
+        [
+          {
+            type: 'tool_use',
+            id: `p${x}`,
+            name: 'brick_place',
+            input: { partId: '3001', color: 4, x, y: 0, z: 0 },
+          },
+        ],
+        'tool_use',
+      );
+    const api = await start({
+      model: 'test-model',
+      transport: async () => {
+        calls += 1;
+        if (calls <= 3) return place(calls * 4);
+        // A slow last turn leaves time for the trailing draft to go out before the result.
+        await new Promise((resolve) => setTimeout(resolve, 1400));
+        return reply([{ type: 'text', text: 'Done.' }], 'end_turn');
+      },
+    });
+    const response = await api.post({ ...input, maxTurns: 4 });
+    const events = (await response.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    const drafts = events.filter((event) => event.type === 'draft');
+    // Three placements in a burst: the first goes out at once, the rest merge into a trailing one.
+    expect(drafts.length).toBeGreaterThanOrEqual(1);
+    expect(drafts.length).toBeLessThan(3);
+    expect(drafts[0].assembly.bricks).toHaveLength(1);
+    const revisions = events
+      .filter((event) => event.type === 'tool' && event.tool === 'brick_place')
+      .map((event) => event.revision);
+    expect(drafts.at(-1).revision).toBe(revisions.at(-1));
+    expect(drafts.at(-1).assembly.bricks).toHaveLength(3);
+    expect(events.at(-1).type).toBe('result');
+  });
+
+  it('answers a failed run with a specific message', async () => {
+    const api = await start({
+      model: 'test-model',
+      transport: async () => {
+        throw new Anthropic.AuthenticationError(401, {}, 'nope', new Headers());
+      },
+    });
+    const response = await api.post(input);
+    const events = (await response.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    expect(events.at(-1)).toEqual({
+      type: 'error',
+      error: expect.stringContaining('ANTHROPIC_API_KEY'),
+    });
+  });
+});
+
+describe('generation error messages', () => {
+  const headers = new Headers();
+  it('maps Anthropic API errors', () => {
+    const describe = (error: unknown) => describeGenerationError(error, 'api', 'm-1');
+    expect(describe(new Anthropic.PermissionDeniedError(403, {}, 'x', headers))).toContain('m-1');
+    expect(describe(new Anthropic.NotFoundError(404, {}, 'x', headers))).toContain(
+      'Model m-1 was not found',
+    );
+    expect(describe(new Anthropic.RateLimitError(429, {}, 'x', headers))).toContain('rate limit');
+    expect(describe(new Anthropic.InternalServerError(529, {}, 'x', headers))).toContain(
+      'overloaded',
+    );
+    expect(
+      describe(
+        new Anthropic.BadRequestError(
+          400,
+          { error: { message: 'Your credit balance is too low' } },
+          'x',
+          headers,
+        ),
+      ),
+    ).toBe('Anthropic rejected the request: Your credit balance is too low');
+    expect(describe(new Anthropic.APIConnectionTimeoutError())).toContain('in time');
+    expect(describe(new Anthropic.APIConnectionError({}))).toContain("Couldn't reach Anthropic");
+  });
+  it('maps Claude Code and unknown errors', () => {
+    expect(describeGenerationError(new Error('Not logged in'), 'claude-code')).toContain('log in');
+    const long = describeGenerationError(new Error('x'.repeat(1000)), 'api');
+    expect(long.startsWith('Generation failed: ')).toBe(true);
+    expect(long.length).toBeLessThan(330);
   });
 });
