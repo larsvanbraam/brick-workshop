@@ -1,14 +1,6 @@
 import { footprint, getConnectionSites, isMatchingInsertFrame, seatOnSideStuds } from '../core.ts';
 import type { Brick, Facing, Rotation } from '../core.ts';
-import {
-  addAreaMap,
-  addBondedMap,
-  addRowMap,
-  addRun,
-  bottomUp,
-  glazeWindows,
-  turnAround,
-} from './layout.ts';
+import { addAreaMap, addBondedMap, addRowMap, addRun, glazeWindows, turnAround } from './layout.ts';
 import type { RunKind } from './layout.ts';
 import { addTree } from './trees.ts';
 import type { Box as TreeBox } from './trees.ts';
@@ -1048,7 +1040,9 @@ function addRoundTower(add: ExampleBrickAdder, cx: number, cz: number) {
 function mount(add: ExampleBrickAdder, guess: Omit<Brick, 'id'>, host: Omit<Brick, 'id'>) {
   const seated = seatOnSideStuds({ id: 'mount', ...guess }, { id: 'host', ...host });
   if (!seated) throw new Error(`Nothing to mount ${guess.partId} on.`);
-  add(seated.partId, seated.color, seated.x, seated.y, seated.z, seated.rotation, seated.facing);
+  add(seated.partId, seated.color, seated.x, seated.y, seated.z, seated.rotation, {
+    facing: seated.facing,
+  });
   return seated;
 }
 
@@ -1143,20 +1137,19 @@ export const castle: ExampleDefinition = {
   smooth: [{ only: (brick) => NATURAL.has(naturalKey(brick)) }],
   build(drawnAdd) {
     NATURAL.clear();
-    // Pieces go out bottom-up, side-mounted ones last, turned so the gate faces the camera.
-    const order = bottomUp(drawnAdd);
+    // Pieces are turned so the gate faces the camera; the registry lays them bottom-up.
     let tagging = false;
     const world = glazeWindows(
       turnAround((partId, color, x, y, z, ...rest) => {
         if (tagging) NATURAL.add(naturalKey({ partId, x, y, z }));
-        order.add(partId, color, x, y, z, ...rest);
+        drawnAdd(partId, color, x, y, z, ...rest);
       }, AREA),
       PANES,
     );
     // What stands where, in plan studs, so scenery and plants keep off it.
     const columns = new Map<string, number[]>();
     const boxes: TreeBox[] = [];
-    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, ...rest) => {
+    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
       const size = footprint({
         id: '',
         partId,
@@ -1165,7 +1158,7 @@ export const castle: ExampleDefinition = {
         y,
         z,
         rotation,
-        ...(facing ? { facing } : {}),
+        ...(options?.facing ? { facing: options.facing } : {}),
       });
       boxes.push({
         u0: x,
@@ -1181,7 +1174,7 @@ export const castle: ExampleDefinition = {
           spans.push(y, y + size.height);
           columns.set(key(cx, cz), spans);
         }
-      world(partId, color, x + OFF, y, z + OFF, rotation, facing, ...rest);
+      world(partId, color, x + OFF, y, z + OFF, rotation, options);
     };
     const blocked = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number) => {
       for (let cx = Math.floor(x0); cx < Math.ceil(x1 - 0.01); cx++)
@@ -1239,8 +1232,8 @@ export const castle: ExampleDefinition = {
         z: AREA - (frame.z + OFF) - depth,
         rotation: ((frame.rotation + 180) % 360) as Rotation,
       };
-      order.add(turned.partId, turned.color, turned.x, turned.y, turned.z, turned.rotation);
-      addDoor(order.add, partId, color, turned);
+      drawnAdd(turned.partId, turned.color, turned.x, turned.y, turned.z, turned.rotation);
+      addDoor(drawnAdd, partId, color, turned);
     };
 
     // ----------------------------------------------------------------------------------------
@@ -1929,7 +1922,6 @@ export const castle: ExampleDefinition = {
         if (roll < 0.08) add('3070b', cell === 'h' ? GRASS : FOREST, x, G, z);
         else if (roll < 0.15) tryAdd('32607', hash(x, z, 93) < 0.5 ? GRASS : FOREST, x, G, z - 1);
       }
-    order.flush();
   },
 };
 

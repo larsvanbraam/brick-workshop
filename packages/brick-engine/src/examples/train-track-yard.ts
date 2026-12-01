@@ -1,5 +1,5 @@
 import { layPlateFloor } from '../board.ts';
-import { addAreaMap, bottomUp, layTrack } from './layout.ts';
+import { addAreaMap, layTrack } from './layout.ts';
 import { addSteamTrain } from './steam-train.ts';
 import { addTree } from './trees.ts';
 import type { Box } from './trees.ts';
@@ -61,9 +61,7 @@ export const trainTrackYard: ExampleDefinition = {
   tags: ['train', 'track', 'landscape', 'curves', 'switch'],
   expectedPieceCount: 1275,
   buildArea: SIZE,
-  build(emit) {
-    const { add, flush } = bottomUp(emit);
-
+  build(add) {
     const floor = layPlateFloor({ x: 0, z: 0, width: SIZE, depth: SIZE }, GRASS);
     if (!floor) throw new Error('The floor needs whole 16 x 16 modules.');
     for (const brick of floor.bricks)
@@ -185,7 +183,5 @@ export const trainTrackYard: ExampleDefinition = {
     ] as const)
       addTree(add, x, z, G, [DARK_GREEN, GRASS, BRIGHT_GREEN], TIMBER, trunk, seed, leaves);
     void BLUE;
-
-    flush();
   },
 };

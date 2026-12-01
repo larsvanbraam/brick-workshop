@@ -1,6 +1,6 @@
 import { footprint, isMatchingInsertFrame, seatOnSideStuds } from '../core.ts';
 import type { Brick, Facing, Rotation } from '../core.ts';
-import { addRowMap, addRun, bottomUp } from './layout.ts';
+import { addRowMap, addRun } from './layout.ts';
 import type { ExampleBrickAdder, ExampleDefinition } from './types.ts';
 
 // A medieval jail tower, ten studs square and nineteen bricks tall, in a small gravelled yard.
@@ -108,7 +108,6 @@ export const jailTower: ExampleDefinition = {
   buildArea: SIZE,
   brickIdPrefix: 'jail',
   build(drawnAdd) {
-    const order = bottomUp(drawnAdd);
     const boxes: {
       u0: number;
       u1: number;
@@ -117,7 +116,7 @@ export const jailTower: ExampleDefinition = {
       y0: number;
       y1: number;
     }[] = [];
-    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, ...rest) => {
+    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
       const size = footprint({
         id: '',
         partId,
@@ -126,7 +125,7 @@ export const jailTower: ExampleDefinition = {
         y,
         z,
         rotation,
-        ...(facing ? { facing } : {}),
+        ...(options?.facing ? { facing: options.facing } : {}),
       });
       boxes.push({
         u0: x,
@@ -136,7 +135,7 @@ export const jailTower: ExampleDefinition = {
         y0: y,
         y1: y + size.height,
       });
-      order.add(partId, color, x + OFF, y + FLOOR - 1, z + OFF, rotation, facing, ...rest);
+      drawnAdd(partId, color, x + OFF, y + FLOOR - 1, z + OFF, rotation, options);
     };
     const tryAdd = (partId: string, color: number, x: number, y: number, z: number) => {
       const size = footprint({ id: '', partId, color, x, y, z, rotation: 0 });
@@ -171,7 +170,7 @@ export const jailTower: ExampleDefinition = {
         { id: 'host', ...host },
       );
       if (!seated) throw new Error(`Nothing to mount ${partId} at ${host.x},${host.y},${host.z}.`);
-      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, seated.facing);
+      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, { facing: seated.facing });
     };
     const sideStud = (x: number, y: number, z: number, facing: Facing, color: number): Piece => {
       for (const rotation of [0, 90, 180, 270] as Rotation[])
@@ -234,7 +233,7 @@ export const jailTower: ExampleDefinition = {
       ['41539', 0, 24, 1, 0],
       ['41539', 24, 24, 1, 0],
     ];
-    for (const [partId, x, z, y, rotation] of plates) order.add(partId, BEDROCK, x, y, z, rotation);
+    for (const [partId, x, z, y, rotation] of plates) drawnAdd(partId, BEDROCK, x, y, z, rotation);
 
     // The courtyard, a plate high: gravel by the tower, earth round it, grass at the edge, and a
     // path of tan tiles to the door.
@@ -474,7 +473,7 @@ export const jailTower: ExampleDefinition = {
       const y = yOf(course);
       add('60594', DARK_STONE, x, y, z, rotation);
       add('60608', BLACK, horizontal ? x + 2 : x, y, horizontal ? z : z + 2, rotation);
-      add('60608', BLACK, x, y, z, rotation, undefined, true);
+      add('60608', BLACK, x, y, z, rotation, { upsideDown: true });
       add('3010', LIGHT_STONE, x, yOf(course + 3), z, rotation);
     }
     // Loopholes: grille bricks across two cells, a stack of one or two.
@@ -775,7 +774,5 @@ export const jailTower: ExampleDefinition = {
           if (tryAdd(part, color, sx - dx, base, sz - dz)) placed++;
       }
     }
-
-    order.flush();
   },
 };

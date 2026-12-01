@@ -1,6 +1,6 @@
 import { footprint, getPart, isMatchingInsertFrame, seatOnSideStuds } from '../core.ts';
 import type { Brick, Facing, Rotation } from '../core.ts';
-import { addAreaMap, addBondedMap, addRun, bottomUp, glazeWindows } from './layout.ts';
+import { addAreaMap, addBondedMap, addRun, glazeWindows } from './layout.ts';
 import type { RunKind } from './layout.ts';
 import { addTree, random } from './trees.ts';
 import type { Box } from './trees.ts';
@@ -70,8 +70,8 @@ function hash(x: number, z: number, salt = 0) {
 /** Hands a plan drawn from its own origin on to the board, shifted by [dx, dz]. */
 const shift =
   (add: ExampleBrickAdder, dx: number, dz: number): ExampleBrickAdder =>
-  (partId, color, x, y, z, rotation, facing, upsideDown, tilt) =>
-    add(partId, color, x + dx, y, z + dz, rotation, facing, upsideDown, tilt);
+  (partId, color, x, y, z, rotation, options) =>
+    add(partId, color, x + dx, y, z + dz, rotation, options);
 
 /** A character map over a rectangle, one row per z. */
 const rowsOver = (r: Rect, cell: (x: number, z: number) => string) =>
@@ -1586,20 +1586,8 @@ export const hillValley: ExampleDefinition = {
   expectedPieceCount: 12043,
   buildArea: SIZE,
   build(add) {
-    const order = bottomUp(add);
     const boxes: Box[] = [];
-    const record: ExampleBrickAdder = (
-      partId,
-      color,
-      x,
-      y,
-      z,
-      rotation = 0,
-      facing,
-      upsideDown,
-      tilt,
-      strung,
-    ) => {
+    const record: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
       const size = footprint({
         id: '',
         partId,
@@ -1608,7 +1596,7 @@ export const hillValley: ExampleDefinition = {
         y,
         z,
         rotation,
-        ...(facing ? { facing } : {}),
+        ...(options?.facing ? { facing: options.facing } : {}),
       });
       boxes.push({
         u0: x,
@@ -1618,7 +1606,7 @@ export const hillValley: ExampleDefinition = {
         y0: y,
         y1: y + size.height,
       });
-      order.add(partId, color, x, y, z, rotation, facing, upsideDown, tilt, strung);
+      add(partId, color, x, y, z, rotation, options);
     };
     const put = glazeWindows(record);
     const board: Rect = { x0: 0, z0: 0, x1: SIZE - 1, z1: SIZE - 1 };
@@ -1924,7 +1912,7 @@ export const hillValley: ExampleDefinition = {
         { id: 'host', ...host },
       );
       if (!seated) throw new Error(`hill-valley: the clock's ${partId} does not seat.`);
-      put(partId, color, seated.x, seated.y, seated.z, rotation, '-z');
+      put(partId, color, seated.x, seated.y, seated.z, rotation, { facing: '-z' });
       return seated;
     };
     // The dial hangs by its second column, so it centres on the tower's middle line.
@@ -2057,15 +2045,11 @@ export const hillValley: ExampleDefinition = {
     // lamps' tops. The long cord is made fast to the finial on the clock tower's front left
     // corner and comes down onto the near lamp's bulb, under its cap.
     const [nearEnd, farEnd] = CABLE_LAMPS.map(([x, z]) => [x + 0.5, GROUND + 21, z + 0.5] as const);
-    put('75924', BLACK, ...nearEnd, 0, undefined, undefined, undefined, {
-      x: farEnd[0],
-      y: farEnd[1],
-      z: farEnd[2],
+    put('75924', BLACK, ...nearEnd, 0, {
+      strung: { x: farEnd[0], y: farEnd[1], z: farEnd[2] },
     });
-    put('71149', BLACK, ...CABLE_FOOT, 0, undefined, undefined, undefined, {
-      x: CABLE_TOP[0],
-      y: CABLE_TOP[1],
-      z: CABLE_TOP[2],
+    put('71149', BLACK, ...CABLE_FOOT, 0, {
+      strung: { x: CABLE_TOP[0], y: CABLE_TOP[1], z: CABLE_TOP[2] },
     });
     for (const [x, z] of LAMPS) {
       const cable = CABLE_LAMPS.findIndex(([cx, cz]) => cx === x && cz === z);
@@ -2197,7 +2181,5 @@ export const hillValley: ExampleDefinition = {
           );
         }
     }
-
-    order.flush();
   },
 };

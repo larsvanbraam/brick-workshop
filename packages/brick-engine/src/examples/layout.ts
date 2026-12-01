@@ -143,19 +143,7 @@ export function layTrack(
     if (!turn) throw new Error(`No turn of ${step.partId} leads along ${at.angle} degrees.`);
     const home = trackEnds(probe(turn.rotation, turn.yaw))[step.near]!;
     const [x, z] = [round(at.x - home.x), round(at.z - home.z)];
-    add(
-      step.partId,
-      color,
-      x,
-      at.y,
-      z,
-      turn.rotation,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      turn.yaw || undefined,
-    );
+    add(step.partId, color, x, at.y, z, turn.rotation, turn.yaw ? { yaw: turn.yaw } : undefined);
     const placed = trackEnds({ ...probe(turn.rotation, turn.yaw), x, z });
     const lead = (end: (typeof placed)[number]): TrackPoint => ({
       x: end.x,
@@ -287,27 +275,19 @@ const DOORS = new Set(['3193a', '60616a', '60623']);
  * turn and doors stay half a stud in front of them, as the engine's insert rule expects.
  */
 export function turnAround(add: ExampleBrickAdder, buildArea = BUILD_AREA): ExampleBrickAdder {
-  return (partId, color, x, y, z, rotation = 0, facing, upsideDown, tilt, strung, yaw) => {
+  return (partId, color, x, y, z, rotation = 0, options) => {
+    const { facing, upsideDown, tilt, strung, yaw } = options ?? {};
     if (yaw) throw new Error('Lay turned track in world space: turnAround cannot mirror it.');
     const { width, depth } = footprint({ id: '', partId, color, x, y, z, rotation, facing });
     if (strung) {
       // Both end studs turn with the build; the cord follows them.
-      add(
-        partId,
-        color,
-        buildArea - x - 1,
-        y,
-        buildArea - z - 1,
-        0,
-        undefined,
-        undefined,
-        undefined,
-        {
+      add(partId, color, buildArea - x - 1, y, buildArea - z - 1, 0, {
+        strung: {
           x: buildArea - strung.x - 1,
           y: strung.y,
           z: buildArea - strung.z - 1,
         },
-      );
+      });
       return;
     }
     if (tilt) {
@@ -319,12 +299,12 @@ export function turnAround(add: ExampleBrickAdder, buildArea = BUILD_AREA): Exam
         y,
         buildArea - z - depth,
         ((rotation + 180) % 360) as Rotation,
-        undefined,
-        undefined,
         {
-          ...tilt,
-          toward: FACINGS[(FACINGS.indexOf(tilt.toward) + 2) % 4],
-          at: buildArea - tilt.at,
+          tilt: {
+            ...tilt,
+            toward: FACINGS[(FACINGS.indexOf(tilt.toward) + 2) % 4],
+            at: buildArea - tilt.at,
+          },
         },
       );
       return;
@@ -334,15 +314,9 @@ export function turnAround(add: ExampleBrickAdder, buildArea = BUILD_AREA): Exam
       // about that direction stays.
       const opposite = FACINGS[(FACINGS.indexOf(facing) + 2) % 4];
       const round = (value: number) => Math.round(value * 10) / 10;
-      add(
-        partId,
-        color,
-        round(buildArea - x - width),
-        y,
-        round(buildArea - z - depth),
-        rotation,
-        opposite,
-      );
+      add(partId, color, round(buildArea - x - width), y, round(buildArea - z - depth), rotation, {
+        facing: opposite,
+      });
       return;
     }
     if (DOOR_FRAMES.has(partId) || DOORS.has(partId)) {
@@ -364,8 +338,7 @@ export function turnAround(add: ExampleBrickAdder, buildArea = BUILD_AREA): Exam
       y,
       buildArea - z - depth,
       ((rotation + 180) % 360) as Rotation,
-      undefined,
-      upsideDown,
+      upsideDown ? { upsideDown } : undefined,
     );
   };
 }
@@ -382,8 +355,8 @@ const TRANS_CLEAR = 47;
 
 /** Puts glass, trans-clear unless told otherwise, in every window frame the build adds. */
 export function glazeWindows(add: ExampleBrickAdder, glassColor = TRANS_CLEAR): ExampleBrickAdder {
-  return (partId, color, x, y, z, rotation = 0, facing, upsideDown, tilt, strung, yaw) => {
-    add(partId, color, x, y, z, rotation, facing, upsideDown, tilt, strung, yaw);
+  return (partId, color, x, y, z, rotation = 0, options) => {
+    add(partId, color, x, y, z, rotation, options);
     const glass = WINDOW_GLASS[partId];
     if (glass) add(glass, glassColor, x, y, z, rotation);
   };
@@ -595,13 +568,13 @@ function siteKey(piece: Omit<Brick, 'id'>, reflectDepth?: number) {
  * Side-mounted pieces facing along z face the other way; check them in a render.
  */
 export function reflectToFront(add: ExampleBrickAdder, buildArea = BUILD_AREA): ExampleBrickAdder {
-  return (partId, color, x, y, z, rotation = 0, facing, upsideDown, tilt, strung, yaw) => {
+  return (partId, color, x, y, z, rotation = 0, options) => {
+    const { facing, upsideDown, tilt, strung, yaw } = options ?? {};
     if (yaw) throw new Error('Lay turned track in world space: reflectToFront cannot mirror it.');
     if (strung) {
       // Both end studs mirror across the board; the cord follows them.
-      add(partId, color, x, y, buildArea - z - 1, 0, undefined, undefined, undefined, {
-        ...strung,
-        z: buildArea - strung.z - 1,
+      add(partId, color, x, y, buildArea - z - 1, 0, {
+        strung: { ...strung, z: buildArea - strung.z - 1 },
       });
       return;
     }
@@ -611,7 +584,10 @@ export function reflectToFront(add: ExampleBrickAdder, buildArea = BUILD_AREA): 
     const reflected = round(buildArea - z - depth);
     if (facing) {
       const flipped: Facing = facing === '+z' ? '-z' : facing === '-z' ? '+z' : facing;
-      add(partId, color, x, y, reflected, rotation, flipped, upsideDown);
+      add(partId, color, x, y, reflected, rotation, {
+        facing: flipped,
+        ...(upsideDown ? { upsideDown } : {}),
+      });
       return;
     }
     const want = siteKey(piece, depth);
@@ -630,30 +606,9 @@ export function reflectToFront(add: ExampleBrickAdder, buildArea = BUILD_AREA): 
           }
         : {}),
     };
-    add(partId, color, x, y, reflected, turned, undefined, upsideDown, mirrored);
-  };
-}
-
-/**
- * Collects pieces and hands them on bottom-up, side-mounted pieces last, so each comes after
- * what holds it, whatever order the plan draws them in. The registry, the building
- * instructions and the disassembly tests rely on that order. Call `flush` once at the end.
- */
-export function bottomUp(add: ExampleBrickAdder): { add: ExampleBrickAdder; flush: () => void } {
-  const pending: Parameters<ExampleBrickAdder>[] = [];
-  return {
-    add: (...piece) => {
-      pending.push(piece);
-    },
-    flush: () => {
-      const order = pending.map((piece, index) => ({ piece, index }));
-      // Upright pieces first, then tilted frames on their hinges, then side-mounted pieces.
-      const stage = (piece: Parameters<ExampleBrickAdder>) => (piece[6] ? 2 : piece[8] ? 1 : 0);
-      order.sort(
-        (a, b) => stage(a.piece) - stage(b.piece) || a.piece[3] - b.piece[3] || a.index - b.index,
-      );
-      pending.length = 0;
-      for (const { piece } of order) add(...piece);
-    },
+    add(partId, color, x, y, reflected, turned, {
+      ...(upsideDown ? { upsideDown } : {}),
+      ...(mirrored ? { tilt: mirrored } : {}),
+    });
   };
 }

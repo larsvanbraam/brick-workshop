@@ -34,7 +34,8 @@ const ROUTE = `${'S'.repeat(ACROSS)}${CORNER}${'S'.repeat(DOWN)}${CORNER}${'S'.r
 function lay(): Brick[] {
   const bricks: Brick[] = [];
   layTrack(
-    (partId, color, bx, by, bz, rotation = 0, _facing, _flipped, _tilt, _strung, yaw) => {
+    (partId, color, bx, by, bz, rotation = 0, options) => {
+      const yaw = options?.yaw;
       bricks.push({
         id: `rail-${bricks.length}`,
         partId,

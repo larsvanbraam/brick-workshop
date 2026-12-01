@@ -209,7 +209,12 @@ export {
   createExampleAssembly,
   createExampleRegistry,
 } from './examples/registry.ts';
-export type { ExampleDefinition, ExampleMetadata, ExampleBrickAdder } from './examples/types.ts';
+export type {
+  ExampleDefinition,
+  ExampleMetadata,
+  ExampleBrickAdder,
+  PieceOptions,
+} from './examples/types.ts';
 
 // Finding parts by use.
 export { getPartUses, PART_USE_IDS, searchParts } from './part-uses.ts';

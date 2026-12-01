@@ -7,7 +7,6 @@ import {
   addRowMap,
   addRun,
   addTrack,
-  bottomUp,
   glazeWindows,
 } from './layout.ts';
 import { reflectToFront } from './layout.ts';
@@ -684,15 +683,14 @@ export const westernTown: ExampleDefinition = {
   smooth: [{ only: (brick) => NATURAL.has(naturalKey(brick)) }],
   build(drawnAdd) {
     NATURAL.clear();
-    const order = bottomUp(drawnAdd);
     let tagging = false;
-    const front = reflectToFront((partId, color, x, y, z, rotation, facing, upsideDown) => {
+    const front = reflectToFront((partId, color, x, y, z, rotation, options) => {
       if (tagging) NATURAL.add(naturalKey({ partId, x, y, z }));
-      order.add(partId, color, x, y, z, rotation, facing, upsideDown);
+      drawnAdd(partId, color, x, y, z, rotation, options);
     }, SIZE);
     const plain = glazeWindows(front);
-    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, upsideDown) =>
-      plain(partId, color, x, y, z, rotation, facing, upsideDown);
+    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) =>
+      plain(partId, color, x, y, z, rotation, options);
     /** Adds a piece the smoothing pass may finish. */
     const natural: ExampleBrickAdder = (...piece) => {
       tagging = true;
@@ -761,7 +759,7 @@ export const westernTown: ExampleDefinition = {
               rotation,
             };
             if (isMatchingInsertFrame(candidate, { id: 'frame', ...placed })) {
-              order.add(door, color, candidate.x, candidate.y, candidate.z, rotation);
+              drawnAdd(door, color, candidate.x, candidate.y, candidate.z, rotation);
               return;
             }
           }
@@ -1439,7 +1437,7 @@ export const westernTown: ExampleDefinition = {
         { id: 'host', ...host },
       );
       if (!seated) throw new Error(`Nothing to mount ${partId} on.`);
-      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, seated.facing);
+      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, { facing: seated.facing });
     };
     /** A side-stud brick whose stud faces `facing`, at a wall cell. */
     const sideStud = (x: number, y: number, z: number, facing: Facing, color: number): Piece => {
@@ -1480,7 +1478,5 @@ export const westernTown: ExampleDefinition = {
           '+z',
         );
       }
-
-    order.flush();
   },
 };

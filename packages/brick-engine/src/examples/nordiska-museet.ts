@@ -1,4 +1,4 @@
-import { addAreaMap, addBondedMap, addRun, bottomUp, glazeWindows, turnAround } from './layout.ts';
+import { addAreaMap, addBondedMap, addRun, glazeWindows, turnAround } from './layout.ts';
 import type { RunKind } from './layout.ts';
 import type { ExampleBrickAdder, ExampleDefinition } from './types.ts';
 import {
@@ -472,7 +472,15 @@ function addCasements(open: ExampleBrickAdder, x: number, y: number, z: number, 
         ...(upsideDown ? { upsideDown: true as const } : {}),
       };
       if (isMatchingInsertFrame(pane, frame))
-        open('60607', JOINERY, pane.x, y, pane.z, rotation, undefined, upsideDown);
+        open(
+          '60607',
+          JOINERY,
+          pane.x,
+          y,
+          pane.z,
+          rotation,
+          upsideDown ? { upsideDown } : undefined,
+        );
     }
 }
 
@@ -1353,7 +1361,7 @@ export function addSailboat(add: ExampleBrickAdder, x: number, z: number) {
       const host = piece('4070', WHITE, at, deck, row, rotation);
       const port = seatOnSideStuds(piece('98138', GOLD, at, deck, row, 0, facing), host);
       if (!port) throw new Error('No side stud for a porthole.');
-      add('98138', GOLD, port.x, port.y, port.z, port.rotation, port.facing);
+      add('98138', GOLD, port.x, port.y, port.z, port.rotation, { facing: port.facing });
     }
   }
   for (const at of [cabin, cabin + 2]) add('15068', WHITE, at, deck + 3, z + 1);
@@ -1380,7 +1388,7 @@ export function addSailboat(add: ExampleBrickAdder, x: number, z: number) {
         stay,
       );
       if (sail && sail.x >= stay.x && clip(sail)) {
-        add('u66', color, sail.x, sail.y, sail.z, sail.rotation, sail.facing);
+        add('u66', color, sail.x, sail.y, sail.z, sail.rotation, { facing: sail.facing });
         return sail;
       }
     }
@@ -1422,20 +1430,19 @@ export const nordiskaMuseet: ExampleDefinition = {
   smooth: [{ only: (brick) => NATURAL.has(naturalKey(brick)) }],
   build(drawnAdd) {
     NATURAL.clear();
-    // Pieces are collected and handed on bottom-up, side-mounted pieces (the sails hanging
-    // under their clips among them) last, so each one's support is in place before it
-    // whatever order the sections below come in.
+    // Pieces are collected, so the scenery can keep off what stands; the registry lays them
+    // bottom-up, side-mounted pieces (the sails hanging under their clips among them) last.
     const pieces: Parameters<ExampleBrickAdder>[] = [];
     let tagging = false;
     const turned = turnAround((...piece) => {
-      if (tagging)
-        NATURAL.add(naturalKey({ partId: piece[0], x: piece[2], y: piece[3], z: piece[4] }));
+      const [partId, , x, y, z] = piece;
+      if (tagging) NATURAL.add(naturalKey({ partId, x, y, z }));
       pieces.push(piece);
     }, SIZE);
     // What stands where, in plan studs, so the scenery and the trees' crowns keep off it.
     const columns = new Map<string, number[]>();
     const boxes: TreeBox[] = [];
-    const open: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, ...rest) => {
+    const open: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
       const size = pieceSize({
         id: '',
         partId,
@@ -1444,7 +1451,7 @@ export const nordiskaMuseet: ExampleDefinition = {
         y,
         z,
         rotation,
-        ...(facing ? { facing } : {}),
+        ...(options?.facing ? { facing: options.facing } : {}),
       });
       boxes.push({
         u0: x,
@@ -1460,7 +1467,7 @@ export const nordiskaMuseet: ExampleDefinition = {
           spans.push(y, y + size.height);
           columns.set(key(cx, cz), spans);
         }
-      turned(partId, color, x, y, z, rotation, facing, ...rest);
+      turned(partId, color, x, y, z, rotation, options);
     };
     const add = glazeWindows(open, PANES);
     const addWallCourse = (cell: (x: number, z: number) => string, y: number, course: number) =>
@@ -1536,7 +1543,8 @@ export const nordiskaMuseet: ExampleDefinition = {
       0,
     );
     for (let x = PLAQUE[0]; x <= PLAQUE[1]; x++) add('4070', SLATE, x, 1, QUAY_Z, 180);
-    for (const x of [PLAQUE[0], PLAQUE[0] + 8]) add('4162', BLACK, x, 1.5, QUAY_Z + 0.8, 90, '+z');
+    for (const x of [PLAQUE[0], PLAQUE[0] + 8])
+      add('4162', BLACK, x, 1.5, QUAY_Z + 0.8, 90, { facing: '+z' });
     areaMap(
       natural,
       (x, z) => {
@@ -1731,7 +1739,7 @@ export const nordiskaMuseet: ExampleDefinition = {
           const host = piece('4070', BARK, x, y, door, 180);
           const boss = seatOnSideStuds(piece('98138', TIMBER_DARK, x, y, door, 0, '+z'), host);
           if (!boss) throw new Error('No side stud for a door boss.');
-          add('98138', TIMBER_DARK, boss.x, boss.y, boss.z, boss.rotation, boss.facing);
+          add('98138', TIMBER_DARK, boss.x, boss.y, boss.z, boss.rotation, { facing: boss.facing });
         }
       }
       if (course === 6) {
@@ -1754,9 +1762,9 @@ export const nordiskaMuseet: ExampleDefinition = {
               y + 0.5,
               PAVILION_FRONT + 0.8,
               0,
-              '+z',
+              { facing: '+z' },
             );
-        else add('2431', NAVY, BANNER[0], y + 0.5, PAVILION_FRONT + 0.8, 90, '+z');
+        else add('2431', NAVY, BANNER[0], y + 0.5, PAVILION_FRONT + 0.8, 90, { facing: '+z' });
       }
       addWindows(add, open, WINDOWS, course, y);
       if (course < 14)
@@ -1779,9 +1787,10 @@ export const nordiskaMuseet: ExampleDefinition = {
     addRun(add, 'brick', GRANITE, 'x', portalWest, frieze, PORTAL, portalWidth);
     for (let x = portalWest; x <= portalEast; x++) {
       add('4070', GRANITE, x, frieze, PORTAL + 1, 180);
-      if (x < DOOR[0] || x > DOOR[1]) add('3070b', TRIM, x, frieze + 0.5, PORTAL + 1.8, 0, '+z');
+      if (x < DOOR[0] || x > DOOR[1])
+        add('3070b', TRIM, x, frieze + 0.5, PORTAL + 1.8, 0, { facing: '+z' });
     }
-    add('4162', GOLD, DOOR[0], frieze + 0.5, PORTAL + 1.8, 90, '+z');
+    add('4162', GOLD, DOOR[0], frieze + 0.5, PORTAL + 1.8, 90, { facing: '+z' });
     add('4282', TRIM, portalWest - 1, frieze + 3, PORTAL, 90);
     const pediment = frieze + 4;
     for (const [layer, partId] of [
@@ -1827,7 +1836,7 @@ export const nordiskaMuseet: ExampleDefinition = {
       // The plaque: headlight bricks in front holding a white tile, a plain brick behind.
       addRun(add, 'brick', GRANITE, 'x', x0, BASE + 9, PORTAL, 4);
       for (let x = x0; x < x0 + 4; x++) add('4070', GRANITE, x, BASE + 9, PORTAL + 1, 180);
-      add('2431', WHITE, x0, BASE + 9.5, PORTAL + 1.8, 90, '+z');
+      add('2431', WHITE, x0, BASE + 9.5, PORTAL + 1.8, 90, { facing: '+z' });
       // The niche: jambs either side of a standing white figure, under an arch.
       for (let course = 5; course < 9; course++) {
         const y = BASE + course * 3;
@@ -2549,8 +2558,6 @@ export const nordiskaMuseet: ExampleDefinition = {
           tryAdd('32607', hash(x, z, 93) < 0.5 ? LAWN : FOREST, x, LAWN_TOP, z - 1);
       }
 
-    const ordered = bottomUp(drawnAdd);
-    for (const piece of pieces) ordered.add(...piece);
-    ordered.flush();
+    for (const piece of pieces) drawnAdd(...piece);
   },
 };

@@ -1,5 +1,5 @@
 import { getConnectionSites, getWorldBounds } from '@brick-workshop/engine';
-import type { Brick, Rotation } from '@brick-workshop/engine';
+import type { Brick, PieceOptions, Rotation } from '@brick-workshop/engine';
 import { addTree } from '@brick-workshop/engine/examples/trees';
 import type { Carving } from './caves.ts';
 import { hash2, random } from './noise.ts';
@@ -19,13 +19,13 @@ type Adder = (
   y: number,
   z: number,
   rotation?: Rotation,
-  facing?: Brick['facing'],
+  options?: PieceOptions,
 ) => void;
 
 function collector(prefix: string) {
   const pieces: Plant = [];
   let next = 0;
-  const add: Adder = (partId, color, x, y, z, rotation = 0, facing) => {
+  const add: Adder = (partId, color, x, y, z, rotation = 0, options) => {
     pieces.push({
       id: `${prefix}-${next++}`,
       partId,
@@ -34,7 +34,7 @@ function collector(prefix: string) {
       y,
       z,
       rotation,
-      ...(facing ? { facing } : {}),
+      ...(options?.facing ? { facing: options.facing } : {}),
     });
   };
   return { pieces, add };

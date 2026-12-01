@@ -1,6 +1,6 @@
 import { footprint, seatOnSideStuds } from '../core.ts';
 import type { Facing, Rotation } from '../core.ts';
-import { addRowMap, addRun, bottomUp } from './layout.ts';
+import { addRowMap, addRun } from './layout.ts';
 import { addTree } from './trees.ts';
 import type { ExampleBrickAdder, ExampleDefinition } from './types.ts';
 
@@ -133,9 +133,8 @@ export const domTower: ExampleDefinition = {
   buildArea: SIZE,
   brickIdPrefix: 'dom',
   build(drawnAdd) {
-    const order = bottomUp(drawnAdd);
     const boxes: { u0: number; u1: number; v0: number; v1: number; y0: number; y1: number }[] = [];
-    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, ...rest) => {
+    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
       const size = footprint({
         id: '',
         partId,
@@ -144,7 +143,7 @@ export const domTower: ExampleDefinition = {
         y,
         z,
         rotation,
-        ...(facing ? { facing } : {}),
+        ...(options?.facing ? { facing: options.facing } : {}),
       });
       boxes.push({
         u0: x,
@@ -154,13 +153,13 @@ export const domTower: ExampleDefinition = {
         y0: y,
         y1: y + size.height,
       });
-      order.add(partId, color, x, y + FLOOR - 1, z, rotation, facing, ...rest);
+      drawnAdd(partId, color, x, y + FLOOR - 1, z, rotation, options);
       // The Dom has no glass: its openings are open, with stone mesh. A four-wide frame gets a pair
       // of latticed panes in the frame's own stone colour instead of glazing.
       if (partId === '60594') {
         const along = rotation === 90 || rotation === 270;
-        order.add('60607', color, along ? x + 2 : x, y + FLOOR - 1, along ? z : z + 2, rotation);
-        order.add('60607', color, x, y + FLOOR - 1, z, rotation, undefined, true);
+        drawnAdd('60607', color, along ? x + 2 : x, y + FLOOR - 1, along ? z : z + 2, rotation);
+        drawnAdd('60607', color, x, y + FLOOR - 1, z, rotation, { upsideDown: true });
       }
     };
     const tryAdd = (partId: string, color: number, x: number, y: number, z: number) => {
@@ -186,7 +185,7 @@ export const domTower: ExampleDefinition = {
         { id: 'host', ...host },
       );
       if (!seated) throw new Error(`Nothing to mount ${partId} at ${host.x},${host.y},${host.z}.`);
-      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, seated.facing);
+      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, { facing: seated.facing });
     };
     const sideStud = (x: number, y: number, z: number, facing: Facing, color: number): Piece => {
       for (const rotation of [0, 90, 180, 270] as Rotation[])
@@ -233,7 +232,7 @@ export const domTower: ExampleDefinition = {
       ['41539', 0, 24, 1, 0],
       ['41539', 24, 24, 1, 0],
     ];
-    for (const [partId, x, z, y, rotation] of plates) order.add(partId, BEDROCK, x, y, z, rotation);
+    for (const [partId, x, z, y, rotation] of plates) drawnAdd(partId, BEDROCK, x, y, z, rotation);
 
     // ---- The street and the square, a plate high. The road runs along the front, with a curb
     // and a pavement; behind the pavement the square is paved in grey and tan round the tower.
@@ -1238,7 +1237,5 @@ export const domTower: ExampleDefinition = {
         if (bed(sx, sz) && tryAdd(part, color, sx - dx, BASE, sz - dz)) placed++;
       }
     }
-
-    order.flush();
   },
 };

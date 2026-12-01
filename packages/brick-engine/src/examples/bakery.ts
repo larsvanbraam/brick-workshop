@@ -1,6 +1,6 @@
 import { footprint, isMatchingInsertFrame, seatOnSideStuds } from '../core.ts';
 import type { Brick, Facing, Rotation } from '../core.ts';
-import { addAreaMap, addRowMap, addRun, bottomUp, glazeWindows } from './layout.ts';
+import { addAreaMap, addRowMap, addRun, glazeWindows } from './layout.ts';
 import { addTree, random } from './trees.ts';
 import type { ExampleBrickAdder, ExampleDefinition } from './types.ts';
 
@@ -130,10 +130,9 @@ export const bakery: ExampleDefinition = {
   buildArea: SIZE,
   brickIdPrefix: 'bakery',
   build(drawnAdd) {
-    const order = bottomUp(drawnAdd);
-    const glazed = glazeWindows(order.add);
+    const glazed = glazeWindows(drawnAdd);
     const boxes: { u0: number; u1: number; v0: number; v1: number; y0: number; y1: number }[] = [];
-    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, ...rest) => {
+    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
       const size = footprint({
         id: '',
         partId,
@@ -142,7 +141,7 @@ export const bakery: ExampleDefinition = {
         y,
         z,
         rotation,
-        ...(facing ? { facing } : {}),
+        ...(options?.facing ? { facing: options.facing } : {}),
       });
       boxes.push({
         u0: x,
@@ -152,7 +151,7 @@ export const bakery: ExampleDefinition = {
         y0: y,
         y1: y + size.height,
       });
-      glazed(partId, color, x, y, z, rotation, facing, ...rest);
+      glazed(partId, color, x, y, z, rotation, options);
     };
     const tryAdd = (partId: string, color: number, x: number, y: number, z: number) => {
       const size = footprint({ id: '', partId, color, x, y, z, rotation: 0 });
@@ -177,7 +176,7 @@ export const bakery: ExampleDefinition = {
         { id: 'host', ...host },
       );
       if (!seated) throw new Error(`Nothing to mount ${partId} at ${host.x},${host.y},${host.z}.`);
-      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, seated.facing);
+      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, { facing: seated.facing });
     };
     /** A side-stud brick in the wall's plane whose studs point out of the wall. */
     const sideStud = (x: number, y: number, z: number, facing: Facing, color: number): Piece => {
@@ -1086,7 +1085,5 @@ export const bakery: ExampleDefinition = {
         if (onLawn(sx, sz)) if (tryAdd(part, color, sx - dx, G, sz - dz)) placed++;
       }
     }
-
-    order.flush();
   },
 };

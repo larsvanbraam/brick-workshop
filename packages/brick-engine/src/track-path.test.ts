@@ -7,7 +7,8 @@ import { traceTrack } from './track.ts';
 function lay(from: TrackPoint, path: string) {
   const bricks: Brick[] = [];
   layTrack(
-    (partId, color, x, y, z, rotation = 0, _facing, _flipped, _tilt, _strung, yaw) => {
+    (partId, color, x, y, z, rotation = 0, options) => {
+      const yaw = options?.yaw;
       bricks.push({
         id: `t${bricks.length}`,
         partId,

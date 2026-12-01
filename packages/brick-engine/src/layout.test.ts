@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { getConnectionSites, validateAssembly } from './index.ts';
 import type { Brick, Rotation } from './index.ts';
-import { bottomUp, reflectToFront } from './examples/layout.ts';
+import { reflectToFront } from './examples/layout.ts';
+import { createExampleRegistry } from './examples/registry.ts';
 import type { ExampleBrickAdder } from './examples/types.ts';
 
 /** An adder that collects pieces as bricks. */
 function collect() {
   const bricks: Brick[] = [];
-  const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, upsideDown) => {
+  const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
+    const { facing, upsideDown } = options ?? {};
     bricks.push({
       id: `p${bricks.length + 1}`,
       partId,
@@ -56,16 +58,22 @@ describe('reflectToFront', () => {
   });
 });
 
-describe('bottomUp', () => {
-  it('hands pieces on bottom-up, keeping drawing order within a height', () => {
-    const { bricks, add } = collect();
-    const ordered = bottomUp(add);
-    ordered.add('3005', 4, 0, 3, 0);
-    ordered.add('87087', 72, 2, 0, 2);
-    ordered.add('3005', 1, 0, 0, 0);
-    ordered.add('3005', 2, 4, 0, 4);
-    expect(bricks).toEqual([]);
-    ordered.flush();
+describe('the registry', () => {
+  it('lays pieces bottom-up, keeping drawing order within a height', () => {
+    const { bricks } = createExampleRegistry([
+      {
+        id: 'stack',
+        name: 'Stack',
+        tags: [],
+        expectedPieceCount: 4,
+        build(add) {
+          add('3005', 4, 0, 3, 0);
+          add('87087', 72, 2, 0, 2);
+          add('3005', 1, 0, 0, 0);
+          add('3005', 2, 4, 0, 4);
+        },
+      },
+    ]).createAssembly('stack');
     expect(bricks.map((brick) => [brick.color, brick.y])).toEqual([
       [72, 0],
       [1, 0],

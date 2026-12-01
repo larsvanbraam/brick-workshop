@@ -688,7 +688,9 @@ describe('example registry', () => {
     const floating = createExampleRegistry([
       { ...definition, build: (add) => add('3005', 4, 0, 1, 0) },
     ]);
-    expect(() => floating.createAssembly(definition.id)).toThrow('unsupported');
+    expect(() => floating.createAssembly(definition.id)).toThrow(
+      /piece 1 of 1, .* \(part 3005, colour 4\) at x 0, y 1, z 0, does not fit\. No stud connection/,
+    );
     const miscounted = createExampleRegistry([{ ...definition, expectedPieceCount: 2 }]);
     expect(() => miscounted.createAssembly(definition.id)).toThrow('expected 2 pieces, got 1');
   });

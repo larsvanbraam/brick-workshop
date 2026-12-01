@@ -53,7 +53,8 @@ export function inFrame(
 ): ExampleBrickAdder {
   const turn = (x: number, z: number): [number, number] =>
     heading === 0 ? [x, z] : heading === 90 ? [-z, x] : heading === 180 ? [-x, -z] : [z, -x];
-  return (partId, color, x, y, z, rotation = 0, facing, upsideDown, tilt, strung, yaw) => {
+  return (partId, color, x, y, z, rotation = 0, options) => {
+    const { facing, upsideDown, tilt, strung, yaw } = options ?? {};
     if (facing || tilt || strung || yaw)
       throw new Error('A train frame places upright pieces only.');
     const { width, depth } = footprint({ id: '', partId, color, x, y, z, rotation });
@@ -65,8 +66,7 @@ export function inFrame(
       y,
       Math.round((at.z + Math.min(a[1], b[1])) * 100) / 100,
       ((rotation - heading + 360) % 360) as Rotation,
-      undefined,
-      upsideDown,
+      upsideDown ? { upsideDown } : undefined,
     );
   };
 }

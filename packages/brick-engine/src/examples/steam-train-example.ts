@@ -1,5 +1,5 @@
 import { layPlateFloor } from '../board.ts';
-import { bottomUp, layTrack } from './layout.ts';
+import { layTrack } from './layout.ts';
 import { addSteamTrain } from './steam-train.ts';
 import type { ExampleDefinition } from './types.ts';
 
@@ -17,14 +17,12 @@ export const steamTrain: ExampleDefinition = {
   tags: ['train', 'locomotive', 'wagons', 'track'],
   expectedPieceCount: 325,
   buildArea: SIZE,
-  build(emit) {
-    const { add, flush } = bottomUp(emit);
+  build(add) {
     const floor = layPlateFloor({ x: 0, z: 0, width: SIZE, depth: SIZE }, GRASS);
     if (!floor) throw new Error('The floor needs whole 16 x 16 modules.');
     for (const brick of floor.bricks)
       add(brick.partId, brick.color, brick.x, brick.y, brick.z, brick.rotation);
     layTrack(add, TRACK, { x: 8, y: G, z: 32, angle: 0 }, 'SSS');
     addSteamTrain(add, { x: 10, y: G + 3, z: 32, heading: 0, wagons: 2 });
-    flush();
   },
 };

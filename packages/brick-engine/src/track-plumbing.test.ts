@@ -12,7 +12,8 @@ import { layTrack } from './examples/layout.ts';
 function bend(): Assembly {
   const bricks: Brick[] = [];
   layTrack(
-    (partId, color, x, y, z, rotation = 0, _f, _u, _t, _s, yaw) => {
+    (partId, color, x, y, z, rotation = 0, options) => {
+      const yaw = options?.yaw;
       bricks.push({
         id: `t${bricks.length}`,
         partId,

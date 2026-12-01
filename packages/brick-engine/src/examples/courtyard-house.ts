@@ -1,6 +1,6 @@
 import { footprint, isMatchingInsertFrame, seatOnSideStuds } from '../core.ts';
 import type { Brick, Facing, Rotation } from '../core.ts';
-import { addAreaMap, addBondedMap, addRun, bottomUp, reflectToFront } from './layout.ts';
+import { addAreaMap, addBondedMap, addRun, reflectToFront } from './layout.ts';
 import type { RunKind } from './layout.ts';
 import { addTree } from './trees.ts';
 import type { Box as TreeBox } from './trees.ts';
@@ -395,16 +395,15 @@ export const courtyardHouse: ExampleDefinition = {
   smooth: [{ only: (brick) => NATURAL.has(naturalKey(brick)) }],
   build(drawnAdd) {
     NATURAL.clear();
-    // Pieces go out bottom-up, side-mounted ones last, reflected so the front faces the camera.
-    const order = bottomUp(drawnAdd);
+    // Pieces are reflected so the front faces the camera; the registry lays them bottom-up.
     let tagging = false;
-    const front = reflectToFront((partId, color, x, y, z, rotation, facing, upsideDown) => {
+    const front = reflectToFront((partId, color, x, y, z, rotation, options) => {
       if (tagging) NATURAL.add(naturalKey({ partId, x, y, z }));
-      order.add(partId, color, x, y, z, rotation, facing, upsideDown);
+      drawnAdd(partId, color, x, y, z, rotation, options);
     }, SIZE);
     // Everything laid so far, in plan studs, so plants and the tree's crown grow round it.
     const boxes: TreeBox[] = [];
-    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, upsideDown) => {
+    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
       const size = footprint({
         id: '',
         partId,
@@ -413,7 +412,7 @@ export const courtyardHouse: ExampleDefinition = {
         y,
         z,
         rotation,
-        ...(facing ? { facing } : {}),
+        ...(options?.facing ? { facing: options.facing } : {}),
       });
       boxes.push({
         u0: x,
@@ -423,7 +422,7 @@ export const courtyardHouse: ExampleDefinition = {
         y0: y,
         y1: y + size.height,
       });
-      front(partId, color, x, y, z, rotation, facing, upsideDown);
+      front(partId, color, x, y, z, rotation, options);
     };
     /** Adds a piece the smoothing pass may finish. */
     const natural: ExampleBrickAdder = (...piece) => {
@@ -458,7 +457,7 @@ export const courtyardHouse: ExampleDefinition = {
         { id: 'host', ...host },
       );
       if (!seated) throw new Error(`Nothing to mount ${partId} on.`);
-      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, seated.facing);
+      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, { facing: seated.facing });
     };
     /** A side-stud brick whose studs face `facing`, at a wall cell. */
     const sideStud = (x: number, y: number, z: number, facing: Facing, color: number): Piece => {
@@ -517,7 +516,7 @@ export const courtyardHouse: ExampleDefinition = {
               rotation,
             };
             if (isMatchingInsertFrame(candidate, { id: 'frame', ...placed })) {
-              order.add(door, color, candidate.x, candidate.y, candidate.z, rotation);
+              drawnAdd(door, color, candidate.x, candidate.y, candidate.z, rotation);
               return;
             }
           }
@@ -638,7 +637,7 @@ export const courtyardHouse: ExampleDefinition = {
       const turn: Rotation = alongX ? 90 : 0;
       add('60594', WHITE, x, y, z, turn);
       add('60607', WHITE, alongX ? x + 2 : x, y, alongX ? z : z + 2, turn);
-      add('60607', WHITE, x, y, z, turn, undefined, true);
+      add('60607', WHITE, x, y, z, turn, { upsideDown: true });
     };
     const small = (x: number, y: number, z: number, alongX: boolean) => {
       add('60592', WHITE, x, y, z, alongX ? 90 : 0);
@@ -1247,6 +1246,5 @@ export const courtyardHouse: ExampleDefinition = {
         else if (roll < 0.17)
           tryAdd('32607', hash(x, z, 93) < 0.5 ? GRASS : DARK_GRASS, x, G, z - 1);
       }
-    order.flush();
   },
 };

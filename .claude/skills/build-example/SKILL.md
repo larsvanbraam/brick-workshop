@@ -7,18 +7,18 @@ description: Build, rework or extend an example model in packages/brick-engine/s
 
 Most work here is making example builds: TypeScript files in
 `packages/brick-engine/src/examples/` registered in `registry.ts`. An example is an
-`ExampleDefinition` whose `build(add)` calls `add(partId, color, x, y, z, rotation, facing)`
-for every piece. The registry validates the result and throws on the first unsupported or
+`ExampleDefinition` whose `build(add)` calls `add(partId, color, x, y, z, rotation, options)`
+for every piece, where `options` holds what is rarer: `{ facing, upsideDown, tilt, strung, yaw }`. The registry validates the result and throws on the first unsupported or
 colliding piece, and on a piece count that differs from `expectedPieceCount`.
 
 Rules the registry and the tests enforce:
 
-- **Build order.** Every piece must come after whatever holds it up. `build-order.slow.test.ts`
-  replays every example in order and names the first piece out of order, the registry does the
-  same when a finished build fails, and the validation tests rebuild the list course by course. A plan drawn in any
-  other order reports bogus "unsupported" pieces. Wrap the adder in `bottomUp` (`layout.ts`)
-  and call `flush()` at the end of `build` to hand pieces on bottom-up, side-mounted pieces
-  last.
+- **Build order.** Every piece must come after whatever holds it up. Draw pieces in any order:
+  the registry lays them bottom-up (upright pieces by height, then tilted frames, then
+  side-mounted pieces), keeping drawing order within a height. A piece that hangs below what
+  holds it, or sits on a side-mounted piece, can still end up first: `build-order.slow.test.ts`
+  replays every example and names it, and the registry does the same, with the piece it
+  collides with, when a finished build fails.
 - **The demo build.** `courtyard-house` is also `createDemoAssembly`, and the tests in
   `examples.test.ts` describe it in detail: piece count, board size, the resize shift, the
   island's corners, window counts, the wheel's facing, the roof's height profile, the parts it

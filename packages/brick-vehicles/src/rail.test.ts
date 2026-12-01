@@ -9,7 +9,8 @@ import { STEAM_TRAIN, carPoses, parkTrain, stepRail } from './rail';
 function lay(path: string, angle = 0) {
   const bricks: Brick[] = [];
   layTrack(
-    (partId, color, x, y, z, rotation = 0, _f, _fl, _t, _s, yaw) => {
+    (partId, color, x, y, z, rotation = 0, options) => {
+      const yaw = options?.yaw;
       bricks.push({
         id: `t${bricks.length}`,
         partId,

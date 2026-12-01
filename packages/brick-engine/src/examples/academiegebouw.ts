@@ -4,7 +4,6 @@ import {
   addAreaMap,
   addBondedMap,
   addRun,
-  bottomUp,
   glazeWindows,
   reflectToFront,
   turnAround,
@@ -254,10 +253,9 @@ export const academiegebouw: ExampleDefinition = {
   buildArea: SIZE,
   brickIdPrefix: 'aca',
   build(drawnAdd) {
-    const order = bottomUp(drawnAdd);
     // Reflected to face the camera, then turned half about the board: the inside of the bend faces it.
     const front = reflectToFront(
-      turnAround((...piece) => order.add(...piece), SIZE),
+      turnAround((...piece) => drawnAdd(...piece), SIZE),
       SIZE,
     );
     const boxes: { u0: number; u1: number; v0: number; v1: number; y0: number; y1: number }[] = [];
@@ -294,9 +292,9 @@ export const academiegebouw: ExampleDefinition = {
     // `tryAbs`).
     const makeAdd =
       (target: ExampleBrickAdder, dx: number, dz: number): ExampleBrickAdder =>
-      (partId, color, x, py, z, rotation = 0, facing, ...rest) => {
-        track(partId, color, x + dx, py, z + dz, rotation, facing);
-        target(partId, color, x + dx, py, z + dz, rotation, facing, ...rest);
+      (partId, color, x, py, z, rotation = 0, options) => {
+        track(partId, color, x + dx, py, z + dz, rotation, options?.facing);
+        target(partId, color, x + dx, py, z + dz, rotation, options);
       };
     const add = makeAdd(glazeWindows(front, 47), DX, DZ);
     /** Adds with red panes in any window frame, for the dormers. */
@@ -338,7 +336,9 @@ export const academiegebouw: ExampleDefinition = {
         { id: 'host', ...host, x: host.x + DX, z: host.z + DZ },
       );
       if (!seated) throw new Error(`Nothing to mount ${partId} at ${host.x},${host.y},${host.z}.`);
-      add(partId, color, seated.x - DX, seated.y, seated.z - DZ, seated.rotation, seated.facing);
+      add(partId, color, seated.x - DX, seated.y, seated.z - DZ, seated.rotation, {
+        facing: seated.facing,
+      });
     };
     /** A side-stud brick whose studs face `facing`, standing in a wall cell. */
     const sideStud = (x: number, py: number, z: number, facing: Facing, color: number): Piece => {
@@ -417,9 +417,11 @@ export const academiegebouw: ExampleDefinition = {
           );
           if (!probe || !seated) continue;
           track(host.partId, BRICK, x + DX, py, z + DZ, host.rotation);
-          order.add(host.partId, BRICK, host.x, py, host.z, host.rotation);
+          drawnAdd(host.partId, BRICK, host.x, py, host.z, host.rotation);
           track(partId, color, x + DX, seated.y, z + DZ, seated.rotation, facing);
-          order.add(partId, color, seated.x, seated.y, seated.z, seated.rotation, seated.facing);
+          drawnAdd(partId, color, seated.x, seated.y, seated.z, seated.rotation, {
+            facing: seated.facing,
+          });
           return;
         }
       throw new Error(`No side stud facing ${facing} at ${x},${py},${z}.`);
@@ -1123,6 +1125,5 @@ export const academiegebouw: ExampleDefinition = {
           }
         }
     }
-    order.flush();
   },
 };

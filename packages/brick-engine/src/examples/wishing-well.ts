@@ -1,6 +1,6 @@
 import { footprint, seatOnSideStuds } from '../core.ts';
 import type { Facing, Rotation } from '../core.ts';
-import { addRowMap, addRun, bottomUp } from './layout.ts';
+import { addRowMap, addRun } from './layout.ts';
 import { addTree } from './trees.ts';
 import type { Box } from './trees.ts';
 import type { ExampleBrickAdder, ExampleDefinition } from './types.ts';
@@ -82,9 +82,8 @@ export const wishingWell: ExampleDefinition = {
   buildArea: SIZE,
   brickIdPrefix: 'well',
   build(drawnAdd) {
-    const order = bottomUp(drawnAdd);
     const boxes: Box[] = [];
-    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, facing, ...rest) => {
+    const add: ExampleBrickAdder = (partId, color, x, y, z, rotation = 0, options) => {
       const size = footprint({
         id: '',
         partId,
@@ -93,7 +92,7 @@ export const wishingWell: ExampleDefinition = {
         y,
         z,
         rotation,
-        ...(facing ? { facing } : {}),
+        ...(options?.facing ? { facing: options.facing } : {}),
       });
       boxes.push({
         u0: x,
@@ -103,7 +102,7 @@ export const wishingWell: ExampleDefinition = {
         y0: y,
         y1: y + size.height,
       });
-      order.add(partId, color, x + OFF, y + FLOOR - 1, z + OFF, rotation, facing, ...rest);
+      drawnAdd(partId, color, x + OFF, y + FLOOR - 1, z + OFF, rotation, options);
     };
 
     /** Adds a piece only where its whole box is free of what is already laid. */
@@ -134,7 +133,7 @@ export const wishingWell: ExampleDefinition = {
       );
       if (!seated)
         throw new Error(`Nothing to mount ${partId} on at ${host.x},${host.y},${host.z}.`);
-      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, seated.facing);
+      add(partId, color, seated.x, seated.y, seated.z, seated.rotation, { facing: seated.facing });
     };
     /** A side-stud brick whose studs face `facing`, standing in the wall cell at x, z. */
     const sideStud = (x: number, y: number, z: number, facing: Facing, color: number): Piece => {
@@ -178,7 +177,7 @@ export const wishingWell: ExampleDefinition = {
       ['92438', 0, 16, 1, 90],
       ['41539', 16, 16, 1, 0],
     ];
-    for (const [partId, x, z, y, rotation] of plates) order.add(partId, BEDROCK, x, y, z, rotation);
+    for (const [partId, x, z, y, rotation] of plates) drawnAdd(partId, BEDROCK, x, y, z, rotation);
     const lawn: string[] = [];
     const mound: string[] = [];
     for (let row = 0; row < SIZE; row++) {
@@ -591,7 +590,6 @@ export const wishingWell: ExampleDefinition = {
         )
           break;
 
-    order.flush();
     void BLACK;
   },
 };

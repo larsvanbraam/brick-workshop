@@ -40,9 +40,10 @@ reach it per subject (walls, facades, roofs, flora and terrain, vehicles, fauna,
 
 Rules the registry and the tests enforce, whoever edits an example:
 
-- **Build order.** Every piece comes after whatever holds it up; `build-order.slow.test.ts` replays
-  every example a piece at a time and names the first piece out of order. Wrap the adder in
-  `bottomUp` (`layout.ts`) and call `flush()` at the end of `build`.
+- **Build order.** Every piece comes after whatever holds it up. The registry lays pieces
+  bottom-up whatever order `build` draws them in (upright by height, then tilted, then
+  side-mounted), and `build-order.slow.test.ts` replays every example a piece at a time and
+  names the first piece that still comes before what holds it.
 - **Piece count.** `expectedPieceCount` must match; a wrong count throws in the app and the
   workshop hangs on "Preparing build…".
 - **The demo build.** `courtyard-house` is also `createDemoAssembly`; `examples.test.ts` describes it
