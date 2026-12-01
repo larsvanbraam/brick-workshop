@@ -158,8 +158,14 @@ overloaded. Masses come from host data, then the bundled BrickLink catalogue
 weights ([part-masses.ts](src/part-masses.ts)), then
 optional solid-volume estimates; parts without a source stay unknown. Stud
 tension is checked against a default of 0.5 N a stud unless the host supplies a
-limit. Tipping is decided for any size; the full solve is capped at 1,000 pieces on
-the built-in simplex unless `fullCheck` is set. Hosts can swap in HiGHS with
+limit. Tipping is decided for any size. The solve runs part by part: a piece on
+the floor bears on its whole footprint, so whatever stands on it and on nothing
+else is solved on its own with that piece held still, and only adds its weight
+and moment to it. This gives the same answer as one solve of the whole build.
+Small parts are solved together in one program, and every solved program is kept
+by a fingerprint of its contents, so an edit only re-solves the parts it changed.
+Each part solved on its own is capped at 1,000 pieces on the built-in simplex
+unless `fullCheck` is set. Hosts can swap in HiGHS with
 `setLinearSolver(createHighsSolver(...))`, which raises the cap to 4,000 pieces
 (`getPhysicsLimits()` gives the current one); the workshop runs it in a worker.
 

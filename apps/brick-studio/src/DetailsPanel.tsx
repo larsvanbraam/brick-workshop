@@ -215,8 +215,8 @@ export function DetailsPanel({
                 <div>
                   <strong>Only tipping checked</strong>
                   <small>
-                    Builds over {MAX_HIGHS_PHYSICS_PIECES.toLocaleString()} pieces skip the stud
-                    check. A full check runs in the background and can take minutes.
+                    A connected part over {MAX_HIGHS_PHYSICS_PIECES.toLocaleString()} pieces skips
+                    the stud check. A full check runs in the background and can take minutes.
                   </small>
                   <button className="quiet" onClick={onFullCheck}>
                     Run full check

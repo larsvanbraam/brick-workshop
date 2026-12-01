@@ -1,5 +1,7 @@
 import { MEASURED_PARTS } from './measured-parts.ts';
 import { describe, expect, it } from 'vite-plus/test';
+import lpSolver from 'javascript-lp-solver';
+import type { SolverAPI } from 'javascript-lp-solver';
 import {
   PARTS,
   CATALOG_PART_MASSES,
@@ -8,9 +10,10 @@ import {
   importPhysicalData,
   createExampleAssembly,
   MAX_PHYSICS_PIECES,
+  setLinearSolver,
   validateAssembly,
 } from './index';
-import type { Assembly, Brick } from './index';
+import type { Assembly, Brick, LinearSolution } from './index';
 
 import {
   empty,
@@ -491,10 +494,33 @@ describe('physical feasibility', () => {
         z: Math.floor(index / 32),
       })),
     };
-    expect(assessPhysicalFeasibility(large, { estimateMissingMasses: true })).toMatchObject({
-      status: 'unknown',
-      gravity: 'not-assessed',
-    });
+    // Loose pieces are each solved on their own, so their number sets no limit.
+    expect(assessPhysicalFeasibility(large, { estimateMissingMasses: true }).gravity).toBe(
+      'balanced',
+    );
+    // One part past the limit is not solved: layers of 2 x 2 bricks, each offset from the one
+    // below so that they all join up.
+    const tower = {
+      ...empty,
+      buildArea: 32,
+      bricks: Array.from({ length: 5 }, (_, layer) => {
+        const offset = layer % 2;
+        const across = 16 - offset;
+        return Array.from({ length: across * across }, (_, index) => ({
+          ...base,
+          id: `layer-${layer}-${index}`,
+          partId: '3003',
+          x: offset + 2 * (index % across),
+          y: 3 * layer,
+          z: offset + 2 * Math.floor(index / across),
+        }));
+      }).flat(),
+    };
+    expect(tower.bricks.length).toBeGreaterThan(MAX_PHYSICS_PIECES);
+    expect(validateAssembly(tower)).toEqual([]);
+    const skipped = assessPhysicalFeasibility(tower, { estimateMissingMasses: true });
+    expect(skipped).toMatchObject({ status: 'unknown', gravity: 'not-assessed' });
+    expect(skipped.reasons[0]).toContain(`${MAX_PHYSICS_PIECES} pieces solved together`);
   });
 });
 
@@ -670,5 +696,72 @@ describe('default stud strength', () => {
         useDefaultStudConnection: false,
       }),
     ).toMatchObject({ status: 'unknown', connectionStrength: 'unknown', connectionBasis: 'none' });
+  });
+});
+
+describe('solving a build part by part', () => {
+  const options = { estimateMissingMasses: true };
+  // A 1 x 8 arm reaching off a 2 x 2 post, as many arms high as asked, at (x, z).
+  const arm = (name: string, x: number, z: number, arms: number): Brick[] => [
+    { ...base, id: `${name}-post`, partId: '3003', x, y: 0.5, z },
+    ...Array.from({ length: arms }, (_, index) => ({
+      ...base,
+      id: `${name}-arm-${index}`,
+      partId: '3008',
+      x,
+      y: 3.5 + 3 * index,
+      z,
+      rotation: 90 as const,
+    })),
+  ];
+  const plate: Brick = { ...base, id: 'plate', partId: '3867' };
+  const on = (...bricks: Brick[][]): Assembly => ({ ...empty, bricks: [plate, ...bricks.flat()] });
+
+  it('gives each load on a baseplate the answer it would get alone', () => {
+    const first = arm('first', 2, 2, 6);
+    const second = arm('second', 2, 10, 4);
+    expect(validateAssembly(on(first, second))).toEqual([]);
+    const tension = (assembly: Assembly) =>
+      assessPhysicalFeasibility(assembly, options).minimumStudTensionNewtons!;
+    expect(tension(on(first))).toBeGreaterThan(0);
+    expect(tension(on(first, second))).toBeCloseTo(tension(on(first)) + tension(on(second)), 9);
+    // One load pulling its studs apart fails the build, and names only its own joints.
+    const heavy = assessPhysicalFeasibility(on(arm('first', 2, 2, 16), second), options);
+    expect(heavy.connectionStrength).toBe('exceeds-supplied-limit');
+    expect(heavy.overloadedConnections[0]).toMatchObject({ lowerId: 'first-post' });
+    expect(heavy.overloadedConnections.every((joint) => joint.upperId.startsWith('first'))).toBe(
+      true,
+    );
+  });
+
+  it('solves again only the parts an edit changed', () => {
+    let calls = 0;
+    setLinearSolver((program) => {
+      calls += 1;
+      return (lpSolver as unknown as SolverAPI).Solve(program, 1e-10) as unknown as LinearSolution;
+    });
+    try {
+      const tower = Array.from({ length: 80 }, (_, index) => ({
+        ...base,
+        id: `tower-${index}`,
+        partId: '3003',
+        y: 3 * index,
+      }));
+      const lone = { ...base, id: 'lone', partId: '3005', x: 10 };
+      const build: Assembly = { ...empty, bricks: [...tower, lone] };
+      expect(assessPhysicalFeasibility(build, options).gravity).toBe('balanced');
+      expect(calls).toBeGreaterThan(0);
+      // The same build in a new array, as a worker receives it, needs no solve at all.
+      calls = 0;
+      expect(assessPhysicalFeasibility(structuredClone(build), options).gravity).toBe('balanced');
+      expect(calls).toBe(0);
+      // Moving the lone brick leaves the tower's solve as it was.
+      calls = 0;
+      const moved = { ...build, bricks: [...tower, { ...lone, x: 12 }] };
+      expect(assessPhysicalFeasibility(moved, options).gravity).toBe('balanced');
+      expect(calls).toBe(1);
+    } finally {
+      setLinearSolver(null);
+    }
   });
 });

@@ -646,6 +646,69 @@ function convexHull(points: readonly { x: number; z: number }[]) {
   return hull.length ? hull : [sorted[0], sorted.at(-1)!];
 }
 
+/** A 128-bit fingerprint of some text, with its length: four 32-bit multiply-xor hashes. */
+function fingerprint(text: string) {
+  const seeds = [0x9e3779b9, 0x85ebca6b, 0xc2b2ae35, 0x27d4eb2f];
+  const hashes = seeds.map((seed) => seed ^ text.length);
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    for (let lane = 0; lane < 4; lane++)
+      hashes[lane] = Math.imul(hashes[lane] ^ code, lane % 2 ? 1597334677 : 2654435761);
+  }
+  return `${text.length}:${hashes
+    .map((hash, lane) => {
+      const other = hashes[(lane + 1) % 4];
+      return (
+        (Math.imul(hash ^ (hash >>> 16), 2246822507) ^
+          Math.imul(other ^ (other >>> 13), 3266489909)) >>>
+        0
+      );
+    })
+    .join(':')}`;
+}
+
+/** Loads of up to this many pieces are solved together in one program. */
+const SMALL_BLOCK_PIECES = 64;
+/** How much program text the solved programs kept for each solver may add up to. */
+const SOLVED_BUDGET = 64_000_000;
+/**
+ * Solved linear programs by solver and by a fingerprint of the program itself, so an edit only
+ * solves the parts of a build it changed: the rest come back as they were, whatever array they
+ * arrive in. Oldest first, so the oldest is dropped when one is full.
+ */
+const solvedPrograms = new WeakMap<
+  LinearSolver,
+  { size: number; programs: Map<string, { size: number; solution: LinearSolution | null }> }
+>();
+
+/** A program's verified solution, solving it only if this solver has not already. */
+function solveOnce(
+  solver: LinearSolver,
+  model: { constraints: object; variables: object },
+  run: () => LinearSolution | null,
+) {
+  let solved = solvedPrograms.get(solver);
+  if (!solved) solvedPrograms.set(solver, (solved = { size: 0, programs: new Map() }));
+  const text = JSON.stringify([model.constraints, model.variables]);
+  const key = fingerprint(text);
+  const known = solved.programs.get(key);
+  if (known) {
+    // Kept as the most recent.
+    solved.programs.delete(key);
+    solved.programs.set(key, known);
+    return known.solution;
+  }
+  const solution = run();
+  solved.programs.set(key, { size: text.length, solution });
+  solved.size += text.length;
+  for (const [oldest, entry] of solved.programs) {
+    if (solved.size <= SOLVED_BUDGET || oldest === key) break;
+    solved.programs.delete(oldest);
+    solved.size -= entry.size;
+  }
+  return solution;
+}
+
 /**
  * The latest assessment of each bricks array, for the options it ran with. Like validations,
  * assemblies and physical data are treated as immutable.
@@ -1013,11 +1076,70 @@ function computePhysicalAssessment(
     );
     return report;
   }
-  // Tipping is settled for builds of any size; the solve past it grows quickly with size.
+  // A piece on the floor bears on its whole footprint, so whatever stands on it and on nothing
+  // else hands it exactly that load's weight and moment, however the load is held together. Each
+  // such load is solved on its own with the piece held still, and its weight is added to the
+  // piece; a load standing on several floor pieces is solved together with them.
+  const onFloor = solids.map(({ brick }) => brick.y === 0);
+  const root = solids.map((_, index) => index);
+  const findRoot = (index: number): number =>
+    root[index] === index ? index : (root[index] = findRoot(root[index]));
+  const join = (first: number, second: number) => {
+    root[findRoot(first)] = findRoot(second);
+  };
+  for (const contact of contacts)
+    if (contact.lower !== null && !onFloor[contact.lower] && !onFloor[contact.upper])
+      join(contact.lower, contact.upper);
+  const cluster = solids.map((_, index) => findRoot(index));
+  const standsOn = new Map<number, Set<number>>();
+  for (const contact of contacts) {
+    if (contact.lower === null || onFloor[contact.lower] === onFloor[contact.upper]) continue;
+    const [floor, above] = onFloor[contact.lower]
+      ? [contact.lower, contact.upper]
+      : [contact.upper, contact.lower];
+    const floors = standsOn.get(cluster[above]) ?? new Set<number>();
+    standsOn.set(cluster[above], floors.add(floor));
+  }
+  /** The floor piece holding each load that stands on just one, by the load's cluster. */
+  const heldBy = new Map<number, number>();
+  for (const [key, floors] of standsOn)
+    if (floors.size === 1) heldBy.set(key, [...floors][0]);
+    else for (const floor of floors) join(floor, key);
+  for (const contact of contacts)
+    if (contact.lower !== null && onFloor[contact.lower] && onFloor[contact.upper])
+      join(contact.lower, contact.upper);
+  const solveLoads = loads.map((load) => ({ ...load }));
+  for (const [index, load] of loads.entries()) {
+    const floor = onFloor[index] ? undefined : heldBy.get(cluster[index]);
+    if (floor === undefined) continue;
+    solveLoads[floor].weight += load.weight;
+    solveLoads[floor].momentX += load.momentX;
+    solveLoads[floor].momentZ += load.momentZ;
+  }
+  const blocks = new Map<number, { solids: number[]; contacts: number[]; pieces: number }>();
+  const blockOf = (index: number) => {
+    const key = findRoot(index);
+    let entry = blocks.get(key);
+    if (!entry) blocks.set(key, (entry = { solids: [], contacts: [], pieces: 0 }));
+    return entry;
+  };
+  for (const index of solids.keys()) blockOf(index).solids.push(index);
+  for (const body of bodies)
+    blockOf(solidIndex.get(body.brick.id) ?? [...carryingSolids(body.brick.id).keys()][0]).pieces +=
+      1;
+  for (const [index, contact] of contacts.entries()) {
+    const { lower, upper } = contact;
+    // A load held by one floor piece takes its contacts with that piece into its own solve.
+    const owner =
+      lower === null || findRoot(lower) === findRoot(upper) || onFloor[lower] ? upper : lower;
+    blockOf(owner).contacts.push(index);
+  }
+  // Tipping is settled for builds of any size; each solve past it grows quickly with its size.
   const limits = getPhysicsLimits();
-  if (bodies.length > limits.maxPieces && !options.fullCheck) {
+  const largest = Math.max(...[...blocks.values()].map((block) => block.pieces));
+  if (largest > limits.maxPieces && !options.fullCheck) {
     report.reasons.push(
-      `No group tips. Beyond that, static analysis is limited to ${limits.maxPieces} pieces unless a full check is asked for; stud tension and strength were not assessed.`,
+      `No group tips. Beyond that, static analysis is limited to ${limits.maxPieces} pieces solved together unless a full check is asked for; stud tension and strength were not assessed.`,
     );
     return report;
   }
@@ -1025,8 +1147,6 @@ function computePhysicalAssessment(
   // the corners of its convex hull, so only those corners need a variable. A per-stud limit
   // caps each stud separately, so that check gives every stud its own.
   const pushes = contacts.map((contact) => convexHull(contact.corners));
-  const count = (pulls: (typeof contacts)[number]['studs'][]) =>
-    pulls.reduce((sum, pull, index) => sum + pushes[index].length + pull.length, 0);
   // A weld pulls anywhere across it; a stud joint only at its studs.
   const hullPulls = contacts.map((contact) =>
     convexHull(contact.weld ? contact.corners : contact.studs),
@@ -1034,23 +1154,39 @@ function computePhysicalAssessment(
   const studPulls = contacts.map((contact) =>
     contact.weld ? convexHull(contact.corners) : contact.studs,
   );
+  const pulls = studConnection ? studPulls : hullPulls;
   if (
-    count(studConnection ? studPulls : hullPulls) > limits.maxContactVariables &&
-    !options.fullCheck
+    !options.fullCheck &&
+    [...blocks.values()].some(
+      (block) =>
+        block.contacts.reduce((sum, index) => sum + pushes[index].length + pulls[index].length, 0) >
+        limits.maxContactVariables,
+    )
   ) {
     report.reasons.push(
       'Contact complexity exceeds the static analysis limit; no result is assumed.',
     );
     return report;
   }
+  // Small loads are solved together: one call costs more than their solve, and a program that
+  // combines them is still cheap to solve again when one of them changes.
+  const small = { solids: [] as number[], contacts: [] as number[], pieces: 0 };
+  for (const [key, block] of blocks)
+    if (block.pieces <= SMALL_BLOCK_PIECES) {
+      small.solids.push(...block.solids);
+      small.contacts.push(...block.contacts);
+      small.pieces += block.pieces;
+      blocks.delete(key);
+    }
+  if (small.solids.length) {
+    small.solids.sort((first, second) => first - second);
+    small.contacts.sort((first, second) => first - second);
+    blocks.set(-1, small);
+  }
+  type Block = typeof blocks extends Map<number, infer Entry> ? Entry : never;
   type Model = ReturnType<typeof buildModel>;
-  /** A model's forces by the contact they act through. */
-  const byContact = (model: Model) => {
-    const forces = contacts.map((): Model['forces'] => []);
-    for (const force of model.forces) forces[force.contact].push(force);
-    return forces;
-  };
-  const buildModel = (pulls: (typeof contacts)[number]['studs'][], limit?: number) => {
+  /** One block's linear program, its pieces and contacts numbered within it. */
+  const buildModel = (block: Block, sitePulls: typeof studPulls, limit?: number) => {
     const model = {
       optimize: 'tension',
       opType: 'min' as const,
@@ -1058,31 +1194,36 @@ function computePhysicalAssessment(
       variables: {} as Record<string, Record<string, number>>,
       forces: [] as { name: string; contact: number; tension: boolean }[],
     };
-    for (const [index, load] of loads.entries()) {
-      model.constraints[`force${index}`] = { equal: load.weight };
-      model.constraints[`momentX${index}`] = { equal: load.momentX };
-      model.constraints[`momentZ${index}`] = { equal: load.momentZ };
+    const local = new Map(block.solids.map((index, position) => [index, position]));
+    for (const [position, index] of block.solids.entries()) {
+      const load = solveLoads[index];
+      model.constraints[`force${position}`] = { equal: load.weight };
+      model.constraints[`momentX${position}`] = { equal: load.momentX };
+      model.constraints[`momentZ${position}`] = { equal: load.momentZ };
     }
-    for (const [contactIndex, contact] of contacts.entries()) {
+    for (const [position, contactIndex] of block.contacts.entries()) {
+      const contact = contacts[contactIndex];
+      const upper = local.get(contact.upper);
+      const lower = contact.lower === null ? undefined : local.get(contact.lower);
       for (const [tension, points] of [
         [false, pushes[contactIndex]],
-        [true, pulls[contactIndex]],
+        [true, sitePulls[contactIndex]],
       ] as const) {
         for (const [siteIndex, site] of points.entries()) {
-          const name = `${tension ? 'pull' : 'push'}${contactIndex}_${siteIndex}`;
+          const name = `${tension ? 'pull' : 'push'}${position}_${siteIndex}`;
           const sign = tension ? -1 : 1;
           // A weld's pull is the clamp holding, not stud tension: free, and never capped.
           const studTension = tension && !contact.weld;
-          const coefficients: Record<string, number> = {
-            tension: studTension ? 1 : 0,
-            [`force${contact.upper}`]: sign,
-            [`momentX${contact.upper}`]: sign * site.x,
-            [`momentZ${contact.upper}`]: sign * site.z,
-          };
-          if (contact.lower !== null) {
-            coefficients[`force${contact.lower}`] = -sign;
-            coefficients[`momentX${contact.lower}`] = -sign * site.x;
-            coefficients[`momentZ${contact.lower}`] = -sign * site.z;
+          const coefficients: Record<string, number> = { tension: studTension ? 1 : 0 };
+          // A floor piece held still has no balance of its own here.
+          for (const [side, direction] of [
+            [upper, sign],
+            [lower, -sign],
+          ] as const) {
+            if (side === undefined) continue;
+            coefficients[`force${side}`] = direction;
+            coefficients[`momentX${side}`] = direction * site.x;
+            coefficients[`momentZ${side}`] = direction * site.z;
           }
           if (studTension && limit !== undefined) {
             model.constraints[name] = { max: limit };
@@ -1095,7 +1236,7 @@ function computePhysicalAssessment(
     }
     return model;
   };
-  const solve = (model: Model) => {
+  const verifiedSolve = (model: Model) => {
     try {
       const result = linearSolver({
         optimize: model.optimize,
@@ -1134,98 +1275,118 @@ function computePhysicalAssessment(
       return null;
     }
   };
-  const unlimited = buildModel(hullPulls);
-  const solution = solve(unlimited);
-  if (!solution) {
-    report.reasons.push(
-      'The static solver did not return a numerically verified result. Physical feasibility remains unknown.',
-    );
-    return report;
+  const solve = (model: Model) => solveOnce(linearSolver, model, () => verifiedSolve(model));
+  const results: {
+    block: Block;
+    unlimited: Model;
+    solution: LinearSolution;
+    selected: { model: Model; solution: LinearSolution };
+  }[] = [];
+  for (const block of blocks.values()) {
+    const unlimited = buildModel(block, hullPulls);
+    const solution = solve(unlimited);
+    if (!solution) {
+      report.reasons.push(
+        'The static solver did not return a numerically verified result. Physical feasibility remains unknown.',
+      );
+      return report;
+    }
+    if (!solution.feasible) {
+      report.gravity = 'unstable';
+      report.status = 'infeasible';
+      report.reasons.push(
+        'No static gravity equilibrium, even with unlimited internal stud tension. The build or a disconnected component tips under this mass model.',
+      );
+      return report;
+    }
+    results.push({ block, unlimited, solution, selected: { model: unlimited, solution } });
   }
-  if (!solution.feasible) {
-    report.gravity = 'unstable';
-    report.status = 'infeasible';
-    report.reasons.push(
-      'No static gravity equilibrium, even with unlimited internal stud tension. The build or a disconnected component tips under this mass model.',
-    );
-    return report;
-  }
-  let selected = { model: unlimited, solution };
-  report.minimumStudTensionNewtons = Math.max(0, Number(solution.result));
+  report.minimumStudTensionNewtons = results.reduce(
+    (sum, { solution }) => sum + Math.max(0, Number(solution.result)),
+    0,
+  );
   report.gravity = report.minimumStudTensionNewtons > TOLERANCE ? 'requires-clutch' : 'balanced';
   if (studConnection) {
-    // Hull corners are real studs, so when the unlimited solution already keeps every one of
-    // them within the limit it is a capped solution too; only otherwise is each stud solved.
     const limit = report.studTensionLimitNewtons!;
-    const withinLimit = unlimited.forces.every(
-      (force) => !force.tension || Number(solution[force.name] ?? 0) <= limit * (1 + 1e-9),
-    );
-    if (withinLimit) report.connectionStrength = 'within-supplied-limit';
-    else {
-      const capped = buildModel(studPulls, limit);
+    const tolerance = limit * 1e-9;
+    /** Each overloaded block's joints and the tension its least-tension balance puts on them. */
+    const strained: { contact: (typeof contacts)[number]; total: number; peak: number }[] = [];
+    for (const result of results) {
+      // Hull corners are real studs, so when the unlimited solution already keeps every one of
+      // them within the limit it is a capped solution too; only otherwise is each stud solved.
+      const withinLimit = result.unlimited.forces.every(
+        (force) => !force.tension || Number(result.solution[force.name] ?? 0) <= limit * (1 + 1e-9),
+      );
+      if (withinLimit) continue;
+      const capped = buildModel(result.block, studPulls, limit);
       const limited = solve(capped);
       if (!limited) {
         report.reasons.push('The connection limits could not be assessed reliably.');
         return report;
       }
-      report.connectionStrength = limited.feasible
-        ? 'within-supplied-limit'
-        : 'exceeds-supplied-limit';
-      if (limited.feasible) selected = { model: capped, solution: limited };
-      else {
-        // The joints whose share of the least-tension balance is more than their studs can
-        // hold, or failing that, those pulling hardest on any one stud.
-        const unlimitedForces = byContact(unlimited);
-        const pulls = contacts.map((contact, index) => {
-          const forces = unlimitedForces[index].filter((force) => force.tension);
-          const values = forces.map((force) => Math.max(0, Number(solution[force.name] ?? 0)));
-          return {
-            contact,
-            total: values.reduce((sum, value) => sum + value, 0),
-            peak: Math.max(0, ...values),
-          };
+      if (limited.feasible) {
+        result.selected = { model: capped, solution: limited };
+        continue;
+      }
+      for (const contactIndex of result.block.contacts) {
+        const values = result.unlimited.forces
+          .filter((force) => force.contact === contactIndex && force.tension)
+          .map((force) => Math.max(0, Number(result.solution[force.name] ?? 0)));
+        strained.push({
+          contact: contacts[contactIndex],
+          total: values.reduce((sum, value) => sum + value, 0),
+          peak: Math.max(0, ...values),
         });
-        const tolerance = limit * 1e-9;
-        const beyond = pulls.filter(
-          ({ contact, total }) => total > limit * contact.studs.length + tolerance,
-        );
-        report.overloadedConnections = (
-          beyond.length ? beyond : pulls.filter(({ peak }) => peak > limit + tolerance)
-        )
-          .filter(({ contact }) => contact.lower !== null)
-          .sort((first, second) => second.total - first.total)
-          .map(({ contact, total }) => ({
-            lowerId: solids[contact.lower!].brick.id,
-            upperId: solids[contact.upper].brick.id,
-            studCount: contact.studs.length,
-            tensionNewtons: total,
-          }));
-        report.status = 'infeasible';
-        report.reasons.push(
-          report.connectionBasis === 'default'
-            ? 'No equilibrium within the default per-stud tension limit: an overhang or hanging load would pull its studs apart.'
-            : 'No equilibrium within the supplied per-stud tension limit and safety factor.',
-        );
       }
     }
-  }
-  const selectedForces = byContact(selected.model);
-  report.connections = contacts.flatMap((contact, index) => {
-    if (contact.lower === null || contact.weld) return [];
-    const load = {
-      lowerId: solids[contact.lower].brick.id,
-      upperId: solids[contact.upper].brick.id,
-      studCount: contact.studs.length,
-      compressionNewtons: 0,
-      tensionNewtons: 0,
-    };
-    for (const force of selectedForces[index]) {
-      const value = Math.max(0, Number(selected.solution[force.name] ?? 0));
-      if (force.tension) load.tensionNewtons += value;
-      else load.compressionNewtons += value;
+    report.connectionStrength = strained.length
+      ? 'exceeds-supplied-limit'
+      : 'within-supplied-limit';
+    if (strained.length) {
+      // The joints whose share of the least-tension balance is more than their studs can hold,
+      // or failing that, those pulling hardest on any one stud.
+      const beyond = strained.filter(
+        ({ contact, total }) => total > limit * contact.studs.length + tolerance,
+      );
+      report.overloadedConnections = (
+        beyond.length ? beyond : strained.filter(({ peak }) => peak > limit + tolerance)
+      )
+        .filter(({ contact }) => contact.lower !== null)
+        .sort((first, second) => second.total - first.total)
+        .map(({ contact, total }) => ({
+          lowerId: solids[contact.lower!].brick.id,
+          upperId: solids[contact.upper].brick.id,
+          studCount: contact.studs.length,
+          tensionNewtons: total,
+        }));
+      report.status = 'infeasible';
+      report.reasons.push(
+        report.connectionBasis === 'default'
+          ? 'No equilibrium within the default per-stud tension limit: an overhang or hanging load would pull its studs apart.'
+          : 'No equilibrium within the supplied per-stud tension limit and safety factor.',
+      );
     }
-    return [load];
-  });
+  }
+  const forces = contacts.map(() => ({ compression: 0, tension: 0 }));
+  for (const { selected } of results)
+    for (const force of selected.model.forces) {
+      const value = Math.max(0, Number(selected.solution[force.name] ?? 0));
+      if (force.tension) forces[force.contact].tension += value;
+      else forces[force.contact].compression += value;
+    }
+  report.connections = contacts.flatMap((contact, index) =>
+    contact.lower === null || contact.weld
+      ? []
+      : [
+          {
+            lowerId: solids[contact.lower].brick.id,
+            upperId: solids[contact.upper].brick.id,
+            studCount: contact.studs.length,
+            compressionNewtons: forces[index].compression,
+            tensionNewtons: forces[index].tension,
+          },
+        ],
+  );
   if (report.massBasis !== 'measured')
     report.reasons.push(
       'Masses include estimates; stability conclusions depend on those estimates.',
