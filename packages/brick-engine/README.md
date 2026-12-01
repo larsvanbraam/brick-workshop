@@ -158,9 +158,10 @@ overloaded. Masses come from host data, then the bundled BrickLink catalogue
 weights ([part-masses.ts](src/part-masses.ts)), then
 optional solid-volume estimates; parts without a source stay unknown. Stud
 tension is checked against a default of 0.5 N a stud unless the host supplies a
-limit. Tipping is decided for any size; the full solve is capped at 1,000 pieces
-unless `fullCheck` is set. Hosts can swap in HiGHS with
-`setLinearSolver(createHighsSolver(...))`; the workshop runs it in a worker.
+limit. Tipping is decided for any size; the full solve is capped at 1,000 pieces on
+the built-in simplex unless `fullCheck` is set. Hosts can swap in HiGHS with
+`setLinearSolver(createHighsSolver(...))`, which raises the cap to 4,000 pieces
+(`getPhysicsLimits()` gives the current one); the workshop runs it in a worker.
 
 Results are a static model, not a certification: bending, shear, construction
 order and real clutch strength are not checked, and

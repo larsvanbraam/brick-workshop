@@ -11,7 +11,7 @@ import {
   validateAssembly,
 } from './core.ts';
 import type { Assembly, Brick, Rotation } from './core.ts';
-import { MAX_PHYSICS_CONTACT_VARIABLES, MAX_PHYSICS_PIECES } from './physics.ts';
+import { getPhysicsLimits } from './physics.ts';
 
 export function getPartCapabilities(partId: string) {
   const part = getPart(partId);
@@ -51,9 +51,8 @@ export function getEngineCapabilities(assembly: Assembly) {
     collisionModel: 'reserved-envelope-with-reviewed-insert-exceptions',
     runtimeConnectorFit: 'unknown',
     staticGravity: {
-      maxPieces: MAX_PHYSICS_PIECES,
-      maxContactVariables: MAX_PHYSICS_CONTACT_VARIABLES,
-      withinPieceLimit: assembly.bricks.length <= MAX_PHYSICS_PIECES,
+      ...getPhysicsLimits(),
+      withinPieceLimit: assembly.bricks.length <= getPhysicsLimits().maxPieces,
       unsupportedPartIds: [],
       approximatedContactPartIds: partIds.filter((partId) => getPart(partId).shape),
       unknownConnectorPartIds: partIds.filter(isRuntimePart),

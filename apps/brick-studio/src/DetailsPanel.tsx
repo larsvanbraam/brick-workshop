@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Download, Trash2, Upload, X } from 'lucide-react';
 import {
   BUILD_AREA,
-  MAX_PHYSICS_PIECES,
+  MAX_HIGHS_PHYSICS_PIECES,
   COLORS,
   getPart,
   getPartColorStatus,
@@ -215,8 +215,8 @@ export function DetailsPanel({
                 <div>
                   <strong>Only tipping checked</strong>
                   <small>
-                    Builds over {MAX_PHYSICS_PIECES.toLocaleString()} pieces skip the stud check. A
-                    full check runs in the background and can take minutes.
+                    Builds over {MAX_HIGHS_PHYSICS_PIECES.toLocaleString()} pieces skip the stud
+                    check. A full check runs in the background and can take minutes.
                   </small>
                   <button className="quiet" onClick={onFullCheck}>
                     Run full check

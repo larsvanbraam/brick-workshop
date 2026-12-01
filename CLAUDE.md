@@ -39,14 +39,15 @@ reach it per subject (walls, facades, roofs, flora and terrain, vehicles, fauna,
 
 Rules the registry and the tests enforce, whoever edits an example:
 
-- **Build order.** Every piece comes after whatever holds it up; the registry names the first
-  failing piece by replaying the list. Wrap the adder in `bottomUp` (`layout.ts`) and call
-  `flush()` at the end of `build`.
+- **Build order.** Every piece comes after whatever holds it up; `build-order.test.ts` replays
+  every example a piece at a time and names the first piece out of order. Wrap the adder in
+  `bottomUp` (`layout.ts`) and call `flush()` at the end of `build`.
 - **Piece count.** `expectedPieceCount` must match; a wrong count throws in the app and the
   workshop hangs on "Preparing build…".
 - **The demo build.** `courtyard-house` is also `createDemoAssembly`; `index.test.ts` describes it
   in detail (piece count, board size, windows, roof profile, brick IDs). Update those tests when
   you change it.
-- **Physics and instructions.** The full gravity solve runs up to `MAX_PHYSICS_PIECES` (1,000
-  pieces); above that only tipping is checked. Examples under 2,500 pieces also run through the
-  building instructions tests.
+- **Physics and instructions.** The full gravity solve runs up to `getPhysicsLimits().maxPieces`:
+  1,000 pieces on the built-in simplex (the tests), 4,000 on HiGHS (the workshop and Claude);
+  above that only tipping is checked. Examples under 2,500 pieces also run through the building
+  instructions tests.

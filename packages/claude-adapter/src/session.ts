@@ -1398,8 +1398,8 @@ export function createBuilderSession(
     if (name === 'brick_physics') {
       const { masses, connections, assemblyOrder, ...summary } =
         structuredClone(physicalAssessment);
-      // Per-piece lists grow to hundreds of thousands of characters on converted models, and
-      // past MAX_PHYSICS_PIECES the solver has not run, so large builds get masses by part.
+      // Per-piece lists grow to hundreds of thousands of characters on converted models, so
+      // builds past MAX_PHYSICS_PIECES get masses by part, solved or not.
       const perPiece = assembly.bricks.length <= MAX_PHYSICS_PIECES;
       const byPart = new Map<
         string,

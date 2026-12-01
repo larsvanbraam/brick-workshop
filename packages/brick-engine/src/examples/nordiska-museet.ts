@@ -1,4 +1,4 @@
-import { addAreaMap, addBondedMap, addRun, glazeWindows, turnAround } from './layout.ts';
+import { addAreaMap, addBondedMap, addRun, bottomUp, glazeWindows, turnAround } from './layout.ts';
 import type { RunKind } from './layout.ts';
 import type { ExampleBrickAdder, ExampleDefinition } from './types.ts';
 import {
@@ -1422,8 +1422,9 @@ export const nordiskaMuseet: ExampleDefinition = {
   smooth: [{ only: (brick) => NATURAL.has(naturalKey(brick)) }],
   build(drawnAdd) {
     NATURAL.clear();
-    // Pieces are collected and laid a layer at a time, lowest first, so each one's support is
-    // in place before it whatever order the sections below come in.
+    // Pieces are collected and handed on bottom-up, side-mounted pieces (the sails hanging
+    // under their clips among them) last, so each one's support is in place before it
+    // whatever order the sections below come in.
     const pieces: Parameters<ExampleBrickAdder>[] = [];
     let tagging = false;
     const turned = turnAround((...piece) => {
@@ -2548,7 +2549,8 @@ export const nordiskaMuseet: ExampleDefinition = {
           tryAdd('32607', hash(x, z, 93) < 0.5 ? LAWN : FOREST, x, LAWN_TOP, z - 1);
       }
 
-    for (const piece of pieces.toSorted((first, second) => first[3] - second[3]))
-      drawnAdd(...piece);
+    const ordered = bottomUp(drawnAdd);
+    for (const piece of pieces) ordered.add(...piece);
+    ordered.flush();
   },
 };

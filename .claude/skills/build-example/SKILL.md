@@ -13,9 +13,9 @@ colliding piece, and on a piece count that differs from `expectedPieceCount`.
 
 Rules the registry and the tests enforce:
 
-- **Build order.** Every piece must come after whatever holds it up. The registry names the
-  first failing piece by replaying the list in order, the disassembly test removes pieces in
-  reverse, and the validation tests rebuild the list course by course. A plan drawn in any
+- **Build order.** Every piece must come after whatever holds it up. `build-order.test.ts`
+  replays every example in order and names the first piece out of order, the registry does the
+  same when a finished build fails, and the validation tests rebuild the list course by course. A plan drawn in any
   other order reports bogus "unsupported" pieces. Wrap the adder in `bottomUp` (`layout.ts`)
   and call `flush()` at the end of `build` to hand pieces on bottom-up, side-mounted pieces
   last.
@@ -24,8 +24,10 @@ Rules the registry and the tests enforce:
   island's corners, window counts, the wheel's facing, the roof's height profile, the parts it
   must use and its brick IDs. When you change it, update those tests to describe the new
   model.
-- **Physics.** The full gravity solve runs up to `MAX_PHYSICS_PIECES` (1,000 pieces). Above
-  that only tipping is checked, so the example gravity test expects `not-assessed` there.
+- **Physics.** The full gravity solve runs up to 1,000 pieces on the built-in simplex the tests
+  use (`MAX_PHYSICS_PIECES`) and 4,000 on HiGHS, which the workshop and Claude use
+  (`MAX_HIGHS_PHYSICS_PIECES`). Above the limit only tipping is checked, so the example gravity
+  test expects `not-assessed` past 1,000.
 - **Instructions.** Examples under 2,500 pieces also run through the building instructions
   tests. Keep a single-subject scene (a house, a tower) under that, and give the subject at
   least two thirds of the pieces: scenery gets at most a third. A 500-piece tower on a 24-stud
@@ -140,7 +142,8 @@ questions (skip one only if the request or an attached image already answers it)
    material, roof type and palette in each option.
 3. **Setting.** Landscape, street, desert or waterfront (see the build standard).
 4. **Size.** A small prop, a single building or a full scene. It sets the piece budget (under
-   2,500 for the instructions tests, under 1,000 for the full physics solve) and `buildArea`.
+   2,500 for the instructions tests, under 1,000 for the full physics solve in the tests, 4,000 in
+   the workshop) and `buildArea`.
 
 For a rework, ask which example instead and read its file first. If the user said "just build",
 pick the direction yourself, make it differ from the existing examples' walls and roofs, and

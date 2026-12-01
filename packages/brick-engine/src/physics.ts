@@ -47,7 +47,7 @@ export interface PhysicalOptions {
    * own. On unless set to false.
    */
   useDefaultStudConnection?: boolean;
-  /** Runs the static solve past MAX_PHYSICS_PIECES, however long it takes. */
+  /** Runs the static solve past the solver's piece limit (getPhysicsLimits), however long it takes. */
   fullCheck?: boolean;
 }
 
@@ -283,6 +283,8 @@ export type LinearSolver = (program: LinearProgram) => LinearSolution;
 const simplexSolver: LinearSolver = (program) =>
   (solver as unknown as SolverAPI).Solve(program, 1e-10) as unknown as LinearSolution;
 let linearSolver = simplexSolver;
+/** Solvers made by createHighsSolver, which take the larger limits. */
+const highsSolvers = new WeakSet<LinearSolver>();
 
 /**
  * Swaps the static solver, such as for createHighsSolver; null restores the built-in pure
@@ -290,6 +292,20 @@ let linearSolver = simplexSolver;
  */
 export function setLinearSolver(next: LinearSolver | null): void {
   linearSolver = next ?? simplexSolver;
+}
+
+/**
+ * The largest build the static solve runs on unasked, for the solver in use: HiGHS solves a
+ * few thousand pieces in seconds, where the built-in simplex can take minutes on one thousand.
+ * Past either limit only tipping is decided unless a full check is asked for.
+ */
+export function getPhysicsLimits(): { maxPieces: number; maxContactVariables: number } {
+  return highsSolvers.has(linearSolver)
+    ? {
+        maxPieces: MAX_HIGHS_PHYSICS_PIECES,
+        maxContactVariables: MAX_HIGHS_PHYSICS_CONTACT_VARIABLES,
+      }
+    : { maxPieces: MAX_PHYSICS_PIECES, maxContactVariables: MAX_PHYSICS_CONTACT_VARIABLES };
 }
 
 /** The part of a loaded HiGHS module (the `highs` package) the solver uses. */
@@ -310,7 +326,7 @@ export interface HighsModule {
  * The engine does not load HiGHS itself: pass a module from `await highsLoader()`.
  */
 export function createHighsSolver(highs: HighsModule): LinearSolver {
-  return (program) => {
+  const highsSolver: LinearSolver = (program) => {
     const names = Object.keys(program.variables);
     const column = new Map(names.map((name, index) => [name, `c${index}`]));
     const term = (coefficient: number, name: string) =>
@@ -356,11 +372,17 @@ export function createHighsSolver(highs: HighsModule): LinearSolver {
     for (const name of names) solution[name] = columns[column.get(name)!]?.Primal ?? 0;
     return solution;
   };
+  highsSolvers.add(highsSolver);
+  return highsSolver;
 }
 
 const GRAVITY = 9.80665;
+/** The static solve's limits with the built-in simplex. */
 export const MAX_PHYSICS_PIECES = 1000;
 export const MAX_PHYSICS_CONTACT_VARIABLES = 30000;
+/** The limits with HiGHS: about 2 s for a 3,400-piece build, 40 s for 11,000 pieces. */
+export const MAX_HIGHS_PHYSICS_PIECES = 4000;
+export const MAX_HIGHS_PHYSICS_CONTACT_VARIABLES = 150000;
 const TOLERANCE = 1e-7;
 const ASSUMPTIONS = [
   'Upright rigid bodies under gravity on a flat, non-adhesive floor; no external loads.',
@@ -636,6 +658,8 @@ const assessments = new WeakMap<
     useCatalogMasses: boolean | undefined;
     useDefaultStudConnection: boolean | undefined;
     fullCheck: boolean | undefined;
+    /** The solver's piece limit when it was assessed: a capped answer holds only for that. */
+    maxPieces: number;
     report: PhysicalAssessment;
   }
 >();
@@ -665,6 +689,7 @@ export function primePhysicalAssessment(
     useCatalogMasses: options.useCatalogMasses,
     useDefaultStudConnection: options.useDefaultStudConnection,
     fullCheck: options.fullCheck,
+    maxPieces: getPhysicsLimits().maxPieces,
     report,
   });
 }
@@ -685,7 +710,8 @@ export function sharedPhysicalAssessment(
     cached.estimateMissingMasses === options.estimateMissingMasses &&
     cached.useCatalogMasses === options.useCatalogMasses &&
     cached.useDefaultStudConnection === options.useDefaultStudConnection &&
-    cached.fullCheck === options.fullCheck
+    cached.fullCheck === options.fullCheck &&
+    cached.maxPieces === getPhysicsLimits().maxPieces
   )
     return cached.report;
   const report = computePhysicalAssessment(assembly, options);
@@ -698,6 +724,7 @@ export function sharedPhysicalAssessment(
       useCatalogMasses: options.useCatalogMasses,
       useDefaultStudConnection: options.useDefaultStudConnection,
       fullCheck: options.fullCheck,
+      maxPieces: getPhysicsLimits().maxPieces,
       report,
     });
   return report;
@@ -986,9 +1013,10 @@ function computePhysicalAssessment(
     return report;
   }
   // Tipping is settled for builds of any size; the solve past it grows quickly with size.
-  if (bodies.length > MAX_PHYSICS_PIECES && !options.fullCheck) {
+  const limits = getPhysicsLimits();
+  if (bodies.length > limits.maxPieces && !options.fullCheck) {
     report.reasons.push(
-      `No group tips. Beyond that, static analysis is limited to ${MAX_PHYSICS_PIECES} pieces unless a full check is asked for; stud tension and strength were not assessed.`,
+      `No group tips. Beyond that, static analysis is limited to ${limits.maxPieces} pieces unless a full check is asked for; stud tension and strength were not assessed.`,
     );
     return report;
   }
@@ -1006,7 +1034,7 @@ function computePhysicalAssessment(
     contact.weld ? convexHull(contact.corners) : contact.studs,
   );
   if (
-    count(studConnection ? studPulls : hullPulls) > MAX_PHYSICS_CONTACT_VARIABLES &&
+    count(studConnection ? studPulls : hullPulls) > limits.maxContactVariables &&
     !options.fullCheck
   ) {
     report.reasons.push(

@@ -6,7 +6,7 @@
  */
 import {
   EXAMPLES,
-  MAX_PHYSICS_PIECES,
+  getPhysicsLimits,
   createExampleAssembly,
   planInstructionSteps,
   placeBrick,
@@ -18,7 +18,7 @@ import { createHighsSolver, setLinearSolver } from '../src/index.ts';
 import highsLoader from 'highs';
 
 const args = process.argv.slice(2);
-/** --full also runs the uncapped physics solve on builds past MAX_PHYSICS_PIECES. */
+/** --full also runs the uncapped physics solve on builds past the solver's piece limit. */
 const FULL = args.includes('--full');
 const ids = args.filter((arg) => !arg.startsWith('--'));
 /** --simplex keeps the built-in solver; by default HiGHS solves, as in the studio. */
@@ -66,7 +66,7 @@ for (const example of examples) {
     sharedPhysicalAssessment({ ...assembly, bricks: [...assembly.bricks] }, physical),
   );
   const [fullReport, fullPhysics] =
-    pieces > MAX_PHYSICS_PIECES && FULL
+    pieces > getPhysicsLimits().maxPieces && FULL
       ? time(() =>
           sharedPhysicalAssessment(
             { ...assembly, bricks: [...assembly.bricks] },
@@ -85,7 +85,7 @@ for (const example of examples) {
     'placed/s': Math.round((attempts / place) * 1000),
     ...(placed < pieces ? { 'placed (capped)': placed } : {}),
     'physics ms': Math.round(physics),
-    gravity: pieces > MAX_PHYSICS_PIECES ? `${report.gravity} (capped)` : report.gravity,
+    gravity: pieces > getPhysicsLimits().maxPieces ? `${report.gravity} (capped)` : report.gravity,
     ...(fullReport ? { 'full physics ms': Math.round(fullPhysics), full: fullReport.gravity } : {}),
     'instructions ms': Math.round(instructions),
   });

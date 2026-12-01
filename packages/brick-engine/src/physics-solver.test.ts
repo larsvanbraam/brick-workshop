@@ -2,10 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
 import highsLoader from 'highs';
 import {
   EXAMPLES,
+  MAX_HIGHS_PHYSICS_PIECES,
+  MAX_PHYSICS_PIECES,
   assessPhysicalFeasibility,
   createExampleAssembly,
   createHighsSolver,
   evaluateAssemblyPolicy,
+  getPhysicsLimits,
   primePhysicalAssessment,
   setLinearSolver,
 } from './index.ts';
@@ -45,7 +48,11 @@ describe('HiGHS static solver', () => {
   afterAll(() => setLinearSolver(null));
 
   it.each([
-    ...SMALL_EXAMPLES.filter(({ id }) => !SIMPLEX_TOO_SLOW.has(id)).map(({ id, name }) => ({
+    // Past its own limit the simplex only decides tipping, so larger builds are not compared.
+    ...SMALL_EXAMPLES.filter(
+      ({ id, expectedPieceCount }) =>
+        !SIMPLEX_TOO_SLOW.has(id) && expectedPieceCount <= MAX_PHYSICS_PIECES,
+    ).map(({ id, name }) => ({
       name,
       build: () => createExampleAssembly(id),
     })),
@@ -71,6 +78,34 @@ describe('HiGHS static solver', () => {
     },
     60_000,
   );
+});
+
+describe('the static solve limits', () => {
+  afterAll(() => setLinearSolver(null));
+  it('lets HiGHS solve builds the built-in simplex leaves to tipping', async () => {
+    expect(getPhysicsLimits().maxPieces).toBe(MAX_PHYSICS_PIECES);
+    setLinearSolver(createHighsSolver(await highsLoader()));
+    expect(getPhysicsLimits().maxPieces).toBe(MAX_HIGHS_PHYSICS_PIECES);
+    const larger = EXAMPLES.filter(
+      ({ expectedPieceCount }) =>
+        expectedPieceCount > MAX_PHYSICS_PIECES && expectedPieceCount <= 2500,
+    );
+    expect(larger.length).toBeGreaterThan(0);
+    for (const { id } of larger)
+      expect(['balanced', 'requires-clutch']).toContain(
+        assessPhysicalFeasibility(createExampleAssembly(id), options).gravity,
+      );
+    setLinearSolver(null);
+    expect(getPhysicsLimits().maxPieces).toBe(MAX_PHYSICS_PIECES);
+  }, 60_000);
+
+  it('does not reuse an answer capped under another solver', async () => {
+    const assembly = createExampleAssembly('bakery');
+    setLinearSolver(null);
+    expect(assessPhysicalFeasibility(assembly, options).gravity).toBe('not-assessed');
+    setLinearSolver(createHighsSolver(await highsLoader()));
+    expect(assessPhysicalFeasibility(assembly, options).gravity).not.toBe('not-assessed');
+  }, 60_000);
 });
 
 describe('the Jail Tower under HiGHS', () => {

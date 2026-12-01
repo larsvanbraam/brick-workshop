@@ -44,7 +44,6 @@ import {
   INSERT_FRAME_PARTS,
   MAX_HEIGHT,
   PARTS,
-  MAX_PHYSICS_PIECES,
   assessPhysicalFeasibility,
   previewPatch,
   evaluateAssemblyPolicy,
@@ -699,7 +698,7 @@ export default function App() {
       live = false;
     };
   }, [assembly, physicalOptions]);
-  // Past MAX_PHYSICS_PIECES only tipping is checked; a full check runs on request, on its own
+  // Past the solver's piece limit only tipping is checked; a full check runs on request, on its own
   // worker so edits are not held up, and stops when the build changes.
   const [fullCheck, setFullCheck] = useState<{
     assembly: Assembly;
@@ -745,10 +744,9 @@ export default function App() {
     ? 'done'
     : fullCheck?.assembly === assembly
       ? 'running'
-      : physicsCurrent &&
-          physical.gravity === 'not-assessed' &&
-          physical.groundedGroups.length > 0 &&
-          assembly.bricks.length > MAX_PHYSICS_PIECES
+      : // Standing groups with gravity unassessed means a limit skipped the solve: the worker's
+        // on HiGHS, or the built-in solver's if HiGHS failed to load.
+        physicsCurrent && physical.gravity === 'not-assessed' && physical.groundedGroups.length > 0
         ? 'available'
         : 'none';
   const selected = assembly.bricks.find((brick) => brick.id === selectedId);
