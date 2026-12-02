@@ -13,6 +13,7 @@ physics); read it before placing pieces.
 ```sh
 pnpm dev:studio  # workshop on http://localhost:5173
 pnpm dev:world   # Brick World on http://localhost:5173 (or the next free port)
+pnpm dev:shift   # Brick Shift, the gravity puzzle-platformer (see apps/brick-shift/README.md)
 pnpm test        # Vitest, everything
 pnpm test:fast   # Vitest without the *.slow.test.ts files, for quick iteration
 pnpm check       # format, lint and typecheck; run before every commit

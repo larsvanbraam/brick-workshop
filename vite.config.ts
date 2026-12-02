@@ -8,6 +8,7 @@ export default defineConfig({
       'apps/brick-studio/tooling/**/*.test.ts',
       'packages/brick-game/src/**/*.test.ts',
       'apps/brick-island/src/**/*.test.ts',
+      'apps/brick-shift/src/**/*.test.ts',
     ],
     setupFiles: ['./packages/brick-engine/src/highs.test-setup.ts'],
   },

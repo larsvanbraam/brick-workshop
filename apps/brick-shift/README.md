@@ -1,0 +1,50 @@
+# Brick Shift
+
+A puzzle-platformer where gravity follows the studs under your feet. Walk into a stud wall and
+it becomes the floor; walk off a studded edge and you wrap over it; jump at a stud face and it
+catches you. Smooth tiles keep whatever gravity you arrive with, and hardly grip. A pocketful of
+bricks (brackets, plates and tiles) snaps onto studs within six studs' reach, and <kbd>R</kbd>
+recalls them all, so no puzzle can be left unsolvable.
+
+```sh
+pnpm dev:shift     # http://localhost:5173, or the next free port
+pnpm build:shift
+```
+
+`?chamber=<id>` opens a chamber directly (`01`–`10`, `sandbox`); in dev, `?debug` plays without
+the pointer lock and puts the game on `window.shift`, for driving it from a headless browser.
+
+## The look
+
+Studs are coloured by the way they face, so the colour underfoot says which way is down: floors
+bright light yellow, ceilings lavender, east and west walls azure, north and south walls coral
+(the gravity compass uses the same colours). Smooth tiles are an icy mosaic of blues, the
+insides of thick slabs sand blue, switches green, things you use orange and your own bricks red.
+Every room has glowing strips along its inside edges.
+
+## How it is built
+
+Unlike Brick World and Brick Island this is not a `brick-game` game: it has no endless world
+and its player is not the Y-up walker. It reuses the shared packages for the rest: LDraw loading,
+batching and the cinematic look from `brick-render`, the minifigure rig and footsteps from
+`brick-walk`, parts and footprints from `brick-engine`, and the mixer from `brick-audio`.
+
+| Folder         | What it holds                                                                                                                                                                                                                                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core`     | The six gravity directions, exact quarter-turn matrices, the world of solid boxes (each knowing which faces carry studs) and the gravity body: steering, jumping, box collision and the three gravity turns (corner, edge, mid-air capture). |
+| `src/chambers` | The chamber builder (slabs of real plates, bricks and tiles filled in a frame stood on their stud face, panels with inlaid stud strips, plates, doors, rotors, lasers) and the ten chambers plus the sandbox.                                |
+| `src/game`     | One chamber in play: the camera's gravity frame, weighted cubes, the pocket and its ghost, plates, doors and bridges, turntables and hinges, lasers and respawning. Pure logic, tested headless.                                             |
+| `src/view`     | The R3F stage (one LDraw batch per stud direction), the HUD with the gravity compass, input and sound.                                                                                                                                       |
+
+## Rules worth knowing when making a chamber
+
+- Scene units: a stud is 1, a plate 0.4, y up. Slab sides land on whole studs and their depth on
+  whole plates, so every piece fills its box exactly (`chambers.test.ts` checks it).
+- The minifigure is 4.8 tall and 1.4 wide and jumps 2.6. A gravity turn needs room for it to
+  stand out from the new ground, so a stud face with less than about 5 studs of space in front
+  of it can't be turned onto.
+- A corner turn needs studs reaching down to the feet; a band of studs overhead has to be jumped
+  at. Faces narrower than the minifigure (stud strips) can't be stood on, only built on.
+- A bracket on a narrow strip sits flush with the strip's top edge, so strips 2.4 apart make a
+  staircase of jumps.
+- `mechanics.test.ts` plays the key move of each chamber; add one for a new chamber.

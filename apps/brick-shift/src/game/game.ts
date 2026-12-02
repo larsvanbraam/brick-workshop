@@ -1,0 +1,802 @@
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { across, axisOf, bit, nearestDir, signOf, vectorOf } from '../core/dirs.ts';
+import type { Dir, Vec3 } from '../core/dirs.ts';
+import { aboutAxis, turnDir, turnVector } from '../core/turns.ts';
+import type { Turn } from '../core/turns.ts';
+import { boxCenter, boxOf, createBody, stepBody } from '../core/body.ts';
+import type { Body, GravityTurn } from '../core/body.ts';
+import { facePlane, hasStuds, overlaps } from '../core/world.ts';
+import type { Box, Solid } from '../core/world.ts';
+import { PALETTE, fillPieces } from '../chambers/builder.ts';
+import type { Chamber, Piece, PocketCounts, RotorSpec, Spawn } from '../chambers/builder.ts';
+
+/** The minifigure, in scene units: as in Brick World, four bricks tall. */
+export const PLAYER = Object.freeze({
+  halfWidth: 0.7,
+  height: 4.8,
+  eye: 4.2,
+  walk: 6,
+  run: 9,
+  /** How far pocket bricks and cubes can be reached, in studs. */
+  reach: 6,
+});
+
+export const CUBE_SIZE = 2;
+/** How fast the drawn orientation catches up with gravity: about 0.18 s. */
+export const ALIGN_RATE = 18;
+const TURN_SECONDS = 1.1;
+const RESPAWN_SECONDS = 0.9;
+const STEP_LENGTH = 1.25;
+
+export type PocketKind = keyof PocketCounts;
+export const POCKET_KINDS: readonly PocketKind[] = ['bracket', 'plate', 'tile'];
+export const POCKET_NAMES: Record<PocketKind, string> = {
+  bracket: 'Bracket',
+  plate: 'Plate 2×4',
+  tile: 'Tile 2×4',
+};
+
+export interface Controls {
+  forward: number;
+  strafe: number;
+  run: boolean;
+  jump: boolean;
+  /** Pressed this frame. */
+  place: boolean;
+  grab: boolean;
+  recall: boolean;
+  /** Hotbar steps this frame. */
+  cycle: number;
+  /** Look change this frame, in radians. */
+  yaw: number;
+  pitch: number;
+}
+
+export const NO_CONTROLS: Controls = {
+  forward: 0,
+  strafe: 0,
+  run: false,
+  jump: false,
+  place: false,
+  grab: false,
+  recall: false,
+  cycle: 0,
+  yaw: 0,
+  pitch: 0,
+};
+
+export type GameEvent =
+  | { type: 'jump' | 'step' | 'place' | 'pickup' | 'recall' | 'deny' | 'grab' | 'drop' }
+  | { type: 'land'; speed: number }
+  | { type: 'turn'; kind: GravityTurn['kind'] }
+  | { type: 'plate'; on: boolean }
+  | { type: 'rotor' }
+  | { type: 'shatter'; at: Vec3; colors: number[] }
+  | { type: 'respawn' }
+  | { type: 'complete' };
+
+export interface Cube {
+  index: number;
+  body: Body;
+  solid: Solid;
+  spawn: Spawn;
+  carried: boolean;
+  /** The drawn orientation, catching up with its gravity. */
+  view: Quaternion;
+}
+
+export interface PlacedPocket {
+  kind: PocketKind;
+  solid: Solid;
+  pieces: Piece[];
+  key: number;
+}
+
+export interface Ghost {
+  kind: PocketKind;
+  box: Box;
+  pieces: Piece[];
+  valid: boolean;
+  studs: number;
+}
+
+interface Swing {
+  rotor: RotorSpec;
+  quarters: number;
+  elapsed: number;
+  riders: { body: Body; start: Vec3; cube?: Cube }[];
+  frameStart: Quaternion | null;
+}
+
+const unit = (dir: Dir) => new Vector3(...vectorOf(dir));
+
+/** Rounds a quarter-turn quaternion back onto its exact rotation. */
+function snapQuaternion(q: Quaternion) {
+  const m = new Matrix4().makeRotationFromQuaternion(q);
+  const e = m.elements;
+  for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[i] = Math.round(e[i]);
+  return q.setFromRotationMatrix(m);
+}
+
+export function turnQuaternion(turn: Turn) {
+  const m = new Matrix4().set(
+    turn[0],
+    turn[1],
+    turn[2],
+    0,
+    turn[3],
+    turn[4],
+    turn[5],
+    0,
+    turn[6],
+    turn[7],
+    turn[8],
+    0,
+    0,
+    0,
+    0,
+    1,
+  );
+  return new Quaternion().setFromRotationMatrix(m);
+}
+
+/** A frame standing local +Y on `up` and facing local -Z along `facing`. */
+export function frameQuaternion(up: Dir, facing: Dir) {
+  const y = unit(up);
+  const back = unit(facing).negate();
+  const x = new Vector3().crossVectors(y, back);
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, back));
+}
+
+function rotateAbout(point: Vec3, pivot: Vec3, turn: Turn): Vec3 {
+  const r = turnVector(turn, [point[0] - pivot[0], point[1] - pivot[1], point[2] - pivot[2]]);
+  return [r[0] + pivot[0], r[1] + pivot[1], r[2] + pivot[2]];
+}
+
+function rotateBox(box: Box, pivot: Vec3, turn: Turn): Box {
+  const a = rotateAbout(box.min, pivot, turn);
+  const b = rotateAbout(box.max, pivot, turn);
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  return {
+    min: [r(Math.min(a[0], b[0])), r(Math.min(a[1], b[1])), r(Math.min(a[2], b[2]))],
+    max: [r(Math.max(a[0], b[0])), r(Math.max(a[1], b[1])), r(Math.max(a[2], b[2]))],
+  };
+}
+
+function rotateStuds(studs: number, turn: Turn) {
+  let out = 0;
+  for (let dir = 0 as Dir; dir < 6; dir = (dir + 1) as Dir)
+    if (studs & bit(dir)) out |= bit(turnDir(turn, dir));
+  return out;
+}
+
+/**
+ * One chamber in play: the minifigure and its camera rig, weighted cubes, the pocket hotbar,
+ * plates, doors, lasers and turntables. Pure logic: the view reads it each frame.
+ */
+export class Game {
+  readonly chamber: Chamber;
+  readonly player: Body;
+  readonly playerSolid: Solid;
+  readonly cubes: Cube[] = [];
+  readonly placed: PlacedPocket[] = [];
+  readonly pocket: PocketCounts;
+  slot = 0;
+  ghost: Ghost | null = null;
+  /** The camera's gravity frame: local +Y is the player's up. */
+  readonly frame = new Quaternion();
+  /** The drawn frame, slerping after `frame`. */
+  readonly view = new Quaternion();
+  /** How far the drawn minifigure trails its feet after a turn, easing to nothing. */
+  readonly offset = new Vector3();
+  yaw = 0;
+  pitch = 0;
+  /** Which plates are down. */
+  readonly pressed = new Set<string>();
+  /** Each rotor's turn so far, in quarters, and the swing in progress. */
+  readonly rotorQuarters = new Map<string, number>();
+  swing: Swing | null = null;
+  /** Each rotor's pieces where they now stand. */
+  readonly rotorPieces = new Map<string, Piece[]>();
+  /** Seconds left in pieces after a laser, before coming back. */
+  shattered = 0;
+  complete = false;
+  time = 0;
+  events: GameEvent[] = [];
+  /** Bumped when pocket bricks or rotors change, for the view to redraw them. */
+  revision = 0;
+  /** Where the crosshair's ray starts and points, when the view's camera differs from the eye. */
+  aimOrigin: Vector3 | null = null;
+  aimDirection: Vector3 | null = null;
+  private stride = 0;
+  private placeKey = 0;
+  private aimHit: { solid: Solid; face: Dir; point: Vec3 } | null = null;
+
+  constructor(chamber: Chamber) {
+    this.chamber = chamber;
+    this.pocket = { ...chamber.pocket };
+    const { spawn } = chamber;
+    this.player = createBody(spawn.pos, spawn.up, PLAYER.halfWidth, PLAYER.height);
+    this.playerSolid = chamber.world.add([0, 0, 0], [0, 0, 0], 0, 'player');
+    this.syncPlayerSolid();
+    this.frame.copy(frameQuaternion(spawn.up, spawn.facing));
+    this.view.copy(this.frame);
+    chamber.cubes.forEach((cubeSpawn, index) => {
+      const body = createBody(cubeSpawn.pos, cubeSpawn.up, CUBE_SIZE / 2, CUBE_SIZE);
+      body.traction = 0.17;
+      const box = boxOf(body);
+      const solid = chamber.world.add(box.min, box.max, 0b111111, `cube:${index}`);
+      this.cubes.push({
+        index,
+        body,
+        solid,
+        spawn: cubeSpawn,
+        carried: false,
+        view: frameQuaternion(cubeSpawn.up, cubeSpawn.facing),
+      });
+    });
+    for (const rotor of chamber.rotors) {
+      this.rotorQuarters.set(rotor.id, 0);
+      this.rotorPieces.set(rotor.id, rotor.group.pieces);
+    }
+    this.slot = Math.max(
+      0,
+      POCKET_KINDS.findIndex((kind) => this.pocket[kind] > 0),
+    );
+  }
+
+  get up() {
+    return unit(this.player.up);
+  }
+
+  /** The way the camera looks, from the logical frame. */
+  lookQuaternion(frame: Quaternion = this.frame) {
+    return frame
+      .clone()
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), this.yaw))
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.pitch));
+  }
+
+  eye(): Vector3 {
+    return new Vector3(...this.player.pos).addScaledVector(this.up, PLAYER.eye);
+  }
+
+  /** Where the drawn minifigure's feet are. */
+  viewFeet(): Vector3 {
+    return new Vector3(...this.player.pos).add(this.offset);
+  }
+
+  carried(): Cube | undefined {
+    return this.cubes.find((cube) => cube.carried);
+  }
+
+  update(dt: number, controls: Controls) {
+    this.time += dt;
+    this.yaw -= controls.yaw;
+    this.pitch = Math.max(-1.48, Math.min(1.48, this.pitch - controls.pitch));
+    const blend = 1 - Math.exp(-ALIGN_RATE * dt);
+    this.view.slerp(this.frame, blend);
+    this.offset.multiplyScalar(1 - blend);
+    for (const cube of this.cubes)
+      cube.view.slerp(frameQuaternion(cube.body.up, cube.spawn.facing), blend);
+    if (this.complete) return;
+
+    if (this.shattered > 0) {
+      this.shattered -= dt;
+      if (this.shattered <= 0) this.respawn();
+      return;
+    }
+
+    if (this.swing) this.updateSwing(dt);
+
+    this.updatePlayer(dt, controls);
+    this.updateCubes(dt);
+    this.updatePlates();
+    this.updateHazards();
+    this.updatePocket(controls);
+
+    if (overlaps(boxOf(this.player), this.chamber.exit)) {
+      this.complete = true;
+      this.events.push({ type: 'complete' });
+    }
+  }
+
+  private riding(body: Body) {
+    return this.swing?.riders.some((rider) => rider.body === body) ?? false;
+  }
+
+  private updatePlayer(dt: number, controls: Controls) {
+    const player = this.player;
+    if (this.riding(player)) return;
+    const look = this.frame
+      .clone()
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), this.yaw));
+    const forward = new Vector3(0, 0, -1).applyQuaternion(look);
+    const right = new Vector3(1, 0, 0).applyQuaternion(look);
+    const move = forward.multiplyScalar(controls.forward).addScaledVector(right, controls.strafe);
+    if (move.lengthSq() > 1) move.normalize();
+    move.multiplyScalar(controls.run ? PLAYER.run : PLAYER.walk);
+    const before = new Vector3(...player.pos);
+    const viewBefore = this.viewFeet();
+    const result = stepBody(
+      player,
+      this.chamber.world,
+      { move: move.toArray() as Vec3, jump: controls.jump },
+      dt,
+      (solid) => solid === this.playerSolid,
+    );
+    if (result.jumped) this.events.push({ type: 'jump' });
+    if (result.landed > 3) this.events.push({ type: 'land', speed: result.landed });
+    if (result.turned) {
+      this.turnFrame(result.turned);
+      // The drawn figure swings round from where it was rather than jumping.
+      this.offset.copy(viewBefore).sub(new Vector3(...player.pos));
+      this.events.push({ type: 'turn', kind: result.turned.kind });
+    } else if (player.grounded) {
+      this.stride += before.distanceTo(new Vector3(...player.pos));
+      if (this.stride > STEP_LENGTH) {
+        this.stride = 0;
+        this.events.push({ type: 'step' });
+      }
+    }
+    this.syncPlayerSolid();
+    const c = boxCenter(boxOf(player));
+    const { bounds } = this.chamber;
+    const margin = 24;
+    if (c.some((v, i) => v < bounds.min[i] - margin || v > bounds.max[i] + margin)) this.respawn();
+  }
+
+  /** Swings the camera's frame round with a gravity turn. */
+  private turnFrame(turned: GravityTurn) {
+    const from = unit(turned.from);
+    const to = unit(turned.to);
+    let delta: Quaternion;
+    if (from.dot(to) < -0.5) {
+      // End over end: about the camera's own sideways axis, so the view flips forward.
+      const right = new Vector3(1, 0, 0).applyQuaternion(this.lookQuaternion());
+      const axis = unit(nearestDir(right.toArray(), axisOf(turned.from)));
+      delta = new Quaternion().setFromAxisAngle(axis, Math.PI);
+    } else delta = new Quaternion().setFromUnitVectors(from, to);
+    this.frame.premultiply(delta);
+    snapQuaternion(this.frame);
+  }
+
+  private syncPlayerSolid() {
+    const box = this.shattered > 0 ? { min: [0, -999, 0], max: [0, -999, 0] } : boxOf(this.player);
+    this.playerSolid.min = [...box.min] as Vec3;
+    this.playerSolid.max = [...box.max] as Vec3;
+  }
+
+  private updateCubes(dt: number) {
+    const world = this.chamber.world;
+    for (const cube of this.cubes) {
+      if (cube.carried) {
+        const eye = this.eye();
+        const forward = new Vector3(0, 0, -1).applyQuaternion(this.lookQuaternion());
+        const centre = eye.addScaledVector(forward, 3);
+        const pos = centre.addScaledVector(this.up, -CUBE_SIZE / 2);
+        cube.body.pos = pos.toArray() as Vec3;
+        cube.body.up = this.player.up;
+        continue;
+      }
+      if (this.riding(cube.body)) continue;
+      stepBody(
+        cube.body,
+        world,
+        { move: [0, 0, 0], jump: false },
+        dt,
+        (solid) => solid === cube.solid,
+      );
+      const box = boxOf(cube.body);
+      cube.solid.min = box.min;
+      cube.solid.max = box.max;
+      const c = boxCenter(box);
+      const { bounds } = this.chamber;
+      if (c.some((v, i) => v < bounds.min[i] - 24 || v > bounds.max[i] + 24)) this.resetCube(cube);
+    }
+  }
+
+  private resetCube(cube: Cube) {
+    cube.body.pos = [...cube.spawn.pos];
+    cube.body.up = cube.spawn.up;
+    cube.body.vel = [0, 0, 0];
+    cube.carried = false;
+    cube.solid.enabled = true;
+    const box = boxOf(cube.body);
+    cube.solid.min = box.min;
+    cube.solid.max = box.max;
+  }
+
+  private updatePlates() {
+    for (const plate of this.chamber.plates) {
+      const down =
+        (this.player.grounded && this.player.ground === plate.solid && this.shattered <= 0) ||
+        this.cubes.some(
+          (cube) => !cube.carried && cube.body.grounded && cube.body.ground === plate.solid,
+        );
+      const was = this.pressed.has(plate.id);
+      if (down === was) continue;
+      if (down) this.pressed.add(plate.id);
+      else this.pressed.delete(plate.id);
+      this.events.push({ type: 'plate', on: down });
+      for (const rotor of this.chamber.rotors)
+        if (rotor.trigger === plate.id && (down || rotor.returns))
+          this.startSwing(rotor, down ? rotor.quarters : -rotor.quarters);
+    }
+    for (const door of this.chamber.doors) {
+      const open = door.opensWith.every((id) => this.pressed.has(id));
+      const there = door.invert ? open : !open;
+      for (const solid of door.group.solids) solid.enabled = there;
+    }
+  }
+
+  isLaserOn(index: number) {
+    const laser = this.chamber.lasers[index];
+    return !(laser.offWith.length && laser.offWith.every((id) => this.pressed.has(id)));
+  }
+
+  /** Whether a door (or bridge) stands solid right now. */
+  isDoorThere(id: string) {
+    const door = this.chamber.doors.find((entry) => entry.id === id);
+    return door ? door.group.solids.every((solid) => solid.enabled) : false;
+  }
+
+  private updateHazards() {
+    this.chamber.lasers.forEach((laser, index) => {
+      if (!this.isLaserOn(index)) return;
+      if (overlaps(boxOf(this.player), laser.box)) this.shatter();
+      for (const cube of this.cubes)
+        if (!cube.carried && overlaps(boxOf(cube.body), laser.box)) {
+          this.events.push({
+            type: 'shatter',
+            at: boxCenter(boxOf(cube.body)),
+            colors: [PALETTE.accent, PALETTE.accent, 15],
+          });
+          this.resetCube(cube);
+        }
+    });
+  }
+
+  private shatter() {
+    const held = this.carried();
+    if (held) this.resetCube(held);
+    this.events.push({
+      type: 'shatter',
+      at: boxCenter(boxOf(this.player)),
+      colors: [4, 1, 14, 14, 4, 1],
+    });
+    this.shattered = RESPAWN_SECONDS;
+    this.syncPlayerSolid();
+  }
+
+  respawn() {
+    const { spawn } = this.chamber;
+    this.player.pos = [...spawn.pos];
+    this.player.up = spawn.up;
+    this.player.vel = [0, 0, 0];
+    this.player.grounded = false;
+    this.player.ground = null;
+    this.player.cooldown = 0;
+    this.frame.copy(frameQuaternion(spawn.up, spawn.facing));
+    this.view.copy(this.frame);
+    this.offset.set(0, 0, 0);
+    this.yaw = 0;
+    this.pitch = 0;
+    this.shattered = 0;
+    const held = this.carried();
+    if (held) this.resetCube(held);
+    this.syncPlayerSolid();
+    this.events.push({ type: 'respawn' });
+  }
+
+  // Turntables and hinges.
+
+  private startSwing(rotor: RotorSpec, quarters: number) {
+    if (this.swing) return;
+    const riders: Swing['riders'] = [];
+    const owns = (solid: Solid | null) => !!solid && rotor.group.solids.includes(solid);
+    if (this.player.grounded && owns(this.player.ground))
+      riders.push({ body: this.player, start: [...this.player.pos] });
+    for (const cube of this.cubes)
+      if (!cube.carried && cube.body.grounded && owns(cube.body.ground))
+        riders.push({ body: cube.body, start: [...cube.body.pos], cube });
+    this.swing = {
+      rotor,
+      quarters,
+      elapsed: 0,
+      riders,
+      frameStart: riders.some((rider) => rider.body === this.player) ? this.frame.clone() : null,
+    };
+    this.events.push({ type: 'rotor' });
+  }
+
+  /** How far the swinging rotor has turned, in radians, for drawing it. */
+  swingAngle(rotorId: string) {
+    const swing = this.swing;
+    if (!swing || swing.rotor.id !== rotorId) return 0;
+    const t = Math.min(1, swing.elapsed / TURN_SECONDS);
+    const eased = t * t * (3 - 2 * t);
+    return eased * swing.quarters * (Math.PI / 2);
+  }
+
+  private updateSwing(dt: number) {
+    const swing = this.swing!;
+    swing.elapsed += dt;
+    const { rotor } = swing;
+    const angle = this.swingAngle(rotor.id);
+    const axis = unit((rotor.axis * 2) as Dir);
+    const spin = new Quaternion().setFromAxisAngle(axis, angle);
+    const pivot = new Vector3(...rotor.pivot);
+    for (const rider of swing.riders) {
+      const p = new Vector3(...rider.start).sub(pivot).applyQuaternion(spin).add(pivot);
+      rider.body.pos = p.toArray() as Vec3;
+      rider.body.vel = [0, 0, 0];
+    }
+    if (swing.frameStart) {
+      this.frame.copy(swing.frameStart).premultiply(spin);
+      this.view.copy(this.frame);
+      this.syncPlayerSolid();
+    }
+    if (swing.elapsed < TURN_SECONDS) return;
+    // Done: turn everything exactly.
+    const turn = aboutAxis(rotor.axis, swing.quarters);
+    for (const solid of rotor.group.solids) {
+      const box = rotateBox(solid, rotor.pivot, turn);
+      solid.min = box.min;
+      solid.max = box.max;
+      solid.studs = rotateStuds(solid.studs, turn);
+    }
+    this.rotorPieces.set(
+      rotor.id,
+      (this.rotorPieces.get(rotor.id) ?? []).map((piece) => {
+        const box = rotateBox(piece, rotor.pivot, turn);
+        return { ...piece, min: box.min, max: box.max, face: turnDir(turn, piece.face) };
+      }),
+    );
+    for (const rider of swing.riders) {
+      rider.body.pos = rotateAbout(rider.start, rotor.pivot, turn);
+      rider.body.up = turnDir(turn, rider.body.up);
+      rider.body.vel = [0, 0, 0];
+      rider.body.grounded = false;
+      if (rider.cube) {
+        const box = boxOf(rider.body);
+        rider.cube.solid.min = box.min;
+        rider.cube.solid.max = box.max;
+      }
+    }
+    if (swing.frameStart) {
+      this.frame.copy(swing.frameStart).premultiply(turnQuaternion(turn));
+      snapQuaternion(this.frame);
+      this.view.copy(this.frame);
+    }
+    this.rotorQuarters.set(rotor.id, (this.rotorQuarters.get(rotor.id) ?? 0) + swing.quarters);
+    this.swing = null;
+    this.revision++;
+    this.syncPlayerSolid();
+  }
+
+  // The pocket.
+
+  selectSlot(index: number) {
+    if (index >= 0 && index < POCKET_KINDS.length) this.slot = index;
+  }
+
+  get kind(): PocketKind {
+    return POCKET_KINDS[this.slot];
+  }
+
+  private updatePocket(controls: Controls) {
+    if (controls.cycle) {
+      const available = POCKET_KINDS.map((kind, index) => ({ kind, index })).filter(
+        ({ kind }) => this.pocket[kind] > 0 || this.placed.some((p) => p.kind === kind),
+      );
+      if (available.length) {
+        const at = Math.max(
+          0,
+          available.findIndex(({ index }) => index === this.slot),
+        );
+        const next = (at + Math.sign(controls.cycle) + available.length) % available.length;
+        this.slot = available[next].index;
+      }
+    }
+    if (controls.recall && this.placed.length) this.recall();
+
+    const held = this.carried();
+    this.ghost = held ? null : this.aim();
+    if (held) {
+      if (controls.place || controls.grab) this.drop(held);
+      return;
+    }
+    if (controls.grab) {
+      const hit = this.aimHit;
+      const cube = hit && this.cubes.find((entry) => entry.solid === hit.solid);
+      const placed = hit && this.placed.find((entry) => entry.solid === hit.solid);
+      if (cube) {
+        cube.carried = true;
+        cube.solid.enabled = false;
+        this.events.push({ type: 'grab' });
+      } else if (placed) {
+        this.pickUp(placed);
+      } else this.events.push({ type: 'deny' });
+    }
+    if (controls.place) {
+      const ghost = this.ghost;
+      if (ghost?.valid && this.pocket[ghost.kind] > 0) {
+        const solid = this.chamber.world.add(ghost.box.min, ghost.box.max, ghost.studs, 'pocket');
+        this.placed.push({ kind: ghost.kind, solid, pieces: ghost.pieces, key: ++this.placeKey });
+        this.pocket[ghost.kind]--;
+        this.revision++;
+        this.events.push({ type: 'place' });
+      } else this.events.push({ type: 'deny' });
+    }
+  }
+
+  private pickUp(placed: PlacedPocket) {
+    this.chamber.world.remove(placed.solid);
+    this.placed.splice(this.placed.indexOf(placed), 1);
+    this.pocket[placed.kind]++;
+    this.revision++;
+    this.events.push({ type: 'pickup' });
+    this.dropRidersOf(placed.solid);
+  }
+
+  /** Every pocket brick back in the pocket at once: no puzzle can be left unsolvable. */
+  recall() {
+    for (const placed of [...this.placed]) {
+      this.chamber.world.remove(placed.solid);
+      this.pocket[placed.kind]++;
+      this.dropRidersOf(placed.solid);
+    }
+    this.placed.length = 0;
+    this.revision++;
+    this.events.push({ type: 'recall' });
+  }
+
+  private dropRidersOf(solid: Solid) {
+    for (const body of [this.player, ...this.cubes.map((cube) => cube.body)])
+      if (body.ground === solid) {
+        body.grounded = false;
+        body.ground = null;
+      }
+  }
+
+  private drop(cube: Cube) {
+    const body = cube.body;
+    const box = boxOf(body);
+    if (!this.chamber.world.fits(box, (solid) => solid === cube.solid)) {
+      this.events.push({ type: 'deny' });
+      return;
+    }
+    cube.carried = false;
+    cube.solid.enabled = true;
+    cube.solid.min = box.min;
+    cube.solid.max = box.max;
+    body.vel = [...this.player.vel];
+    body.grounded = false;
+    body.cooldown = 0;
+    cube.view.copy(frameQuaternion(body.up, cube.spawn.facing));
+    this.events.push({ type: 'drop' });
+  }
+
+  /** What the crosshair is on, and the pocket brick it would place there. */
+  private aim(): Ghost | null {
+    this.aimHit = null;
+    if (this.shattered > 0) return null;
+    const forward =
+      this.aimDirection?.clone() ?? new Vector3(0, 0, -1).applyQuaternion(this.lookQuaternion());
+    const eye = this.eye();
+    const origin = this.aimOrigin ?? eye;
+    const hit = this.chamber.world.raycast(
+      origin.toArray(),
+      forward.toArray(),
+      PLAYER.reach + origin.distanceTo(eye),
+      (solid) => solid === this.playerSolid,
+    );
+    if (!hit || eye.distanceTo(new Vector3(...hit.point)) > PLAYER.reach + 0.5) return null;
+    this.aimHit = hit;
+    const kind = this.kind;
+    if (this.pocket[kind] <= 0) return null;
+    const isStatic =
+      hit.solid.owner === 'chamber' ||
+      hit.solid.owner === 'pocket' ||
+      hit.solid.owner.startsWith('rotor:');
+    if (!isStatic || !hasStuds(hit.solid, hit.face)) return null;
+    const ghost = pocketGhost(
+      kind,
+      hit.solid,
+      hit.face,
+      hit.point,
+      this.player.up,
+      forward.toArray() as Vec3,
+    );
+    const blocked =
+      !this.chamber.world.fits(ghost.box) ||
+      this.chamber.lasers.some(
+        (laser, index) => this.isLaserOn(index) && overlaps(laser.box, ghost.box),
+      ) ||
+      overlaps(ghost.box, this.chamber.exit);
+    ghost.valid = !blocked;
+    return ghost;
+  }
+}
+
+/**
+ * Where a pocket brick goes on a studded face. A bracket stands out from the face two studs and
+ * carries its studs across it, facing the player's up (a step) or, on the floor, facing back at
+ * the player (a little wall to walk up). Plates and tiles lie flat on the face, long side away
+ * from the player.
+ */
+export function pocketGhost(
+  kind: PocketKind,
+  solid: Solid,
+  face: Dir,
+  point: Vec3,
+  up: Dir,
+  forward: Vec3,
+): Ghost {
+  const n = axisOf(face);
+  const s = signOf(face);
+  const plane = facePlane(solid, face);
+  const min: Vec3 = [0, 0, 0];
+  const max: Vec3 = [0, 0, 0];
+  const span = (axis: number, centre: number, size: number) => {
+    const lo = size % 2 === 0 ? Math.round(centre) - size / 2 : Math.floor(centre) - (size - 1) / 2;
+    min[axis] = lo;
+    max[axis] = lo + size;
+  };
+  if (kind === 'bracket') {
+    const studsFace: Dir =
+      axisOf(up) !== n
+        ? up
+        : nearestDir(
+            forward.map((v) => -v),
+            n,
+          );
+    const t = axisOf(studsFace);
+    const w = across(n).find((axis) => axis !== t)!;
+    min[n] = s > 0 ? plane : plane - 2;
+    max[n] = s > 0 ? plane + 2 : plane;
+    span(w, point[w], 2);
+    // On a narrow stud strip the ledge sits flush with the strip's edge; on a wide face, on
+    // the nearest whole stud.
+    const narrow = solid.max[t] - solid.min[t] <= 1.21;
+    const top = narrow
+      ? signOf(studsFace) > 0
+        ? solid.max[t]
+        : solid.min[t]
+      : Math.round(point[t] / 0.4) * 0.4;
+    if (signOf(studsFace) > 0) {
+      min[t] = top - 0.4;
+      max[t] = top;
+    } else {
+      min[t] = top;
+      max[t] = top + 0.4;
+    }
+    const box = { min, max };
+    return {
+      kind,
+      box,
+      pieces: fillPieces(min, max, studsFace, { color: PALETTE.pocket }),
+      valid: true,
+      studs: bit(studsFace),
+    };
+  }
+  const long = axisOf(nearestDir(forward, n));
+  const short = across(n).find((axis) => axis !== long)!;
+  min[n] = s > 0 ? plane : plane - 0.4;
+  max[n] = s > 0 ? plane + 0.4 : plane;
+  span(long, point[long], 4);
+  span(short, point[short], 2);
+  const smooth = kind === 'tile';
+  const box = { min, max };
+  return {
+    kind,
+    box,
+    pieces: fillPieces(min, max, face, {
+      color: smooth ? PALETTE.smooth : PALETTE.pocket,
+      finish: smooth ? 'smooth' : 'studs',
+    }),
+    valid: true,
+    studs: smooth ? 0 : bit(face),
+  };
+}
