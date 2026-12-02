@@ -50,6 +50,6 @@ Rules the registry and the tests enforce, whoever edits an example:
   in detail (piece count, board size, windows, roof profile, brick IDs). Update those tests when
   you change it.
 - **Physics and instructions.** The full gravity solve runs up to `getPhysicsLimits().maxPieces`:
-  1,000 pieces on the built-in simplex (the tests), 4,000 on HiGHS (the workshop and Claude);
-  above that only tipping is checked. Examples under 2,500 pieces also run through the building
+  4,000 pieces on HiGHS, which the tests (`highs.test-setup.ts`), the workshop and Claude all use,
+  and 1,000 on the built-in simplex; above that only tipping is checked. Examples under 2,500 pieces also run through the building
   instructions tests.

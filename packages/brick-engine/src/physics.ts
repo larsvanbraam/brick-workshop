@@ -295,10 +295,13 @@ const highsSolvers = new WeakSet<LinearSolver>();
 
 /**
  * Swaps the static solver, such as for createHighsSolver; null restores the built-in pure
- * JavaScript simplex. Every answer is still checked against its forces and moments.
+ * JavaScript simplex. Every answer is still checked against its forces and moments. Returns the
+ * solver it replaced, so a caller can put it back.
  */
-export function setLinearSolver(next: LinearSolver | null): void {
+export function setLinearSolver(next: LinearSolver | null): LinearSolver {
+  const previous = linearSolver;
   linearSolver = next ?? simplexSolver;
+  return previous;
 }
 
 /**

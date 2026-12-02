@@ -1,6 +1,6 @@
 /** Pieces, boards and part lists the engine's test files share. */
-import { EXAMPLES, PARTS } from './index.ts';
-import type { Assembly, Brick } from './index.ts';
+import { EXAMPLES, PARTS, setLinearSolver } from './index.ts';
+import type { Assembly, Brick, LinearSolver } from './index.ts';
 
 export const empty: Assembly = { name: 'Test', bricks: [] };
 export const base: Brick = { id: 'base', partId: '3001', color: 4, x: 0, y: 0, z: 0, rotation: 0 };
@@ -12,12 +12,17 @@ export const boardFor = (part: { width: number; depth: number }) =>
 /** The large museum takes too long to check piece by piece, so these tests use the smaller builds. */
 export const SMALL_EXAMPLES = EXAMPLES.filter((example) => example.expectedPieceCount < 2500);
 /**
- * Examples whose gravity the built-in simplex solves slowly where HiGHS takes well under a
- * second: the Jail Tower (minutes, on its thin hollow walls and two-layer deck) and the Wishing
- * Well (15 to 30 s). The quick tests leave them out; physics-solver.slow.test.ts solves them with
- * HiGHS, as the workshop does.
+ * Runs `check` with another static solver, null for the built-in simplex, and puts the one in
+ * use back afterwards. The tests otherwise solve with HiGHS (highs.test-setup.ts).
  */
-export const SIMPLEX_SLOW_EXAMPLES: ReadonlySet<string> = new Set(['jail-tower', 'wishing-well']);
+export function withSolver<T>(solver: LinearSolver | null, check: () => T): T {
+  const previous = setLinearSolver(solver);
+  try {
+    return check();
+  } finally {
+    setLinearSolver(previous);
+  }
+}
 export const architecturalExpansionIds = [
   '3193a',
   '3192a',

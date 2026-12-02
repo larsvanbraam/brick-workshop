@@ -18,8 +18,8 @@ import type { Assembly, Brick, LinearSolution } from './index';
 import {
   empty,
   base,
-  SIMPLEX_SLOW_EXAMPLES,
   SMALL_EXAMPLES,
+  withSolver,
   architecturalExpansionIds,
   finishingAndRoundIds,
 } from './test-fixtures.ts';
@@ -518,7 +518,10 @@ describe('physical feasibility', () => {
     };
     expect(tower.bricks.length).toBeGreaterThan(MAX_PHYSICS_PIECES);
     expect(validateAssembly(tower)).toEqual([]);
-    const skipped = assessPhysicalFeasibility(tower, { estimateMissingMasses: true });
+    // The tests solve with HiGHS; the built-in simplex has the lower limit, which is cheaper to pass.
+    const skipped = withSolver(null, () =>
+      assessPhysicalFeasibility(tower, { estimateMissingMasses: true }),
+    );
     expect(skipped).toMatchObject({ status: 'unknown', gravity: 'not-assessed' });
     expect(skipped.reasons[0]).toContain(`${MAX_PHYSICS_PIECES} pieces solved together`);
   });
@@ -569,18 +572,17 @@ describe('shaped and carried pieces in the static solver', () => {
     expect(report.gravity).not.toBe('not-assessed');
     expect(report.masses.map(({ brickId }) => brickId)).toEqual(['bracket', 'plate']);
   });
-  // The examples the built-in simplex solves slowly are solved with HiGHS in
-  // physics-solver.slow.test.ts.
-  it.each(SMALL_EXAMPLES.filter(({ id }) => !SIMPLEX_SLOW_EXAMPLES.has(id)))(
+  // Larger examples take seconds each to solve; physics-solver.slow.test.ts covers them.
+  it.each(
+    SMALL_EXAMPLES.filter(({ expectedPieceCount }) => expectedPieceCount <= MAX_PHYSICS_PIECES),
+  )(
     'assesses gravity for the $name example',
     ({ id }) => {
-      const assembly = createExampleAssembly(id);
-      const report = assessPhysicalFeasibility(assembly, { estimateMissingMasses: true });
-      // Past the solver's cap only tipping is decided; nothing may tip.
-      if (assembly.bricks.length > MAX_PHYSICS_PIECES) {
-        expect(report.gravity).toBe('not-assessed');
-        expect(report.groundedGroups.some((group) => group.tips)).toBe(false);
-      } else expect(['balanced', 'requires-clutch']).toContain(report.gravity);
+      const report = assessPhysicalFeasibility(createExampleAssembly(id), {
+        estimateMissingMasses: true,
+      });
+      expect(['balanced', 'requires-clutch']).toContain(report.gravity);
+      expect(report.overloadedConnections).toHaveLength(0);
     },
     60_000,
   );
@@ -736,7 +738,7 @@ describe('solving a build part by part', () => {
 
   it('solves again only the parts an edit changed', () => {
     let calls = 0;
-    setLinearSolver((program) => {
+    const previous = setLinearSolver((program) => {
       calls += 1;
       return (lpSolver as unknown as SolverAPI).Solve(program, 1e-10) as unknown as LinearSolution;
     });
@@ -761,7 +763,7 @@ describe('solving a build part by part', () => {
       expect(assessPhysicalFeasibility(moved, options).gravity).toBe('balanced');
       expect(calls).toBe(1);
     } finally {
-      setLinearSolver(null);
+      setLinearSolver(previous);
     }
   });
 });

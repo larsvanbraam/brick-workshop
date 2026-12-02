@@ -1,19 +1,16 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
-import highsLoader from 'highs';
+import { describe, expect, it } from 'vite-plus/test';
 import {
   EXAMPLES,
   MAX_HIGHS_PHYSICS_PIECES,
   MAX_PHYSICS_PIECES,
   assessPhysicalFeasibility,
   createExampleAssembly,
-  createHighsSolver,
   evaluateAssemblyPolicy,
   getPhysicsLimits,
   primePhysicalAssessment,
-  setLinearSolver,
 } from './index.ts';
 import type { Assembly, PhysicalOptions } from './index.ts';
-import { SIMPLEX_SLOW_EXAMPLES } from './test-fixtures.ts';
+import { withSolver } from './test-fixtures.ts';
 
 const SMALL_EXAMPLES = EXAMPLES.filter((example) => example.expectedPieceCount < 2500);
 /**
@@ -42,12 +39,6 @@ const overhang = (arms: number): Assembly => ({
 });
 
 describe('HiGHS static solver', () => {
-  let highs: Awaited<ReturnType<typeof highsLoader>>;
-  beforeAll(async () => {
-    highs = await highsLoader();
-  });
-  afterAll(() => setLinearSolver(null));
-
   it.each([
     // Past its own limit the simplex only decides tipping, so larger builds are not compared.
     ...SMALL_EXAMPLES.filter(
@@ -63,9 +54,7 @@ describe('HiGHS static solver', () => {
     'matches the built-in simplex on $name',
     ({ build }) => {
       const assembly = build();
-      setLinearSolver(null);
-      const simplex = assessPhysicalFeasibility(fresh(assembly), options);
-      setLinearSolver(createHighsSolver(highs));
+      const simplex = withSolver(null, () => assessPhysicalFeasibility(fresh(assembly), options));
       const fast = assessPhysicalFeasibility(fresh(assembly), options);
       expect(fast).toMatchObject({
         status: simplex.status,
@@ -82,10 +71,8 @@ describe('HiGHS static solver', () => {
 });
 
 describe('the static solve limits', () => {
-  afterAll(() => setLinearSolver(null));
-  it('lets HiGHS solve builds the built-in simplex leaves to tipping', async () => {
-    expect(getPhysicsLimits().maxPieces).toBe(MAX_PHYSICS_PIECES);
-    setLinearSolver(createHighsSolver(await highsLoader()));
+  it('lets HiGHS solve builds the built-in simplex leaves to tipping', () => {
+    expect(withSolver(null, getPhysicsLimits).maxPieces).toBe(MAX_PHYSICS_PIECES);
     expect(getPhysicsLimits().maxPieces).toBe(MAX_HIGHS_PHYSICS_PIECES);
     const larger = EXAMPLES.filter(
       ({ expectedPieceCount }) =>
@@ -96,31 +83,15 @@ describe('the static solve limits', () => {
       expect(['balanced', 'requires-clutch']).toContain(
         assessPhysicalFeasibility(createExampleAssembly(id), options).gravity,
       );
-    setLinearSolver(null);
-    expect(getPhysicsLimits().maxPieces).toBe(MAX_PHYSICS_PIECES);
   }, 60_000);
 
-  it('does not reuse an answer capped under another solver', async () => {
+  it('does not reuse an answer capped under another solver', () => {
     const assembly = createExampleAssembly('bakery');
-    setLinearSolver(null);
-    expect(assessPhysicalFeasibility(assembly, options).gravity).toBe('not-assessed');
-    setLinearSolver(createHighsSolver(await highsLoader()));
+    expect(withSolver(null, () => assessPhysicalFeasibility(assembly, options)).gravity).toBe(
+      'not-assessed',
+    );
     expect(assessPhysicalFeasibility(assembly, options).gravity).not.toBe('not-assessed');
   }, 60_000);
-});
-
-describe('the examples the simplex solves slowly, under HiGHS', () => {
-  afterAll(() => setLinearSolver(null));
-  it.each([...SIMPLEX_SLOW_EXAMPLES])(
-    'holds %s under gravity with every connection inside its limit',
-    async (id) => {
-      setLinearSolver(createHighsSolver(await highsLoader()));
-      const report = assessPhysicalFeasibility(createExampleAssembly(id), options);
-      expect(['balanced', 'requires-clutch']).toContain(report.gravity);
-      expect(report.overloadedConnections).toHaveLength(0);
-    },
-    60_000,
-  );
 });
 
 describe('physical checks run elsewhere', () => {

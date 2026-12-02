@@ -1,12 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vite-plus/test';
-import highsLoader from 'highs';
-import {
-  assessPhysicalFeasibility,
-  createExampleAssembly,
-  createHighsSolver,
-  setLinearSolver,
-  validateAssembly,
-} from './index.ts';
+import { describe, expect, it } from 'vite-plus/test';
+import { assessPhysicalFeasibility, createExampleAssembly, validateAssembly } from './index.ts';
 import type { Brick } from './index.ts';
 import { layTrack } from './examples/layout.ts';
 import { addSteamTrain, steamTrainLength } from './examples/steam-train.ts';
@@ -54,10 +47,6 @@ function standing(heading: Heading, wagons: number) {
 }
 
 describe('steam train', () => {
-  // The workshop solves with HiGHS; the built-in simplex is slow on a train coupled into one body.
-  beforeAll(async () => setLinearSolver(createHighsSolver(await highsLoader())));
-  afterAll(() => setLinearSolver(null));
-
   it('measures a train by its cars', () => {
     expect(steamTrainLength(0)).toBe(23);
     expect(steamTrainLength(2)).toBe(43);

@@ -24,10 +24,10 @@ Rules the registry and the tests enforce:
   island's corners, window counts, the wheel's facing, the roof's height profile, the parts it
   must use and its brick IDs. When you change it, update those tests to describe the new
   model.
-- **Physics.** The full gravity solve runs up to 1,000 pieces on the built-in simplex the tests
-  use (`MAX_PHYSICS_PIECES`) and 4,000 on HiGHS, which the workshop and Claude use
-  (`MAX_HIGHS_PHYSICS_PIECES`). Above the limit only tipping is checked, so the example gravity
-  test expects `not-assessed` past 1,000.
+- **Physics.** The full gravity solve runs up to 4,000 pieces on HiGHS, which the tests, the
+  workshop and Claude use (`MAX_HIGHS_PHYSICS_PIECES`), and 1,000 on the built-in simplex
+  (`MAX_PHYSICS_PIECES`). Above the limit only tipping is checked. The quick example gravity
+  test solves examples up to 1,000 pieces; `physics-solver.slow.test.ts` solves the larger ones.
 - **Instructions.** Examples under 2,500 pieces also run through the building instructions
   tests. Keep a single-subject scene (a house, a tower) under that, and give the subject at
   least two thirds of the pieces: scenery gets at most a third. A 500-piece tower on a 24-stud

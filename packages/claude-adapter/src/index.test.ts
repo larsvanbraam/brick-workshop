@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { MAX_BUILD_AREA, validateAssembly } from '@brick-workshop/engine';
+import { MAX_BUILD_AREA, MAX_HIGHS_PHYSICS_PIECES, validateAssembly } from '@brick-workshop/engine';
 import { BUILD_SYSTEM_PROMPT } from './runner.ts';
 import { MODEL_TOOLS, createBuilderSession, runClaudeBuild } from './index.ts';
 import type { ClaudeTransport } from './index.ts';
@@ -746,7 +746,10 @@ describe('headless Claude builder tools', () => {
     expect(session.runTool('brick_catalog', {})).toMatchObject({
       ok: true,
       data: {
-        capabilities: { insertFrames: { '60602': '60593' }, staticGravity: { maxPieces: 1000 } },
+        capabilities: {
+          insertFrames: { '60602': '60593' },
+          staticGravity: { maxPieces: MAX_HIGHS_PHYSICS_PIECES },
+        },
       },
     });
     const before = session.snapshot();

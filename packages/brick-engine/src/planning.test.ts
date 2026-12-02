@@ -7,6 +7,8 @@ import {
   explainConnection,
   findPlacementCandidates,
   placeBrick,
+  MAX_HIGHS_PHYSICS_CONTACT_VARIABLES,
+  MAX_HIGHS_PHYSICS_PIECES,
 } from './index';
 import type { Brick } from './index';
 
@@ -23,8 +25,8 @@ describe('connection-aware placement planning', () => {
       bricks: [{ ...base, partId: '3942c' }],
     });
     expect(capabilities.staticGravity).toEqual({
-      maxPieces: 1000,
-      maxContactVariables: 30000,
+      maxPieces: MAX_HIGHS_PHYSICS_PIECES,
+      maxContactVariables: MAX_HIGHS_PHYSICS_CONTACT_VARIABLES,
       withinPieceLimit: true,
       unsupportedPartIds: [],
       approximatedContactPartIds: ['3942c'],

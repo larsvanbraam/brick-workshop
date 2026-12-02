@@ -9,6 +9,7 @@ export default defineConfig({
       'packages/brick-game/src/**/*.test.ts',
       'apps/brick-island/src/**/*.test.ts',
     ],
+    setupFiles: ['./packages/brick-engine/src/highs.test-setup.ts'],
   },
   lint: {
     plugins: ['typescript', 'react'],
