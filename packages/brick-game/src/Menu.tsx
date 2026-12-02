@@ -62,6 +62,9 @@ export interface MenuProps {
   /** How loud the background piano plays. */
   music: MusicLevel;
   onMusic: (level: MusicLevel) => void;
+  /** How loud footsteps, engines and the animals play. */
+  sounds: MusicLevel;
+  onSounds: (level: MusicLevel) => void;
   /** One-stick controls for small children. */
   simpleControls: boolean;
   onSimpleControls: (on: boolean) => void;
@@ -398,6 +401,8 @@ export function Settings({
   onDistance,
   music,
   onMusic,
+  sounds,
+  onSounds,
   simpleControls,
   touchControls,
   onTouchControls,
@@ -453,6 +458,27 @@ export function Settings({
         </div>
       </div>
       <p className="note">Ambient piano while you play, following the day and the night.</p>
+      <div className="setting">
+        <span id="sounds-label">Sounds</span>
+        <div className="choices" role="radiogroup" aria-labelledby="sounds-label">
+          {(Object.keys(MUSIC_LEVELS) as MusicLevel[]).map((level) => (
+            <button
+              key={level}
+              type="button"
+              role="radio"
+              aria-checked={sounds === level}
+              className={sounds === level ? 'tab selected' : 'tab'}
+              onClick={() => onSounds(level)}
+            >
+              {MUSIC_LABELS[level]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="note">
+        Footsteps, engines and the animals about, heard from where they are: louder near, and to the
+        side they are on.
+      </p>
       <div className="setting">
         <span id="controls-label">Controls</span>
         <div className="choices" role="radiogroup" aria-labelledby="controls-label">

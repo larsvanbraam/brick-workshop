@@ -52,6 +52,7 @@ import { isTouchSetting, touchShown } from './touch-pad.ts';
 import type { TouchSetting } from './touch-pad.ts';
 import { PadPresses, isPadActive, readPads } from './gamepad.ts';
 import type { PadButton, PadState } from './gamepad.ts';
+import { mixer } from '@brick-workshop/audio/mixer';
 import { PAD_CLASS, moveFocus, pressFocused, scrollPanel, switchTab } from './pad-ui.ts';
 import {
   WORLD_VERSION,
@@ -59,6 +60,7 @@ import {
   loadDistance,
   loadHotbar,
   loadMusic,
+  loadSounds,
   loadSimpleControls,
   loadTouchControls,
   saveTouchControls,
@@ -72,6 +74,7 @@ import {
   saveDistance,
   saveHotbar,
   saveMusic,
+  saveSounds,
   saveSimpleControls,
   saveLocale,
   saveVoices,
@@ -92,8 +95,10 @@ import { MapStore, Minimap } from './Minimap.tsx';
 import { createVehicles, parkedVehicles, returnVehicles, vehicleAction } from './vehicles.ts';
 import {
   DEFAULT_MUSIC,
+  DEFAULT_SOUNDS,
   MENU_SHARE,
   MUSIC_LEVELS,
+  SOUND_LEVELS,
   STYLE_DWELL,
   STYLE_OF_BIOME,
   isMusicLevel,
@@ -613,6 +618,11 @@ function Game({
     return isMusicLevel(saved) ? saved : DEFAULT_MUSIC;
   });
   useEffect(() => saveMusic(musicLevel), [musicLevel]);
+  const [soundLevel, setSoundLevel] = useState<MusicLevel>(() => {
+    const saved = loadSounds();
+    return isMusicLevel(saved) ? saved : DEFAULT_SOUNDS;
+  });
+  useEffect(() => saveSounds(soundLevel), [soundLevel]);
   // Behind the title screen the camera looks slowly round, and turns back as the title leaves,
   // so play starts facing the way the save (or the start) did. Applied as a change each frame,
   // so a mouse moved while it turns back still counts.
@@ -695,6 +705,14 @@ function Game({
       ),
     [music, musicLevel, screen, speaking, voiceMode],
   );
+  // Footsteps, engines and chimes, and the world's sounds: softer in the menu, like the music, and
+  // the animals hush a little under a voice.
+  useEffect(() => {
+    const level =
+      SOUND_LEVELS[soundLevel] * (screen === 'menu' || screen === 'title' ? MENU_SHARE : 1);
+    mixer().setLevel('effects', level);
+    mixer().setLevel('world', level * (speaking && voiceMode !== 'off' ? 0.5 : 1));
+  }, [soundLevel, screen, speaking, voiceMode]);
   const [speech, setSpeech] = useState<{ id: string; name: string; text: string } | null>(null);
   /** How many lines each person has said, so they carry on from where they left off. */
   const [talkCounts] = useState(() => new Map<string, number>());
@@ -1255,6 +1273,8 @@ function Game({
     onDistance: setDistanceName,
     music: musicLevel,
     onMusic: setMusicLevel,
+    sounds: soundLevel,
+    onSounds: setSoundLevel,
     simpleControls,
     onSimpleControls: setSimpleControls,
     touchControls,

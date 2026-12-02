@@ -9,6 +9,16 @@ export const DEFAULT_MUSIC: MusicLevel = 'normal';
 export const isMusicLevel = (name: unknown): name is MusicLevel =>
   typeof name === 'string' && Object.hasOwn(MUSIC_LEVELS, name);
 
+/**
+ * How loud everything but the music and the voices plays at each setting: footsteps, engines,
+ * chimes and the world's own sounds (animals calling).
+ */
+export const SOUND_LEVELS = { off: 0, quiet: 0.45, normal: 1 } as const satisfies Record<
+  MusicLevel,
+  number
+>;
+export const DEFAULT_SOUNDS: MusicLevel = 'normal';
+
 /** In the menu the music carries on, softer, under the buttons. */
 export const MENU_SHARE = 0.5;
 

@@ -15,6 +15,14 @@
     "./voice": {
       "types": "./src/voice.ts",
       "import": "./src/voice.ts"
+    },
+    "./mixer": {
+      "types": "./src/mixer.ts",
+      "import": "./src/mixer.ts"
+    },
+    "./calls": {
+      "types": "./src/calls.ts",
+      "import": "./src/calls.ts"
     }
   },
   "scripts": {

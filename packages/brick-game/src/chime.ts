@@ -4,6 +4,8 @@
  * going on and a fanfare when a job is done.
  */
 
+import { mixer } from '@brick-workshop/audio/mixer';
+
 export type Chime = 'start' | 'pick' | 'all' | 'place' | 'done' | 'siren' | 'splash' | 'clang';
 
 /** Notes for each, as semitones above C5, and how long each note lasts in seconds. */
@@ -19,12 +21,11 @@ const TUNES: Record<Chime, { notes: readonly number[]; step: number; wave: Oscil
   clang: { notes: [-17, -16, -17], step: 0.12, wave: 'square' },
 };
 
-let context: AudioContext | null = null;
-
 export function chime(kind: Chime) {
   try {
-    context ??= new AudioContext();
-    const audio = context;
+    const audio = mixer().wake();
+    const output = mixer().bus('effects');
+    if (!audio || !output) return;
     const { notes, step, wave } = TUNES[kind];
     const start = audio.currentTime + 0.01;
     notes.forEach((note, index) => {
@@ -36,7 +37,7 @@ export function chime(kind: Chime) {
       gain.gain.setValueAtTime(0, at);
       gain.gain.linearRampToValueAtTime(0.08, at + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, at + step * 1.8);
-      oscillator.connect(gain).connect(audio.destination);
+      oscillator.connect(gain).connect(output);
       oscillator.start(at);
       oscillator.stop(at + step * 2);
     });

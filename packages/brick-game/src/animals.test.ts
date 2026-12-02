@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { CALLS } from '@brick-workshop/audio/calls';
 import { ANIMAL_PARTS } from '@brick-workshop/render/animal-parts';
-import { ANIMAL_WORDS, SPECIES, pettable, wildlifeOf } from './animals.ts';
+import { ANIMAL_WORDS, SPECIES, callOf, pettable, wildlifeOf } from './animals.ts';
 import { NOISE_WORLD } from './world/noise-world.ts';
 import { Terrain } from './world/terrain.ts';
 
@@ -34,5 +35,21 @@ describe('petting', () => {
       expect(pettable(kind)).toBe(true);
       expect(ANIMAL_WORDS[kind.name].nl).toBeTruthy();
     }
+  });
+});
+
+describe('calls', () => {
+  it('give every animal a call of its own kind, a little higher or lower for each one', () => {
+    for (const kind of Object.values(SPECIES)) {
+      const call = callOf(kind, 12345)!;
+      expect(CALLS[call.name], kind.name).toBeDefined();
+      expect(call.pitch).toBeGreaterThanOrEqual(0.9);
+      expect(call.pitch).toBeLessThanOrEqual(1.12);
+      expect(callOf(kind, 12345)).toEqual(call);
+    }
+    const pitches = new Set(
+      Array.from({ length: 20 }, (_, seed) => callOf(SPECIES.cow, seed)!.pitch),
+    );
+    expect(pitches.size).toBeGreaterThan(15);
   });
 });

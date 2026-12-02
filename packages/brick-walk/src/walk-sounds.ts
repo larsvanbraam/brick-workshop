@@ -1,3 +1,5 @@
+import { mixer } from '@brick-workshop/audio/mixer';
+
 /**
  * Plastic clicks for the walking minifigure, synthesised with Web Audio so no sound files ship:
  * a heel-and-toe tick for each footstep, a snap for a jump (a brick pulled off its studs) and a
@@ -14,26 +16,13 @@ export class WalkSounds {
   /** Starts audio; call from a key press or click, as browsers only allow sound after one. */
   wake() {
     if (!this.enabled) return;
-    if (!this.context) {
-      const Context =
-        window.AudioContext ??
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Context) return;
-      try {
-        this.context = new Context();
-      } catch {
-        return;
-      }
-      this.output = this.context.createGain();
-      this.output.gain.value = 1.4;
-      this.output.connect(this.context.destination);
-      // A quarter second of white noise, reused by every burst.
-      const length = Math.floor(this.context.sampleRate / 4);
-      this.noise = this.context.createBuffer(1, length, this.context.sampleRate);
-      const data = this.noise.getChannelData(0);
-      for (let index = 0; index < length; index++) data[index] = Math.random() * 2 - 1;
-    }
-    if (this.context.state === 'suspended') this.context.resume().catch(() => {});
+    const context = mixer().wake();
+    if (!context || this.output) return;
+    this.context = context;
+    this.output = context.createGain();
+    this.output.gain.value = 1.4;
+    this.output.connect(mixer().bus('effects')!);
+    this.noise = mixer().noise();
   }
 
   /** Mutes or unmutes; unmuting also starts audio. */
@@ -43,7 +32,7 @@ export class WalkSounds {
   }
 
   dispose() {
-    this.context?.close().catch(() => {});
+    this.output?.disconnect();
     this.context = null;
     this.output = null;
     this.noise = null;

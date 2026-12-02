@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { mixer } from '@brick-workshop/audio/mixer';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { BoxGeometry, EdgesGeometry, Frustum, Matrix4, Raycaster, Vector2, Vector3 } from 'three';
 import type { Camera, Color, Group, Object3D } from 'three';
@@ -24,7 +25,7 @@ import type { WandererSpec } from '@brick-workshop/npc/wanderers';
 import type { TalkLink } from '@brick-workshop/npc/talk';
 import { NPC_RADIUS, residentsOf, wanderRules } from './npcs.ts';
 import type { Addon } from './extension.ts';
-import { animalRules, farmAnimals, pettable, wildlifeOf } from './animals.ts';
+import { animalRules, callOf, farmAnimals, pettable, wildlifeOf } from './animals.ts';
 import type { Animal } from './animals.ts';
 import { Vehicles } from '@brick-workshop/vehicles/drive-view';
 import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
@@ -197,6 +198,7 @@ export function GameScene(props: GameSceneProps) {
         />
       ))}
       <FarLayer store={props.farChunks} shown={shown} />
+      <AudioListener />
       <WalkMode
         bricks={EMPTY}
         world={props.walkWorld}
@@ -755,6 +757,7 @@ function People({
       seed: beast.seed,
       rules: animalRules(terrain, buildArea, isLoaded, beast.pasture),
       pet: pettable(beast.species) ? beast.species.name : undefined,
+      call: callOf(beast.species, beast.seed),
     });
     const specs = [...keys].flatMap((key) => {
       const [x, z] = key.split(',').map(Number);
@@ -979,4 +982,15 @@ function Ghost({
       </lineSegments>
     </group>
   );
+}
+
+/** Hears the world's sounds from the camera: where it is and the way it looks. */
+function AudioListener() {
+  const camera = useThree((state) => state.camera);
+  const [facing] = useState(() => new Vector3());
+  useFrame(() => {
+    camera.getWorldDirection(facing);
+    mixer().setListener(camera.position, { x: facing.x, z: facing.z });
+  });
+  return null;
 }

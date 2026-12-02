@@ -1,3 +1,4 @@
+import { mixer } from '@brick-workshop/audio/mixer';
 import type { VehicleKind } from './vehicle';
 
 /**
@@ -24,21 +25,12 @@ export class DriveSounds {
   /** Starts audio; call from a key press or click, as browsers only allow sound after one. */
   wake() {
     if (!this.enabled) return;
-    if (!this.context) {
-      const Context =
-        window.AudioContext ??
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!Context) return;
-      try {
-        this.context = new Context();
-      } catch {
-        return;
-      }
-      this.output = this.context.createGain();
-      this.output.gain.value = 0.5;
-      this.output.connect(this.context.destination);
-    }
-    if (this.context.state === 'suspended') this.context.resume().catch(() => {});
+    const context = mixer().wake();
+    if (!context || this.output) return;
+    this.context = context;
+    this.output = context.createGain();
+    this.output.gain.value = 0.5;
+    this.output.connect(mixer().bus('effects')!);
   }
 
   setEnabled(enabled: boolean) {
@@ -49,7 +41,9 @@ export class DriveSounds {
 
   dispose() {
     this.stop();
-    this.context?.close().catch(() => {});
+    // Let the engine's fade finish before cutting it off.
+    const output = this.output;
+    if (output) setTimeout(() => output.disconnect(), 900);
     this.context = null;
     this.output = null;
   }
@@ -79,12 +73,8 @@ export class DriveSounds {
     let chop: GainNode | null = null;
     if (kind === 'helicopter') {
       // The rotor's chop: noise through a low band, pulsed by a slow oscillator.
-      const length = context.sampleRate;
-      const buffer = context.createBuffer(1, length, context.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let index = 0; index < length; index++) data[index] = Math.random() * 2 - 1;
       const noise = context.createBufferSource();
-      noise.buffer = buffer;
+      noise.buffer = mixer().noise();
       noise.loop = true;
       const band = context.createBiquadFilter();
       band.type = 'bandpass';

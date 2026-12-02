@@ -1,4 +1,5 @@
 import { Composer } from './composer.ts';
+import { mixer } from './mixer.ts';
 import type { Mood, Note, Style } from './composer.ts';
 
 export type { Mood, Style } from './composer.ts';
@@ -19,13 +20,13 @@ const TICK = 250;
 export class AmbientMusic {
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
+  private output: AudioNode | null = null;
   private notes: GainNode | null = null;
   private composer: Composer;
   /** The audio clock's time where the piece began. */
   private origin = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private volume = 0.7;
-  private suspendTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor({
     seed = Math.floor(Math.random() * 2 ** 31),
@@ -37,22 +38,19 @@ export class AmbientMusic {
 
   /** Starts the music, or carries on with it. */
   start() {
-    if (typeof AudioContext === 'undefined') return;
-    if (!this.context) this.build(new AudioContext());
-    this.update();
+    const context = mixer().wake();
+    if (context && !this.context) this.build(context);
   }
 
-  /** The loudness, 0 (silent and paused) to 1, faded to over `fade` seconds. */
+  /** The loudness, 0 (silent, and no notes are played) to 1, faded to over `fade` seconds. */
   setVolume(volume: number, fade = 1.5) {
     this.volume = Math.max(0, Math.min(1, volume));
     const { context, master } = this;
     if (context && master) {
       master.gain.cancelScheduledValues(context.currentTime);
       master.gain.setValueAtTime(master.gain.value, context.currentTime);
-      // A ramp rather than a curve, so a fade out really reaches silence before the pause.
       master.gain.linearRampToValueAtTime(this.volume, context.currentTime + fade);
     }
-    this.update(fade);
   }
 
   /** Day or night; takes effect from the chord after the one playing. */
@@ -67,16 +65,14 @@ export class AmbientMusic {
 
   dispose() {
     if (this.timer) clearInterval(this.timer);
-    if (this.suspendTimer) clearTimeout(this.suspendTimer);
-    document.removeEventListener('visibilitychange', this.visibility);
-    this.unlisten();
-    void this.context?.close();
+    this.timer = null;
+    this.output?.disconnect();
     this.context = null;
   }
 
   private build(context: AudioContext) {
     this.context = context;
-    // Notes → a dry path and a long hall → the master volume → a gentle top cut.
+    // Notes → a dry path and a long hall → the master volume → a gentle top cut → the mixer.
     const notes = context.createGain();
     const dry = context.createGain();
     dry.gain.value = 0.55;
@@ -91,54 +87,26 @@ export class AmbientMusic {
     warmth.frequency.value = 4200;
     notes.connect(dry).connect(master);
     notes.connect(reverb).connect(wet).connect(master);
-    master.connect(warmth).connect(context.destination);
+    master.connect(warmth).connect(mixer().bus('music')!);
     master.gain.setTargetAtTime(this.volume, context.currentTime, 1);
     this.notes = notes;
     this.master = master;
+    this.output = warmth;
     this.origin = context.currentTime + 0.2;
     this.timer = setInterval(() => this.schedule(), TICK);
-    document.addEventListener('visibilitychange', this.visibility);
   }
 
   private schedule() {
     const { context, notes } = this;
     if (!context || !notes || context.state !== 'running') return;
     const now = context.currentTime - this.origin;
-    for (const note of this.composer.take(now + LOOKAHEAD))
+    const notesDue = this.composer.take(now + LOOKAHEAD);
+    // Silent: the piece moves on, unheard, and picks up where it has got to.
+    if (this.volume === 0) return;
+    for (const note of notesDue)
       // A note missed while the timer was held up is dropped, not played late in a burst.
       if (note.time > now - 0.05) play(context, notes, note, this.origin + note.time);
   }
-
-  /** Runs the audio clock only while there is something to hear. */
-  private update(fade = 0) {
-    const { context } = this;
-    if (!context) return;
-    if (this.suspendTimer) clearTimeout(this.suspendTimer);
-    this.suspendTimer = null;
-    const audible = this.volume > 0 && document.visibilityState !== 'hidden';
-    if (audible) {
-      if (context.state === 'suspended')
-        context.resume().then(this.unlisten, () => {
-          // Refused without a click or key: wait for one.
-        });
-      if (context.state !== 'running') this.listen();
-    } else
-      this.suspendTimer = setTimeout(
-        () => void context.suspend().catch(() => {}),
-        document.visibilityState === 'hidden' ? 0 : fade * 1000 + 100,
-      );
-  }
-
-  private readonly visibility = () => this.update();
-  private readonly unlock = () => this.update();
-  private listen() {
-    window.addEventListener('pointerdown', this.unlock);
-    window.addEventListener('keydown', this.unlock);
-  }
-  private readonly unlisten = () => {
-    window.removeEventListener('pointerdown', this.unlock);
-    window.removeEventListener('keydown', this.unlock);
-  };
 }
 
 /** A hall's echo: stereo noise dying away over `seconds`, darker as it fades. */

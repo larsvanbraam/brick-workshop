@@ -19,6 +19,10 @@
     "./talk": {
       "types": "./src/talk.ts",
       "import": "./src/talk.ts"
+    },
+    "./chorus": {
+      "types": "./src/chorus.ts",
+      "import": "./src/chorus.ts"
     }
   },
   "scripts": {
@@ -26,6 +30,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@brick-workshop/audio": "workspace:*",
     "@brick-workshop/engine": "workspace:*",
     "@brick-workshop/render": "workspace:*",
     "@brick-workshop/walk": "workspace:*"

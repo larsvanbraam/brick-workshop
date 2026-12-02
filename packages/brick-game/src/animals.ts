@@ -1,3 +1,5 @@
+import type { CallName } from '@brick-workshop/audio/calls';
+import type { AnimalCall } from '@brick-workshop/npc/chorus';
 import type { AnimalPart, Gait } from '@brick-workshop/npc/animal';
 import type { Temper, WanderRules } from '@brick-workshop/npc/wander';
 import { CHUNK } from './chunks.ts';
@@ -87,35 +89,47 @@ const WILD_LEASH = 12;
 const HERD_LEASH = 9;
 
 /**
- * What each kind is called and the sound it makes (English is the species name), and how it takes
- * being petted: most love it, a few do not and get away.
+ * What each kind is called and the sound it makes (English is the species name), how it takes
+ * being petted (most love it, a few do not and get away), and the call it is heard making.
  */
 export const ANIMAL_WORDS: Record<
   string,
-  { nl: string; sound: { en: string; nl: string }; mood: 'love' | 'hate' }
+  { nl: string; sound: { en: string; nl: string }; mood: 'love' | 'hate'; call: CallName }
 > = {
-  cow: { nl: 'koe', sound: { en: 'Moo!', nl: 'Boe!' }, mood: 'love' },
-  pig: { nl: 'varken', sound: { en: 'Oink!', nl: 'Knor!' }, mood: 'love' },
-  piglet: { nl: 'big', sound: { en: 'Oink!', nl: 'Knor!' }, mood: 'love' },
-  lamb: { nl: 'lammetje', sound: { en: 'Baa!', nl: 'Mè!' }, mood: 'love' },
-  goat: { nl: 'geit', sound: { en: 'Meh!', nl: 'Mè!' }, mood: 'love' },
-  chicken: { nl: 'kip', sound: { en: 'Cluck!', nl: 'Tok tok!' }, mood: 'love' },
-  horse: { nl: 'paard', sound: { en: 'Neigh!', nl: 'Hihihi!' }, mood: 'love' },
-  foal: { nl: 'veulen', sound: { en: 'Neigh!', nl: 'Hihihi!' }, mood: 'love' },
-  duckling: { nl: 'eendje', sound: { en: 'Quack!', nl: 'Kwak!' }, mood: 'love' },
-  rabbit: { nl: 'konijn', sound: { en: 'Squeak!', nl: 'Piep!' }, mood: 'love' },
-  fawn: { nl: 'hertenkalfje', sound: { en: 'Bleat!', nl: 'Mè!' }, mood: 'love' },
-  squirrel: { nl: 'eekhoorn', sound: { en: 'Chitter!', nl: 'Tsjirp!' }, mood: 'love' },
-  penguin: { nl: 'pinguïn', sound: { en: 'Honk!', nl: 'Toet!' }, mood: 'love' },
-  camel: { nl: 'kameel', sound: { en: 'Grumph!', nl: 'Bwoeh!' }, mood: 'love' },
-  crab: { nl: 'krab', sound: { en: 'Snip snip!', nl: 'Knip knip!' }, mood: 'hate' },
-  seagull: { nl: 'meeuw', sound: { en: 'Squawk!', nl: 'Krijs!' }, mood: 'hate' },
-  hedgehog: { nl: 'egel', sound: { en: 'Hiss!', nl: 'Sssst!' }, mood: 'hate' },
-  frog: { nl: 'kikker', sound: { en: 'Ribbit!', nl: 'Kwaak!' }, mood: 'hate' },
+  cow: { nl: 'koe', sound: { en: 'Moo!', nl: 'Boe!' }, mood: 'love', call: 'moo' },
+  pig: { nl: 'varken', sound: { en: 'Oink!', nl: 'Knor!' }, mood: 'love', call: 'oink' },
+  piglet: { nl: 'big', sound: { en: 'Oink!', nl: 'Knor!' }, mood: 'love', call: 'squeal' },
+  lamb: { nl: 'lammetje', sound: { en: 'Baa!', nl: 'Mè!' }, mood: 'love', call: 'baa' },
+  goat: { nl: 'geit', sound: { en: 'Meh!', nl: 'Mè!' }, mood: 'love', call: 'meh' },
+  chicken: { nl: 'kip', sound: { en: 'Cluck!', nl: 'Tok tok!' }, mood: 'love', call: 'cluck' },
+  horse: { nl: 'paard', sound: { en: 'Neigh!', nl: 'Hihihi!' }, mood: 'love', call: 'neigh' },
+  foal: { nl: 'veulen', sound: { en: 'Neigh!', nl: 'Hihihi!' }, mood: 'love', call: 'whinny' },
+  duckling: { nl: 'eendje', sound: { en: 'Quack!', nl: 'Kwak!' }, mood: 'love', call: 'quack' },
+  rabbit: { nl: 'konijn', sound: { en: 'Squeak!', nl: 'Piep!' }, mood: 'love', call: 'squeak' },
+  fawn: { nl: 'hertenkalfje', sound: { en: 'Bleat!', nl: 'Mè!' }, mood: 'love', call: 'bleat' },
+  squirrel: {
+    nl: 'eekhoorn',
+    sound: { en: 'Chitter!', nl: 'Tsjirp!' },
+    mood: 'love',
+    call: 'chitter',
+  },
+  penguin: { nl: 'pinguïn', sound: { en: 'Honk!', nl: 'Toet!' }, mood: 'love', call: 'honk' },
+  camel: { nl: 'kameel', sound: { en: 'Grumph!', nl: 'Bwoeh!' }, mood: 'love', call: 'grumph' },
+  crab: { nl: 'krab', sound: { en: 'Snip snip!', nl: 'Knip knip!' }, mood: 'hate', call: 'snip' },
+  seagull: { nl: 'meeuw', sound: { en: 'Squawk!', nl: 'Krijs!' }, mood: 'hate', call: 'squawk' },
+  hedgehog: { nl: 'egel', sound: { en: 'Hiss!', nl: 'Sssst!' }, mood: 'hate', call: 'hiss' },
+  frog: { nl: 'kikker', sound: { en: 'Ribbit!', nl: 'Kwaak!' }, mood: 'hate', call: 'ribbit' },
 };
 
 /** Whether the player can pet this kind: every one, though not every one likes it. */
 export const pettable = (kind: Species) => kind.name in ANIMAL_WORDS;
+
+/** The animal's call, a little higher or lower for each one (from its seed). */
+export function callOf(kind: Species, seed: number): AnimalCall | undefined {
+  const words = ANIMAL_WORDS[kind.name];
+  if (!words) return undefined;
+  return { name: words.call, pitch: 0.9 + random(seed * 31 + 7)() * 0.22 };
+}
 
 export interface Animal {
   id: string;

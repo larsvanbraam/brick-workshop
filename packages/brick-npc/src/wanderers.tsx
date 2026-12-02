@@ -13,6 +13,10 @@ import type { AnimalPart, AnimalRig, Gait } from './animal';
 import { WAVE_TIME, createWanderer, stepWanderer } from './wander';
 import type { Temper, WanderRules, Wanderer } from './wander';
 import { TALK_LEAVE, TALK_RANGE } from './talk';
+import { callFrom } from '@brick-workshop/audio/calls';
+import { mixer } from '@brick-workshop/audio/mixer';
+import { Chorus } from './chorus';
+import type { AnimalCall } from './chorus';
 import type { TalkLink } from './talk';
 
 /** What a wanderer looks like: a minifigure in an outfit, or an animal from its parts. */
@@ -42,6 +46,8 @@ export interface WandererSpec {
   talks?: boolean;
   /** The kind of animal this is, if the player can pet it (see `TalkLink.pets`). */
   pet?: string;
+  /** The animal's call: heard from where it stands now and then, and when it is petted. */
+  call?: AnimalCall;
 }
 
 /** Further than this from the player, in studs, they stand still and are not drawn. */
@@ -55,6 +61,7 @@ interface Person {
   home: number;
   talks: boolean;
   pet: boolean;
+  call?: AnimalCall;
 }
 
 /** How long someone keeps facing the player after a line, in seconds. */
@@ -117,6 +124,9 @@ export function Wanderers({
   }, []);
   const [group] = useState(() => new Group());
   const [people] = useState(() => new Map<string, Person>());
+  const [chorus] = useState(() => new Chorus());
+  /** The animal last heard being petted, so a pat calls once. */
+  const [petted] = useState(() => ({ id: null as string | null }));
   useEffect(() => {
     if (!models) return;
     const wanted = new Set(specs.map((spec) => spec.id));
@@ -126,6 +136,7 @@ export function Wanderers({
         people.delete(id);
         positions?.delete(id);
         talk?.pets.delete(id);
+        chorus.forget(id);
       }
     for (const spec of specs) {
       if (people.has(spec.id)) continue;
@@ -153,10 +164,11 @@ export function Wanderers({
         home: y,
         talks: spec.talks ?? (look.kind === 'minifig' || spec.pet !== undefined),
         pet: spec.pet !== undefined,
+        call: spec.call,
       });
       if (spec.pet !== undefined) talk?.pets.set(spec.id, spec.pet);
     }
-  }, [models, specs, people, group, world, positions, talk]);
+  }, [models, specs, people, group, world, positions, talk, chorus]);
   useEffect(
     () => () => {
       group.clear();
@@ -192,6 +204,18 @@ export function Wanderers({
       root.position.set(walker.x, walker.y, walker.z);
       root.rotation.y = npc.yaw;
       positions?.set(id, { x: walker.x, y: walker.y, z: walker.z });
+      if (person.call) {
+        const now = clock.elapsedTime;
+        const mouth = { x: walker.x, y: walker.y + 0.6, z: walker.z };
+        const { name, pitch, every } = person.call;
+        if (speaker && petted.id !== id) {
+          // Petted: it answers at once, happy or cross.
+          petted.id = id;
+          callFrom(mouth, name, { pitch });
+          chorus.called(id, now, every);
+        } else if (mixer().canHear(mouth) && chorus.due(id, now, every))
+          callFrom(mouth, name, { pitch, level: 0.8 });
+      }
       const motion = {
         stride: npc.stride,
         moved: npc.moved,
@@ -238,6 +262,7 @@ export function Wanderers({
       }
     }
     if (!talk) return;
+    if (talk.speaker !== petted.id) petted.id = null;
     talk.setNearby(nearby);
     // The speaker walked off, out of reach or out of the world: the conversation is over.
     if (talk.speaker && !speaking) talk.say(null);

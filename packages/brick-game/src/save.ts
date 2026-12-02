@@ -155,6 +155,10 @@ export const saveDistance = (name: string) => write('distance', name);
 export const loadMusic = () => read<string>('music');
 export const saveMusic = (name: string) => write('music', name);
 
+/** How loud the sounds play (footsteps, engines, animals), by the name picked in the settings. */
+export const loadSounds = () => read<string>('sounds');
+export const saveSounds = (name: string) => write('sounds', name);
+
 /** Whether the simple one-stick controls are on, for small children. */
 export const loadSimpleControls = () => read<boolean>('simpleControls');
 export const saveSimpleControls = (on: boolean) => write('simpleControls', on);

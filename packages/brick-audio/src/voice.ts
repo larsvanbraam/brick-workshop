@@ -7,6 +7,8 @@
  * click or key handler.
  */
 
+import { mixer } from './mixer.ts';
+
 /** How a voice speaks: either way of speaking reads the same traits. */
 export interface VoiceTraits {
   /** The voice's pitch, in hertz, where its sentences start. */
@@ -174,7 +176,6 @@ export function babble(
 export class Voices {
   private context: AudioContext | null = null;
   private output: GainNode | null = null;
-  private noise: AudioBuffer | null = null;
   private playing: AudioScheduledSourceNode[] = [];
   private done: (() => void) | null = null;
   private utterance: SpeechSynthesisUtterance | null = null;
@@ -227,7 +228,8 @@ export class Voices {
 
   dispose() {
     this.stop();
-    void this.context?.close();
+    this.output?.disconnect();
+    this.output = null;
     this.context = null;
   }
 
@@ -273,9 +275,9 @@ export class Voices {
   }
 
   private speakBabble(text: string, voice: VoiceTraits) {
-    if (typeof AudioContext === 'undefined') return this.finish();
-    const context = (this.context ??= new AudioContext());
-    void context.resume();
+    const context = mixer().wake();
+    if (!context) return this.finish();
+    this.context = context;
     if (!this.output) {
       // A gentle compressor keeps pops and loud vowels even, and a lowpass takes the buzz's edge.
       const compressor = context.createDynamicsCompressor();
@@ -285,7 +287,7 @@ export class Voices {
       soften.type = 'lowpass';
       soften.frequency.value = 3800;
       this.output = context.createGain();
-      this.output.connect(soften).connect(compressor).connect(context.destination);
+      this.output.connect(soften).connect(compressor).connect(mixer().bus('voices')!);
     }
     this.output.gain.value = this.volume * 0.9;
     const { syllables, length } = babble(text, voice);
@@ -302,7 +304,7 @@ export class Voices {
     const onset = syllable.onset ? 0.045 / voice.rate : 0;
     if (syllable.onset === 'hiss' || syllable.onset === 'pop') {
       const noise = context.createBufferSource();
-      noise.buffer = this.noiseBuffer(context);
+      noise.buffer = mixer().noise();
       const band = context.createBiquadFilter();
       band.type = syllable.onset === 'hiss' ? 'highpass' : 'bandpass';
       band.frequency.value = syllable.onset === 'hiss' ? 3500 : 1200 * voice.formants;
@@ -361,13 +363,5 @@ export class Voices {
     buzz.onended = () => {
       this.playing = this.playing.filter((source) => source !== buzz);
     };
-  }
-
-  private noiseBuffer(context: AudioContext) {
-    if (this.noise) return this.noise;
-    const buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let index = 0; index < data.length; index++) data[index] = Math.random() * 2 - 1;
-    return (this.noise = buffer);
   }
 }
