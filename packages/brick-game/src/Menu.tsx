@@ -22,6 +22,8 @@ import { MUSIC_LEVELS } from './music.ts';
 import type { MusicLevel } from './music.ts';
 import { MOTION_BLUR_LEVELS } from './motion-blur.ts';
 import type { MotionBlurLevel } from './motion-blur.ts';
+import { TILT_SHIFT_MODES } from './tilt-shift.ts';
+import type { TiltShiftSetting } from './tilt-shift.ts';
 import { Voices } from '@brick-workshop/audio/voice';
 import { LOCALES } from './locale.ts';
 import type { Locale } from './locale.ts';
@@ -70,6 +72,9 @@ export interface MenuProps {
   /** How strongly turning and moving the camera blurs the picture. */
   motionBlur: MotionBlurLevel;
   onMotionBlur: (level: MotionBlurLevel) => void;
+  /** Which part of the picture stays sharp, so the world looks like a model on a table. */
+  tiltShift: TiltShiftSetting;
+  onTiltShift: (setting: TiltShiftSetting) => void;
   /** One-stick controls for small children. */
   simpleControls: boolean;
   onSimpleControls: (on: boolean) => void;
@@ -401,6 +406,12 @@ const MOTION_BLUR_LABELS: Record<MotionBlurLevel, string> = {
   strong: 'Strong',
 };
 
+const TILT_SHIFT_LABELS: Record<TiltShiftSetting, string> = {
+  off: 'Off',
+  band: 'Band',
+  depth: 'Depth',
+};
+
 const VOICE_LABELS: Record<VoiceMode, string> = {
   simlish: 'Simlish',
   device: 'Spoken',
@@ -412,6 +423,8 @@ export function Settings({
   onDistance,
   motionBlur,
   onMotionBlur,
+  tiltShift,
+  onTiltShift,
   music,
   onMusic,
   sounds,
@@ -473,6 +486,27 @@ export function Settings({
       <p className="note">
         Smears the picture as the camera turns and moves, like a film camera. Near things, such as
         your minifigure, stay sharp.
+      </p>
+      <div className="setting">
+        <span id="tilt-label">Tilt-shift</span>
+        <div className="choices" role="radiogroup" aria-labelledby="tilt-label">
+          {TILT_SHIFT_MODES.map((setting) => (
+            <button
+              key={setting}
+              type="button"
+              role="radio"
+              aria-checked={tiltShift === setting}
+              className={tiltShift === setting ? 'tab selected' : 'tab'}
+              onClick={() => onTiltShift(setting)}
+            >
+              {TILT_SHIFT_LABELS[setting]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="note">
+        Softens part of the picture so the world looks like a model on a table. Band keeps a strip
+        across the middle sharp; Depth keeps whatever is as far away as your minifigure sharp.
       </p>
       <div className="setting">
         <span id="music-label">Music</span>

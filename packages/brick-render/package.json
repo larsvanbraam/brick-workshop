@@ -56,6 +56,10 @@
       "types": "./src/motion-blur.ts",
       "import": "./src/motion-blur.ts"
     },
+    "./tilt-shift": {
+      "types": "./src/tilt-shift.ts",
+      "import": "./src/tilt-shift.ts"
+    },
     "./part-thumbnails": {
       "types": "./src/part-thumbnails.ts",
       "import": "./src/part-thumbnails.ts"

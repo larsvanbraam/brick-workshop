@@ -1,5 +1,7 @@
 import { DEFAULT_MOTION_BLUR, MOTION_BLUR_LEVELS, isMotionBlurLevel } from './motion-blur.ts';
 import type { MotionBlurLevel } from './motion-blur.ts';
+import { DEFAULT_TILT_SHIFT, isTiltShiftSetting } from './tilt-shift.ts';
+import type { TiltShiftSetting } from './tilt-shift.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getPart } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
@@ -65,6 +67,7 @@ import {
   loadMusic,
   loadSounds,
   loadMotionBlur,
+  loadTiltShift,
   loadSimpleControls,
   loadTouchControls,
   saveTouchControls,
@@ -80,6 +83,7 @@ import {
   saveMusic,
   saveSounds,
   saveMotionBlur,
+  saveTiltShift,
   saveSimpleControls,
   saveLocale,
   saveVoices,
@@ -673,6 +677,11 @@ function Game({
     return isMotionBlurLevel(saved) ? saved : DEFAULT_MOTION_BLUR;
   });
   useEffect(() => saveMotionBlur(motionBlur), [motionBlur]);
+  const [tiltShift, setTiltShift] = useState<TiltShiftSetting>(() => {
+    const saved = loadTiltShift();
+    return isTiltShiftSetting(saved) ? saved : DEFAULT_TILT_SHIFT;
+  });
+  useEffect(() => saveTiltShift(tiltShift), [tiltShift]);
   // Behind the title screen the camera looks slowly round, and turns back as the title leaves,
   // so play starts facing the way the save (or the start) did. Applied as a change each frame,
   // so a mouse moved while it turns back still counts.
@@ -1328,6 +1337,8 @@ function Game({
     onSounds: setSoundLevel,
     motionBlur,
     onMotionBlur: setMotionBlur,
+    tiltShift,
+    onTiltShift: setTiltShift,
     simpleControls,
     onSimpleControls: setSimpleControls,
     touchControls,
@@ -1361,6 +1372,7 @@ function Game({
           gamepad={playing ? 'build' : 'off'}
           simpleControls={simpleControls}
           motionBlur={MOTION_BLUR_LEVELS[motionBlur]}
+          tiltShift={tiltShift}
           ghost={playing && game().building ? ghost : null}
           ghostValid={ghostValid}
           onAim={onAim}

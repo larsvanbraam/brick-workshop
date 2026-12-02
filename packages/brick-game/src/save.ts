@@ -163,6 +163,10 @@ export const saveSounds = (name: string) => write('sounds', name);
 export const loadMotionBlur = () => read<string>('motionBlur');
 export const saveMotionBlur = (name: string) => write('motionBlur', name);
 
+/** Which tilt-shift the picture gets, by the name picked in the settings. */
+export const loadTiltShift = () => read<string>('tiltShift');
+export const saveTiltShift = (name: string) => write('tiltShift', name);
+
 /** Whether the simple one-stick controls are on, for small children. */
 export const loadSimpleControls = () => read<boolean>('simpleControls');
 export const saveSimpleControls = (on: boolean) => write('simpleControls', on);

@@ -37,6 +37,7 @@ import { FarLayer, ShownChunks } from './FarView.tsx';
 import type { FarStore } from './FarView.tsx';
 import { CHUNK, chunkKey } from './chunks.ts';
 import type { WalkCamera, WalkProbe, WalkStart } from '@brick-workshop/walk/walk-view';
+import type { TiltShiftSetting } from './tilt-shift.ts';
 import { DebugHelpers, DebugProbe } from '@brick-workshop/render/scene-debug';
 import type { DebugOptions, DebugStore } from '@brick-workshop/render/scene-debug';
 import { CollisionBoxes, PlayerProbe } from './debug.tsx';
@@ -94,6 +95,8 @@ export interface GameSceneProps {
   simpleControls: boolean;
   /** How much of a frame's camera motion is smeared: 0 is none. */
   motionBlur: number;
+  /** Which part of the picture stays sharp as the rest softens, if any. */
+  tiltShift: TiltShiftSetting;
   ghost: Brick | null;
   ghostValid: boolean;
   onAim: (aim: Aim | null) => void;
@@ -187,6 +190,8 @@ export function GameScene(props: GameSceneProps) {
         volcano={props.volcano}
         glows={props.glows}
         motionBlur={props.motionBlur}
+        tiltShift={props.tiltShift}
+        probe={probe}
       />
       {[...chunks].map(([key, pieces]) => (
         <ChunkView

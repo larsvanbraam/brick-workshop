@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing';
+import { EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import {
   BackSide,
@@ -19,8 +19,18 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three';
-import { AMBIENT_OCCLUSION, createStudioEnvironment } from '@brick-workshop/render/cinematic-look';
+import {
+  AMBIENT_OCCLUSION,
+  DAYLIGHT,
+  VIGNETTE_OFFSET,
+  createStudioEnvironment,
+} from '@brick-workshop/render/cinematic-look';
 import { MotionBlurEffect } from '@brick-workshop/render/motion-blur';
+import { TiltShiftEffect } from '@brick-workshop/render/tilt-shift';
+import type { TiltShiftMode } from '@brick-workshop/render/tilt-shift';
+import { MINIFIG } from '@brick-workshop/walk/walk';
+import type { WalkProbe } from '@brick-workshop/walk/walk-view';
+import type { TiltShiftSetting } from './tilt-shift.ts';
 import { random } from './world/noise.ts';
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { SHADOW_INTERVAL, requestShadows, takeShadowRequest } from './shadows.ts';
@@ -130,6 +140,8 @@ export function GameStage({
   volcano,
   glows,
   motionBlur,
+  tiltShift,
+  probe,
 }: {
   /** The scene's frame: positions are centred on a board this size. */
   size: number;
@@ -143,6 +155,10 @@ export function GameStage({
   glows: Glows;
   /** How much of a frame's camera motion is smeared: 0 is none. */
   motionBlur: number;
+  /** Which part of the picture stays sharp as the rest softens, if any. */
+  tiltShift: TiltShiftSetting;
+  /** The walker, whom the depth tilt-shift keeps in focus. */
+  probe: { current: WalkProbe | null };
 }) {
   const { gl, scene, invalidate } = useThree();
   const rig = useMemo(() => {
@@ -354,9 +370,12 @@ export function GameStage({
       {/* No MSAA: at 4 samples it cost about 40% of a frame's GPU time, and the occlusion pass softens edges anyway. */}
       <EffectComposer multisampling={0}>
         <N8AO {...AMBIENT_OCCLUSION} quality="low" halfRes />
-        {/* Blurred before tone mapping, while bright light still smears as light. */}
+        {/* Both blurred before tone mapping, while bright light still spreads as light. */}
+        {tiltShift !== 'off' && <TiltShift key={tiltShift} mode={tiltShift} probe={probe} />}
         {motionBlur > 0 && <MotionBlur intensity={motionBlur} />}
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        {/* The studio's outdoor vignette; it shares the tone mapping's pass, so it costs next to nothing. */}
+        <Vignette offset={VIGNETTE_OFFSET} darkness={DAYLIGHT.vignette} />
       </EffectComposer>
     </>
   );
@@ -370,3 +389,35 @@ function MotionBlur({ intensity }: { intensity: number }) {
   effect.intensity = intensity;
   return <primitive object={effect} dispose={null} />;
 }
+
+/** Closest the depth tilt-shift focuses, so in first person it is not all the world that blurs. */
+const NEAREST_FOCUS = 6;
+/** How quickly the focus follows when the camera pulls in or out: a share per second. */
+const FOCUS_EASE = 6;
+
+/** Tilt-shift in the effect chain; in depth mode the focus follows the minifigure. */
+function TiltShift({ mode, probe }: { mode: TiltShiftMode; probe: { current: WalkProbe | null } }) {
+  const effect = useMemo(() => new TiltShiftEffect(mode), [mode]);
+  useEffect(() => () => effect.dispose(), [effect]);
+  const eased = useRef(0);
+  useFrame(({ camera }, delta) => {
+    if (mode !== 'depth') return;
+    const walker = probe.current?.walker;
+    // Through the middle of the figure (or of the vehicle it rides), not its feet.
+    const target = walker
+      ? Math.max(
+          NEAREST_FOCUS,
+          camera.position.distanceTo(
+            focusPoint.set(walker.x, walker.y + MINIFIG.eye * 0.6, walker.z),
+          ),
+        )
+      : NEAREST_FOCUS;
+    eased.current =
+      eased.current === 0
+        ? target
+        : eased.current + (target - eased.current) * Math.min(1, delta * FOCUS_EASE);
+    effect.focus = eased.current;
+  });
+  return <primitive object={effect} dispose={null} />;
+}
+const focusPoint = new Vector3();
