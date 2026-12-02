@@ -19,6 +19,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { EXAMPLES } from '@brick-workshop/engine';
 import { GENERATION_ENABLED } from './generation';
 import { Menu } from './Menu';
+import type { PartsListFormat } from './DetailsPanel';
 import type { MenuSection } from './Menu';
 import { SAVED_BUILDS_ENABLED } from './saved-builds';
 import brickLogo from './assets/brick-logo.svg';
@@ -71,7 +72,7 @@ export const AppHeader = memo(function AppHeader({
   detailsOpen: boolean;
   setDetailsOpen: Dispatch<SetStateAction<boolean>>;
   exportAssembly: (format: 'ldr' | 'json') => void;
-  exportParts: () => void;
+  exportParts: (format?: PartsListFormat) => void;
   openGeneration: (prompt?: string) => void;
   openShortcuts: () => void;
 }) {
@@ -236,7 +237,24 @@ export const AppHeader = memo(function AppHeader({
                   label: 'Parts list',
                   hint: '.json',
                   disabled: empty,
-                  onSelect: exportParts,
+                  onSelect: () => exportParts('json'),
+                },
+              ],
+            },
+            {
+              title: 'Buy the parts',
+              items: [
+                {
+                  label: 'BrickLink wanted list',
+                  hint: '.xml',
+                  disabled: empty,
+                  onSelect: () => exportParts('bricklink'),
+                },
+                {
+                  label: 'Rebrickable parts list',
+                  hint: '.csv',
+                  disabled: empty,
+                  onSelect: () => exportParts('rebrickable'),
                 },
               ],
             },

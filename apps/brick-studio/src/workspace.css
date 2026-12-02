@@ -1237,6 +1237,34 @@ kbd {
   gap: 10px;
   margin: 10px 0 6px;
 }
+.shop-card {
+  display: grid;
+  gap: 6px;
+}
+.shop-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shop-card > p {
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+.shop-notes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.shop-card a {
+  color: var(--green);
+  white-space: nowrap;
+}
+.shop-card a svg {
+  vertical-align: -1px;
+}
 .bom-list {
   display: grid;
 }

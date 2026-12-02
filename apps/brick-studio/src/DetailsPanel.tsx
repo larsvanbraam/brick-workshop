@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { Download, Trash2, Upload, X } from 'lucide-react';
+import { Download, ExternalLink, ShoppingCart, Trash2, Upload, X } from 'lucide-react';
 import {
   BUILD_AREA,
   MAX_HIGHS_PHYSICS_PIECES,
   COLORS,
   getPart,
   getPartColorStatus,
+  getShoppingList,
   resizeBuildArea,
 } from '@brick-workshop/engine';
 import type {
@@ -27,6 +28,9 @@ const CHECK_STATUS = {
 
 /** Board sizes offered for a build; the engine accepts any whole size in between. */
 export const BOARD_SIZES = [BUILD_AREA, 32, 48, 64, 96, 128];
+
+/** The parts list files: the full JSON report, a BrickLink wanted list and a Rebrickable CSV. */
+export type PartsListFormat = 'json' | 'bricklink' | 'rebrickable';
 
 export interface PhysicalSettings {
   useCatalogMasses: boolean;
@@ -80,7 +84,7 @@ export function DetailsPanel({
   onImportPhysics: (file?: File) => void;
   onClearPhysics: () => void;
   onImportEvidence: (file?: File) => void;
-  onExportParts: () => void;
+  onExportParts: (format: PartsListFormat) => void;
   onResize: (size: number) => void;
   onClose: () => void;
 }) {
@@ -95,6 +99,31 @@ export function DetailsPanel({
     [assembly, buildArea],
   );
   const colorOf = (id: number) => COLORS.find((entry) => entry.id === id);
+  const shopping = useMemo(
+    () => (tab === 'parts' ? getShoppingList(assembly, evidence) : []),
+    [tab, assembly, evidence],
+  );
+  const lotCount = (filter: (line: (typeof shopping)[number]) => boolean) =>
+    shopping.filter(filter).length;
+  const plural = (count: number, one: string, many: string) =>
+    `${count} ${count === 1 ? one : many}`;
+  const shopNotes = [
+    [
+      lotCount((line) => line.bricklinkColor === null),
+      (count: number) =>
+        `${plural(count, 'lot has', 'lots have')} no BrickLink colour and ${count === 1 ? 'is' : 'are'} left out of the wanted list.`,
+    ],
+    [
+      lotCount((line) => !line.partMatched),
+      (count: number) =>
+        `${plural(count, 'part number is', 'part numbers are')} LDraw's, not yet checked against BrickLink's catalogue; most match.`,
+    ],
+    [
+      lotCount((line) => !line.madeInColor),
+      (count: number) =>
+        `${plural(count, 'lot is', 'lots are')} not recorded as made in that colour, so may not be for sale.`,
+    ],
+  ] as const;
   const toggles = [
     ['useCatalogMasses', 'Use catalogue weights'],
     ['estimateMissingMasses', 'Estimate missing masses'],
@@ -426,6 +455,63 @@ export function DetailsPanel({
         </div>
       ) : (
         <div className="details-scroll">
+          {bill.length > 0 && (
+            <section className="details-card shop-card" aria-label="Buy these parts">
+              <h3>
+                <ShoppingCart size={14} />
+                Buy these parts
+              </h3>
+              <p>
+                {plural(assembly.bricks.length, 'piece', 'pieces')} in{' '}
+                {plural(shopping.length, 'lot', 'lots')}. Save a list, upload it to a parts shop and
+                it fills the cart from there.
+              </p>
+              {shopNotes.some(([count]) => count > 0) && (
+                <ul className="shop-notes">
+                  {shopNotes.map(
+                    ([count, text]) => count > 0 && <li key={text(count)}>{text(count)}</li>,
+                  )}
+                </ul>
+              )}
+              <div className="button-row">
+                <button className="secondary" onClick={() => onExportParts('bricklink')}>
+                  <Download size={14} />
+                  BrickLink .xml
+                </button>
+                <button className="secondary" onClick={() => onExportParts('rebrickable')}>
+                  <Download size={14} />
+                  Rebrickable .csv
+                </button>
+              </div>
+              <details className="disclosure nested">
+                <summary>How to check out</summary>
+                <p>
+                  <strong>BrickLink:</strong> under Want → Upload, choose the .xml file and add it
+                  to a wanted list. Open the list and press Easy Buy: it picks stores and fills your
+                  cart.{' '}
+                  <a
+                    href="https://www.bricklink.com/v2/wanted/upload.page"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Upload page <ExternalLink size={11} />
+                  </a>
+                </p>
+                <p>
+                  <strong>Rebrickable:</strong> create a parts list, import the .csv and pick LDraw
+                  as the numbering, so every part and colour is translated. Its Buy Parts button
+                  then sends the list to BrickLink, Brick Owl or LEGO Pick a Brick.{' '}
+                  <a
+                    href="https://rebrickable.com/help/importing-parts/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Import help <ExternalLink size={11} />
+                  </a>
+                </p>
+              </details>
+            </section>
+          )}
           <div className="bom-list">
             {bill.map((entry) => {
               const status = getPartColorStatus(entry.partId, entry.color, evidence);
@@ -452,7 +538,11 @@ export function DetailsPanel({
             })}
             {!bill.length && <p className="empty-text">No pieces yet</p>}
           </div>
-          <button className="secondary" disabled={!bill.length} onClick={onExportParts}>
+          <button
+            className="secondary"
+            disabled={!bill.length}
+            onClick={() => onExportParts('json')}
+          >
             <Download size={14} />
             Export parts list
           </button>

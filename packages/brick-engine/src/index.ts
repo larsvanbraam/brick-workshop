@@ -87,6 +87,11 @@ export type { PartColorEvidence } from './part-colors.ts';
 // Evidence for part and colour pairs, for edit policies.
 export { DEFAULT_PART_COLOR_EVIDENCE } from './part-color-evidence.ts';
 
+// The build as a shopping list, and the files BrickLink and Rebrickable import.
+export { BRICKLINK_COLORS } from './bricklink-colors.ts';
+export { getShoppingList, toBrickLinkWantedList, toRebrickableCsv } from './shopping.ts';
+export type { ShoppingLine } from './shopping.ts';
+
 // The static gravity and stud-tension check, and its solvers.
 export {
   assessPhysicalFeasibility,

@@ -10,11 +10,14 @@ import {
   getBuildArea,
   getBuildabilityReport,
   getPartColorStatus,
+  getShoppingList,
   importAssembly,
   isRuntimePart,
   registerPart,
   resizeBuildArea,
   smoothAssembly,
+  toBrickLinkWantedList,
+  toRebrickableCsv,
   turnBricks,
   validateAssembly,
 } from '@brick-workshop/engine';
@@ -64,6 +67,7 @@ import { PartBrowser } from './PartBrowser';
 import { GenerationPanel } from './GenerationPanel';
 import { GENERATION_ENABLED } from './generation';
 import { DetailsPanel } from './DetailsPanel';
+import type { PartsListFormat } from './DetailsPanel';
 import {
   createBuildDocument,
   listSavedBuilds,
@@ -392,8 +396,25 @@ export default function App() {
       );
     setMessage('Exported as an unverified draft, not approved for construction.');
   }
-  function exportParts() {
-    download(JSON.stringify(report(), null, 2), 'parts-list.json', 'application/json');
+  function exportParts(format: PartsListFormat = 'json') {
+    const filename = assembly.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'build';
+    if (format === 'json') {
+      download(JSON.stringify(report(), null, 2), 'parts-list.json', 'application/json');
+      return;
+    }
+    const lines = getShoppingList(assembly, evidence);
+    if (format === 'bricklink') {
+      download(toBrickLinkWantedList(lines), `${filename}-bricklink.xml`, 'application/xml');
+      const skipped = lines.filter((line) => line.bricklinkColor === null).length;
+      setMessage(
+        skipped
+          ? `Saved a BrickLink wanted list. ${skipped} lot${skipped === 1 ? ' was' : 's were'} left out: no BrickLink colour.`
+          : 'Saved a BrickLink wanted list: upload it under Want → Upload, then use Easy Buy.',
+      );
+    } else {
+      download(toRebrickableCsv(lines), `${filename}-rebrickable.csv`, 'text/csv');
+      setMessage('Saved a Rebrickable parts list: import it with LDraw as the numbering.');
+    }
   }
   /** Rounds corners, slopes steps and tiles edges of the whole build, as one undoable edit. */
   function smoothBuild(accents: boolean) {
