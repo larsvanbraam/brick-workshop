@@ -20,6 +20,7 @@ import {
   Vector3,
 } from 'three';
 import { AMBIENT_OCCLUSION, createStudioEnvironment } from '@brick-workshop/render/cinematic-look';
+import { MotionBlurEffect } from '@brick-workshop/render/motion-blur';
 import { random } from './world/noise.ts';
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { SHADOW_INTERVAL, requestShadows, takeShadowRequest } from './shadows.ts';
@@ -128,6 +129,7 @@ export function GameStage({
   clock,
   volcano,
   glows,
+  motionBlur,
 }: {
   /** The scene's frame: positions are centred on a board this size. */
   size: number;
@@ -139,6 +141,8 @@ export function GameStage({
   volcano: Volcano | null;
   /** The campfire and the cave crystals nearest the walker, each lit by a light of its own. */
   glows: Glows;
+  /** How much of a frame's camera motion is smeared: 0 is none. */
+  motionBlur: number;
 }) {
   const { gl, scene, invalidate } = useThree();
   const rig = useMemo(() => {
@@ -350,8 +354,19 @@ export function GameStage({
       {/* No MSAA: at 4 samples it cost about 40% of a frame's GPU time, and the occlusion pass softens edges anyway. */}
       <EffectComposer multisampling={0}>
         <N8AO {...AMBIENT_OCCLUSION} quality="low" halfRes />
+        {/* Blurred before tone mapping, while bright light still smears as light. */}
+        {motionBlur > 0 && <MotionBlur intensity={motionBlur} />}
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       </EffectComposer>
     </>
   );
+}
+
+/** Camera motion blur in the effect chain; the intensity changes without rebuilding the chain. */
+function MotionBlur({ intensity }: { intensity: number }) {
+  const camera = useThree((state) => state.camera);
+  const effect = useMemo(() => new MotionBlurEffect(camera), [camera]);
+  useEffect(() => () => effect.dispose(), [effect]);
+  effect.intensity = intensity;
+  return <primitive object={effect} dispose={null} />;
 }

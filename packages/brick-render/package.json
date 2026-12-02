@@ -52,6 +52,10 @@
       "types": "./src/minifig-parts.ts",
       "import": "./src/minifig-parts.ts"
     },
+    "./motion-blur": {
+      "types": "./src/motion-blur.ts",
+      "import": "./src/motion-blur.ts"
+    },
     "./part-thumbnails": {
       "types": "./src/part-thumbnails.ts",
       "import": "./src/part-thumbnails.ts"

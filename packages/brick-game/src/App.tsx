@@ -1,3 +1,5 @@
+import { DEFAULT_MOTION_BLUR, MOTION_BLUR_LEVELS, isMotionBlurLevel } from './motion-blur.ts';
+import type { MotionBlurLevel } from './motion-blur.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getPart } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
@@ -62,6 +64,7 @@ import {
   loadHotbar,
   loadMusic,
   loadSounds,
+  loadMotionBlur,
   loadSimpleControls,
   loadTouchControls,
   saveTouchControls,
@@ -76,6 +79,7 @@ import {
   saveHotbar,
   saveMusic,
   saveSounds,
+  saveMotionBlur,
   saveSimpleControls,
   saveLocale,
   saveVoices,
@@ -664,6 +668,11 @@ function Game({
     return isMusicLevel(saved) ? saved : DEFAULT_SOUNDS;
   });
   useEffect(() => saveSounds(soundLevel), [soundLevel]);
+  const [motionBlur, setMotionBlur] = useState<MotionBlurLevel>(() => {
+    const saved = loadMotionBlur();
+    return isMotionBlurLevel(saved) ? saved : DEFAULT_MOTION_BLUR;
+  });
+  useEffect(() => saveMotionBlur(motionBlur), [motionBlur]);
   // Behind the title screen the camera looks slowly round, and turns back as the title leaves,
   // so play starts facing the way the save (or the start) did. Applied as a change each frame,
   // so a mouse moved while it turns back still counts.
@@ -1317,6 +1326,8 @@ function Game({
     onMusic: setMusicLevel,
     sounds: soundLevel,
     onSounds: setSoundLevel,
+    motionBlur,
+    onMotionBlur: setMotionBlur,
     simpleControls,
     onSimpleControls: setSimpleControls,
     touchControls,
@@ -1349,6 +1360,7 @@ function Game({
           onViewChange={setView}
           gamepad={playing ? 'build' : 'off'}
           simpleControls={simpleControls}
+          motionBlur={MOTION_BLUR_LEVELS[motionBlur]}
           ghost={playing && game().building ? ghost : null}
           ghostValid={ghostValid}
           onAim={onAim}

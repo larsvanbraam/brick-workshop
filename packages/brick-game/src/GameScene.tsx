@@ -92,6 +92,8 @@ export interface GameSceneProps {
   gamepad: 'build' | 'off';
   /** One-stick controls for small children (see `simple` on the walk view). */
   simpleControls: boolean;
+  /** How much of a frame's camera motion is smeared: 0 is none. */
+  motionBlur: number;
   ghost: Brick | null;
   ghostValid: boolean;
   onAim: (aim: Aim | null) => void;
@@ -184,6 +186,7 @@ export function GameScene(props: GameSceneProps) {
         clock={props.clock}
         volcano={props.volcano}
         glows={props.glows}
+        motionBlur={props.motionBlur}
       />
       {[...chunks].map(([key, pieces]) => (
         <ChunkView

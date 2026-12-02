@@ -159,6 +159,10 @@ export const saveMusic = (name: string) => write('music', name);
 export const loadSounds = () => read<string>('sounds');
 export const saveSounds = (name: string) => write('sounds', name);
 
+/** How strongly the camera's motion blurs, by the name picked in the settings. */
+export const loadMotionBlur = () => read<string>('motionBlur');
+export const saveMotionBlur = (name: string) => write('motionBlur', name);
+
 /** Whether the simple one-stick controls are on, for small children. */
 export const loadSimpleControls = () => read<boolean>('simpleControls');
 export const saveSimpleControls = (on: boolean) => write('simpleControls', on);

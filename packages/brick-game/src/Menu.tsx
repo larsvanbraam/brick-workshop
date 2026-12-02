@@ -20,6 +20,8 @@ import { DISTANCES } from './streaming.ts';
 import type { DistanceName } from './streaming.ts';
 import { MUSIC_LEVELS } from './music.ts';
 import type { MusicLevel } from './music.ts';
+import { MOTION_BLUR_LEVELS } from './motion-blur.ts';
+import type { MotionBlurLevel } from './motion-blur.ts';
 import { Voices } from '@brick-workshop/audio/voice';
 import { LOCALES } from './locale.ts';
 import type { Locale } from './locale.ts';
@@ -65,6 +67,9 @@ export interface MenuProps {
   /** How loud footsteps, engines and the animals play. */
   sounds: MusicLevel;
   onSounds: (level: MusicLevel) => void;
+  /** How strongly turning and moving the camera blurs the picture. */
+  motionBlur: MotionBlurLevel;
+  onMotionBlur: (level: MotionBlurLevel) => void;
   /** One-stick controls for small children. */
   simpleControls: boolean;
   onSimpleControls: (on: boolean) => void;
@@ -390,6 +395,12 @@ const studs = (chunks: number) => (chunks * 2 + 1) * 32;
 
 const MUSIC_LABELS: Record<MusicLevel, string> = { off: 'Off', quiet: 'Quiet', normal: 'Normal' };
 
+const MOTION_BLUR_LABELS: Record<MotionBlurLevel, string> = {
+  off: 'Off',
+  subtle: 'Subtle',
+  strong: 'Strong',
+};
+
 const VOICE_LABELS: Record<VoiceMode, string> = {
   simlish: 'Simlish',
   device: 'Spoken',
@@ -399,6 +410,8 @@ const VOICE_LABELS: Record<VoiceMode, string> = {
 export function Settings({
   distance,
   onDistance,
+  motionBlur,
+  onMotionBlur,
   music,
   onMusic,
   sounds,
@@ -439,6 +452,27 @@ export function Settings({
         Pieces you can build on {studs(reach.load)} studs across, the land beyond out to{' '}
         {studs(reach.far)}. Further reaches more but asks more of your computer; Very far builds
         twice the pieces of Normal.
+      </p>
+      <div className="setting">
+        <span id="blur-label">Motion blur</span>
+        <div className="choices" role="radiogroup" aria-labelledby="blur-label">
+          {(Object.keys(MOTION_BLUR_LEVELS) as MotionBlurLevel[]).map((level) => (
+            <button
+              key={level}
+              type="button"
+              role="radio"
+              aria-checked={motionBlur === level}
+              className={motionBlur === level ? 'tab selected' : 'tab'}
+              onClick={() => onMotionBlur(level)}
+            >
+              {MOTION_BLUR_LABELS[level]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="note">
+        Smears the picture as the camera turns and moves, like a film camera. Near things, such as
+        your minifigure, stay sharp.
       </p>
       <div className="setting">
         <span id="music-label">Music</span>
