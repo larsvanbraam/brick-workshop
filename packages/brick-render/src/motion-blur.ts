@@ -8,7 +8,8 @@ import type { Camera, WebGLRenderer, WebGLRenderTarget } from 'three';
  * camera's own motion blurs (turning, walking, driving); things that move on their own do not.
  *
  * Whatever is close to the camera is left sharp: in a follow camera that is the minifigure (or
- * the vehicle), which moves with the camera and would otherwise smear as if it stood still.
+ * the vehicle), which moves with the camera and would otherwise smear as if it stood still. It
+ * is kept out of the smear of what lies behind it as well, so it leaves no ghost on the world.
  */
 const FRAGMENT = /* glsl */ `
   uniform mat4 reprojection;
@@ -38,12 +39,18 @@ const FRAGMENT = /* glsl */ `
     }
     velocity *= min(1.0, maxLength / length(velocity));
     float jitter = noise(gl_FragCoord.xy);
-    vec4 sum = vec4(0.0);
+    // Samples are weighed by how far they are from the camera too: the background beside the
+    // minifigure must not gather its colours, or a ghost of the figure smears out around it.
+    vec4 sum = inputColor * 0.001;
+    float weight = 0.001;
     for (int i = 0; i < SAMPLES; i++) {
       float t = (float(i) + jitter) / float(SAMPLES) - 0.5;
-      sum += texture2D(inputBuffer, clamp(uv + velocity * t, 0.0, 1.0));
+      vec2 at = clamp(uv + velocity * t, 0.0, 1.0);
+      float w = smoothstep(nearStart, nearEnd, -getViewZ(readDepth(at)));
+      sum += texture2D(inputBuffer, at) * w;
+      weight += w;
     }
-    outputColor = sum / float(SAMPLES);
+    outputColor = sum / weight;
   }
 `;
 
