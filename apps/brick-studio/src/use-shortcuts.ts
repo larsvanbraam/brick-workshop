@@ -10,6 +10,8 @@ export interface ShortcutState {
   /** The shortcut sheet is open. */
   sheetOpen: boolean;
   cinematic: boolean;
+  /** The build is shown a building step at a time; editing waits until it closes. */
+  steps: boolean;
   walk: 'first' | 'third' | null;
   tool: SceneMode;
   /** How many pieces are selected. */
@@ -26,6 +28,10 @@ export interface ShortcutState {
 /** What the shortcuts do: each a plain call, decided by `handleShortcut`. */
 export interface ShortcutActions {
   setSheetOpen: (open: boolean) => void;
+  // Stepping through the build.
+  moveStep: (direction: 1 | -1) => void;
+  goToStep: (where: 'first' | 'last') => void;
+  closeSteps: () => void;
   // Cinematic mode.
   toggleWalk: () => void;
   exitCinematic: () => void;
@@ -89,6 +95,18 @@ export function handleShortcut(
     return;
   }
   const command = event.metaKey || event.ctrlKey;
+  if (state.steps) {
+    // Only the steps answer: an edit would end them, so editing keys wait.
+    if (command || event.altKey) return;
+    if (key === 'arrowright' || key === 'arrowleft') {
+      event.preventDefault();
+      actions.moveStep(key === 'arrowright' ? 1 : -1);
+    } else if (key === 'home' || key === 'end') {
+      event.preventDefault();
+      actions.goToStep(key === 'home' ? 'first' : 'last');
+    } else if (key === 'escape') actions.closeSteps();
+    return;
+  }
   const direction = event.shiftKey ? -1 : 1;
   const { tool } = state;
   if (command) {

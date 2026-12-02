@@ -6,6 +6,7 @@ const base: ShortcutState = {
   modal: false,
   sheetOpen: false,
   cinematic: false,
+  steps: false,
   walk: null,
   tool: 'select',
   selected: 0,
@@ -92,6 +93,19 @@ describe('handleShortcut', () => {
     expect(press('Escape', { selectionColorsOpen: true }).calls.closeSelectionColors).toBeDefined();
     expect(press('Escape', { tool: 'erase' }).calls.chooseTool).toEqual([['select']]);
     expect(press('Escape', { selected: 2 }).calls.clearSelection).toBeDefined();
+  });
+
+  it('steps through the build with the arrows, Home and End, and leaves with Escape', () => {
+    const steps = { steps: true };
+    expect(press('ArrowRight', steps).calls.moveStep).toEqual([[1]]);
+    expect(press('ArrowLeft', steps).calls.moveStep).toEqual([[-1]]);
+    expect(press('Home', steps).calls.goToStep).toEqual([['first']]);
+    expect(press('End', steps).calls.goToStep).toEqual([['last']]);
+    expect(Object.keys(press('Escape', steps).calls)).toEqual(['closeSteps']);
+    // Editing keys wait until the steps close.
+    expect(press('e', steps).calls).toEqual({});
+    expect(press('z', steps, { metaKey: true }).calls).toEqual({});
+    expect(press('Delete', { ...steps, selected: 1 }).calls).toEqual({});
   });
 
   it('leaves the walk, then cinematic mode, with Escape', () => {

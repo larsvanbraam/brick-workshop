@@ -66,6 +66,10 @@ interface SceneProps {
   /** Why the ghost can't go there, shown over it. */
   ghostLabel?: string | null;
   layer: number;
+  /** When set, only these pieces show: the building steps so far. */
+  shownIds?: ReadonlySet<string> | null;
+  /** The current building step's pieces, outlined. */
+  stepIds?: readonly string[];
   explode: boolean;
   view: 'perspective' | 'top' | 'front';
   cameraRevision: number;
@@ -118,6 +122,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
     const separate: Brick[] = [];
     for (const brick of props.assembly.bricks) {
       if (brick.y >= props.layer) continue;
+      if (props.shownIds && !props.shownIds.has(brick.id)) continue;
       if (pending.has(brick.partId)) continue;
       // Bricks without native geometry are batched from fallback shapes; only models the
       // batch can't take are drawn one by one.
@@ -126,7 +131,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
       else separate.push(brick);
     }
     return { batched, fallback, separate };
-  }, [props.assembly, props.layer, props.models, eligible, pending]);
+  }, [props.assembly, props.layer, props.shownIds, props.models, eligible, pending]);
   // A new object whenever anything that casts a shadow changes: the pieces shown, or parts
   // that finished loading. The piece being placed casts none.
   const scenery = useMemo(
@@ -138,10 +143,12 @@ export const Scene = memo(function Scene(props: SceneProps) {
     () =>
       new Map(
         props.assembly.bricks
-          .filter((brick) => brick.y < props.layer)
+          .filter(
+            (brick) => brick.y < props.layer && (!props.shownIds || props.shownIds.has(brick.id)),
+          )
           .map((brick) => [brick.id, brick]),
       ),
-    [props.assembly, props.layer],
+    [props.assembly, props.layer, props.shownIds],
   );
   const visibleBricks = useMemo(() => [...visible.values()], [visible]);
   const selected = useMemo(
@@ -154,6 +161,10 @@ export const Scene = memo(function Scene(props: SceneProps) {
       chosen.has(id) ? [] : (visible.get(id) ?? []),
     );
   }, [props.highlightIds, props.selectedIds, visible]);
+  const stepped = useMemo(
+    () => (props.stepIds ?? []).flatMap((id) => visible.get(id) ?? []),
+    [props.stepIds, visible],
+  );
   const ghostTop = useMemo(() => {
     if (!props.ghost?.length) return null;
     const bounds = getBricksBounds(props.ghost);
@@ -312,6 +323,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
           ))}
         </group>
         <Outlines bricks={selected} buildArea={buildArea} explode={props.explode} color="#0a84ff" />
+        <Outlines bricks={stepped} buildArea={buildArea} explode={props.explode} color="#e08a00" />
         <Outlines
           bricks={highlighted}
           buildArea={buildArea}

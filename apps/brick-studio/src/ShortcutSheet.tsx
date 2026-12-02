@@ -70,6 +70,14 @@ function groups(trackpad: boolean): { title: string; rows: Row[] }[] {
           ],
     },
     {
+      title: 'Building steps',
+      rows: [
+        [['→', '←'], 'Next or previous step'],
+        [['Home', 'End'], 'The bare board or the finished build'],
+        [['Esc'], 'Stop stepping and edit again'],
+      ],
+    },
+    {
       title: 'History and files',
       rows: [
         [[`${COMMAND}Z`], 'Undo'],

@@ -1,36 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
 import {
   MAX_HEIGHT,
-  PARTS,
   createDemoAssembly,
-  exportLDraw,
   footprint,
   getBillOfMaterials,
   getBuildArea,
   getBuildabilityReport,
   getPartColorStatus,
-  getShoppingList,
-  importAssembly,
   isRuntimePart,
-  registerPart,
   resizeBuildArea,
   smoothAssembly,
-  toBrickLinkWantedList,
-  toRebrickableCsv,
   turnBricks,
   validateAssembly,
 } from '@brick-workshop/engine';
-import type {
-  Assembly,
-  AssemblyPatch,
-  Brick,
-  PatchResult,
-  Part,
-  Rotation,
-  Facing,
-} from '@brick-workshop/engine';
-import { Scene, captureScene } from './Scene';
+import type { Assembly, AssemblyPatch, Brick, PatchResult } from '@brick-workshop/engine';
+import { Scene } from './Scene';
 import { buildExample } from './examples-client';
 import { AppHeader } from './AppHeader';
 import { CinematicBar } from './CinematicBar';
@@ -38,7 +22,11 @@ import { Dock } from './Dock';
 import { EmptyState } from './EmptyState';
 import { PartsTray } from './PartsTray';
 import { SelectionCard } from './SelectionCard';
+import { ShortcutHint, WalkHint } from './ShortcutHints';
 import { ShortcutSheet } from './ShortcutSheet';
+import { StatusChip } from './StatusChip';
+import { StepBar } from './StepBar';
+import { Toast, useMessage } from './Toast';
 import { ViewControls } from './ViewControls';
 import { useStableActions } from './use-stable-actions';
 import { useBuildHistory } from './use-build-history';
@@ -48,17 +36,14 @@ import { addAll, pieces, samePlacement, usePlacementPreview } from './use-placem
 import { useSelection } from './use-selection';
 import { useShortcuts } from './use-shortcuts';
 import { usePhysicalPolicy } from './use-physical-policy';
-import { download, readSetting, refusal, writeSetting } from './app-support';
-import { nextNudge, nextTip, pastePlacement, placementFor } from './placement';
-import type { Pose } from './placement';
-import type { MenuSection } from './Menu';
-import type {
-  BuildProgress,
-  PointerDevice,
-  PointerTarget,
-  SceneMode,
-  SceneStability,
-} from './Scene';
+import { useBrush } from './use-brush';
+import { usePointerSetting } from './use-pointer-setting';
+import { usePartCatalog } from './use-part-catalog';
+import { useStepThrough } from './use-step-through';
+import { useSavedBuilds, useSavedBuildsSection } from './use-saved-builds';
+import { refusal } from './app-support';
+import { nextNudge, pastePlacement, placementFor } from './placement';
+import type { BuildProgress, PointerTarget, SceneMode, SceneStability } from './Scene';
 import { Loader } from '@brick-workshop/render/loader';
 import { useFullscreen } from '@brick-workshop/render/fullscreen';
 import { dismissSplash, setSplashMessage } from '@brick-workshop/render/splash';
@@ -68,19 +53,11 @@ import { GenerationPanel } from './GenerationPanel';
 import { GENERATION_ENABLED } from './generation';
 import { DetailsPanel } from './DetailsPanel';
 import type { PartsListFormat } from './DetailsPanel';
-import {
-  createBuildDocument,
-  listSavedBuilds,
-  loadSavedBuild,
-  openBuildDocument,
-  readAutosave,
-  saveBuild,
-  SAVED_BUILDS_ENABLED,
-  writeAutosave,
-} from './saved-builds';
-import type { SavedBuildSummary } from './saved-builds';
+import { readAutosave, SAVED_BUILDS_ENABLED } from './saved-builds';
+import { captureScreenshot, exportAssembly, exportDraft, exportParts } from './build-exports';
 
 const NO_IDS: readonly string[] = [];
+const noSelect = () => {};
 
 export default function App() {
   const fullscreen = useFullscreen();
@@ -103,11 +80,12 @@ export default function App() {
   } = useCinematic();
   // Restored once: the last session's build, with the library parts it needs registered.
   const [autosave] = useState(readAutosave);
-  const [runtimeParts, setRuntimeParts] = useState<Part[]>(() => autosave?.parts ?? []);
+  const catalog = usePartCatalog(autosave?.parts ?? []);
+  const { runtimeParts, setRuntimeParts } = catalog;
   const [sceneReady, setSceneReady] = useState(false);
   const onSceneReady = useCallback(() => setSceneReady(true), []);
   const assemblyFile = useRef<HTMLInputElement>(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useMessage();
   const {
     physicalData,
     evidence,
@@ -120,8 +98,6 @@ export default function App() {
     importEvidence,
   } = usePhysicalPolicy(setMessage);
   const partSearch = useRef<HTMLInputElement>(null);
-  /** The file in the builds folder this build saves to; null until it is first saved. */
-  const [savedId, setSavedId] = useState<string | null>(() => autosave?.savedId ?? null);
   const editChecks = useEditChecks(editPolicy);
   const { checkAssembly, checkPatch } = editChecks;
   const { history, assembly, assemblyRef, commit, editing, exclusively, undo, redo } =
@@ -134,44 +110,23 @@ export default function App() {
         setMessage('');
       },
     );
-  const [savedBuilds, setSavedBuilds] = useState<SavedBuildSummary[]>([]);
-  const [partId, setPartId] = useState('3001');
-  const [color, setColor] = useState<number>(4);
-  const [rotation, setRotation] = useState<Rotation>(0);
-  /** How many studs [ and ] have moved the piece along its long side, away from the pointer. */
-  const [nudged, setNudged] = useState({ partId, steps: 0 });
-  const nudge = nudged.partId === partId ? nudged.steps : 0;
-  /** Whether the piece is tipped onto its side, and which way its top then points. */
-  const [facing, setFacing] = useState<Facing | undefined>(undefined);
-  const pose = useMemo<Pose>(
-    () => (facing ? { rotation, facing } : { rotation }),
-    [rotation, facing],
-  );
-  /** How many plates ↑ and ↓ have raised (or lowered) the piece from where the pointer puts it. */
-  const [lifted, setLifted] = useState({ partId, plates: 0 });
-  const lift = lifted.partId === partId ? lifted.plates : 0;
+  const brush = useBrush();
+  const { partId, setPartId, color, setColor, rotation, setRotation, facing, setFacing } = brush;
+  const { pose, nudge, lift } = brush;
   const [tool, setTool] = useState<SceneMode>('select');
   const [target, setTarget] = useState<PointerTarget | null>(null);
   const [shiftHeld, setShiftHeld] = useState(false);
   /** Copied pieces in hand: while set, the place tool pastes them instead of one part. */
   const [pasting, setPasting] = useState<readonly Brick[] | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [category, setCategory] = useState('all');
   const [moreColors, setMoreColors] = useState(false);
   const [selectionColorsOpen, setSelectionColorsOpen] = useState(false);
   const [explode, setExplode] = useState(false);
   const [showBalance, setShowBalance] = useState(false);
   const [layer, setLayer] = useState(MAX_HEIGHT);
   const [layersOpen, setLayersOpen] = useState(false);
-  const [scrollSetting, setScrollSetting] = useState<'auto' | PointerDevice>(() =>
-    readSetting('brick-workshop-scroll-v1', ['auto', 'mouse', 'trackpad'] as const, 'auto'),
-  );
-  const [detectedDevice, setDetectedDevice] = useState<PointerDevice>(() =>
-    readSetting('brick-workshop-device-v1', ['mouse', 'trackpad'] as const, 'mouse'),
-  );
-  const trackpad =
-    scrollSetting === 'trackpad' || (scrollSetting === 'auto' && detectedDevice === 'trackpad');
+  const { scrollSetting, trackpad, chooseScrollSetting, detectDevice } =
+    usePointerSetting(setMessage);
   const [view, setView] = useState<'perspective' | 'top' | 'front'>('perspective');
   const [cameraRevision, setCameraRevision] = useState(0);
   const [preparing, setPreparing] = useState(false);
@@ -181,13 +136,6 @@ export default function App() {
   const [browserOpen, setBrowserOpen] = useState(false);
   const [generation, setGeneration] = useState<{ prompt: string } | null>(null);
   const [brief, setBrief] = useState('');
-  useEffect(() => {
-    writeAutosave(createBuildDocument(assembly, runtimeParts), savedId);
-  }, [assembly, runtimeParts, savedId]);
-  useEffect(() => {
-    // Without the dev or preview server there is no builds folder; the list stays empty.
-    listSavedBuilds().then(setSavedBuilds, () => {});
-  }, []);
   const requiredParts = useMemo(
     () => [...assembly.bricks.map((brick) => brick.partId), partId],
     [assembly, partId],
@@ -199,11 +147,6 @@ export default function App() {
     if (!loading) dismissSplash();
     else setSplashMessage(library.status === 'loading' ? 'Loading parts...' : 'Preparing scene...');
   }, [loading, library.status]);
-  useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(() => setMessage(''), 5000);
-    return () => clearTimeout(timer);
-  }, [message]);
   const buildArea = getBuildArea(assembly);
   const { physical, physicsCurrent, fullReport, fullCheckState, runFullCheck, cancelFullCheck } =
     usePhysicalAssessment(assembly, physicalOptions, editChecks, setMessage);
@@ -237,6 +180,22 @@ export default function App() {
     [assembly],
   );
   const bill = useMemo(() => getBillOfMaterials(assembly), [assembly]);
+  const files = useSavedBuilds({
+    assembly,
+    assemblyRef,
+    runtimeParts,
+    setRuntimeParts,
+    valid: issues.length === 0,
+    initialSavedId: autosave?.savedId ?? null,
+    checkAssembly: (next) => checkAssembly(next),
+    onApplied: (next) => {
+      resetAssembly(next);
+      setTool('select');
+      resetView();
+    },
+    setMessage,
+  });
+  const steps = useStepThrough(assembly, setMessage);
   const height = useMemo(
     () => Math.max(1, ...assembly.bricks.map((brick) => brick.y + footprint(brick).height)),
     [assembly],
@@ -279,15 +238,6 @@ export default function App() {
     () => getPartColorStatus(activePartId, activeColor, evidence),
     [activePartId, activeColor, evidence],
   );
-  const parts = useMemo(
-    () =>
-      [...PARTS, ...runtimeParts].filter(
-        (part) =>
-          (category === 'all' || category === part.kind || category === part.family) &&
-          `${part.name} ${part.id}`.toLowerCase().includes(search.toLowerCase()),
-      ),
-    [category, search, runtimeParts],
-  );
   const choosePart = useCallback(
     (id: string) => {
       setPartId(id);
@@ -297,9 +247,9 @@ export default function App() {
       clearSelection();
       setTrayOpen(false);
     },
-    [clearSelection],
+    [clearSelection, setPartId],
   );
-  const selectColor = useCallback((id: number) => setColor(id), []);
+  const selectColor = useCallback((id: number) => setColor(id), [setColor]);
 
   function chooseTool(next: SceneMode) {
     setTool(next);
@@ -324,7 +274,7 @@ export default function App() {
     setExplode(false);
     clearSelection();
     setPasting(bricks);
-    setLifted({ partId, plates: 0 });
+    brush.setLift(0);
   }
   function selectAll() {
     setTool('select');
@@ -339,10 +289,7 @@ export default function App() {
   const pickColor = editingSelection ? recolorSelected : selectColor;
   function pickUp(brick: Brick) {
     setPasting(null);
-    setPartId(brick.partId);
-    setColor(brick.color);
-    setRotation(brick.rotation);
-    setFacing(brick.facing);
+    brush.pickUp(brick);
     chooseTool('place');
   }
   function activate(hit: PointerTarget, modifiers: { alt: boolean; shift: boolean }) {
@@ -369,64 +316,14 @@ export default function App() {
     if (bricks) addBricks(bricks);
   }
 
-  function report() {
-    return {
-      billOfMaterials: bill,
-      physicalAssessment: physical,
-      buildability,
-      exportPurpose: 'unverified-draft',
-      physicalData,
-      physicalPolicy: physicalSettings,
-      partColorEvidence: evidence,
-      partColorStatuses: bill.map((entry) => ({
-        partId: entry.partId,
-        color: entry.color,
-        ...getPartColorStatus(entry.partId, entry.color, evidence),
-      })),
-    };
-  }
-  function exportAssembly(format: 'ldr' | 'json') {
-    const filename = assembly.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    if (format === 'ldr') download(exportLDraw(assembly), `${filename}.ldr`, 'text/plain');
-    else
-      download(
-        JSON.stringify({ version: 1, assembly, ...report() }, null, 2),
-        `${filename}.json`,
-        'application/json',
-      );
-    setMessage('Exported as an unverified draft, not approved for construction.');
-  }
-  function exportParts(format: PartsListFormat = 'json') {
-    const filename = assembly.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'build';
-    if (format === 'json') {
-      download(JSON.stringify(report(), null, 2), 'parts-list.json', 'application/json');
-      return;
-    }
-    const lines = getShoppingList(assembly, evidence);
-    if (format === 'bricklink') {
-      // BrickLink takes its XML pasted, not as a file: its file upload only reads other programs' formats.
-      const xml = toBrickLinkWantedList(lines);
-      const skipped = lines.filter((line) => line.bricklinkColor === null).length;
-      const left = skipped
-        ? ` ${skipped} lot${skipped === 1 ? ' was' : 's were'} left out: no BrickLink colour.`
-        : '';
-      const copied = () =>
-        setMessage(
-          `Copied the BrickLink wanted list: paste it under Upload BrickLink XML format.${left}`,
-        );
-      const saved = () => {
-        download(xml, `${filename}-bricklink.xml`, 'application/xml');
-        setMessage(
-          `Couldn't copy, so saved it instead: paste the file's text under Upload BrickLink XML format.${left}`,
-        );
-      };
-      if (navigator.clipboard) navigator.clipboard.writeText(xml).then(copied, saved);
-      else saved();
-    } else {
-      download(toRebrickableCsv(lines), `${filename}-rebrickable.csv`, 'text/csv');
-      setMessage('Saved a Rebrickable parts list: import it into a parts list on Rebrickable.');
-    }
-  }
+  const reportInput = {
+    bill,
+    physical,
+    buildability,
+    physicalData,
+    physicalSettings,
+    evidence,
+  };
   /** Rounds corners, slopes steps and tiles edges of the whole build, as one undoable edit. */
   function smoothBuild(accents: boolean) {
     const { assembly: next, added, swapped } = smoothAssembly(assembly, { accents });
@@ -449,7 +346,17 @@ export default function App() {
     setView('perspective');
     setCameraRevision((revision) => revision + 1);
   }
+  /** Shows the build a building step at a time; editing waits until it is closed. */
+  function startSteps() {
+    setTool('select');
+    setPasting(null);
+    setExplode(false);
+    clearSelection();
+    setLayersOpen(false);
+    steps.start();
+  }
   function enterCinematic() {
+    steps.close();
     setTool('select');
     setPasting(null);
     clearSelection();
@@ -463,14 +370,6 @@ export default function App() {
     setFlying(false);
     resetView();
   }
-  function captureScreenshot() {
-    const canvas = document.querySelector<HTMLCanvasElement>('.viewport canvas');
-    const filename = assembly.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    if (!canvas) return;
-    void captureScene(canvas).then((blob) => {
-      if (blob) download(blob, `${filename}.png`, 'image/png');
-    });
-  }
   function loadExample(id: string) {
     // A big example takes a moment to build and check; the worker does it while the loader
     // keeps moving.
@@ -478,7 +377,7 @@ export default function App() {
     buildExample(id)
       .then((next) => {
         resetAssembly(next);
-        setSavedId(null);
+        files.detach();
         setTool('select');
         resetView();
       })
@@ -500,78 +399,6 @@ export default function App() {
     if (trimmed && trimmed !== assembly.name) commit({ ...assembly, name: trimmed });
   }
 
-  async function applyImportedAssembly(next: Assembly, original: Assembly, label: string) {
-    if (assemblyRef.current !== original) {
-      setMessage('Current build changed. Try again with the latest build.');
-      return false;
-    }
-    const assessment = await checkAssembly(next);
-    if (assemblyRef.current !== original) {
-      setMessage('Current build changed. Try again with the latest build.');
-      return false;
-    }
-    if (!assessment.allowed) {
-      setMessage(`${label} rejected. ${assessment.issues[0].message}`);
-      return false;
-    }
-    resetAssembly(next);
-    setTool('select');
-    resetView();
-    setMessage(`${label} applied. Not approved for construction.`);
-    return true;
-  }
-
-  async function importAssemblyFile(file?: File) {
-    if (!file) return;
-    try {
-      if (file.size > 2_000_000) throw new Error('Assembly JSON must be smaller than 2 MB.');
-      const next = importAssembly(JSON.parse(await file.text()));
-      if (await applyImportedAssembly(next, assembly, 'Imported assembly')) setSavedId(null);
-    } catch (error) {
-      setMessage(
-        `Import failed. ${error instanceof Error ? error.message : 'Invalid assembly JSON.'}`,
-      );
-    }
-  }
-
-  async function saveCurrent() {
-    if (assembly.bricks.length === 0 || issues.length > 0) return;
-    try {
-      const saved = await saveBuild(createBuildDocument(assembly, runtimeParts), savedId);
-      setSavedId(saved.id);
-      setMessage(`Saved to ${saved.path}`);
-      listSavedBuilds().then(setSavedBuilds, () => {});
-    } catch (error) {
-      setMessage(`Save failed. ${error instanceof Error ? error.message : ''}`.trim());
-    }
-  }
-
-  async function openSaved(id: string) {
-    const original = assembly;
-    try {
-      const { assembly: next, parts } = openBuildDocument(await loadSavedBuild(id));
-      setRuntimeParts((current) => [
-        ...current,
-        ...parts.filter((part) => !current.some((entry) => entry.id === part.id)),
-      ]);
-      if (await applyImportedAssembly(next, original, `Saved build “${next.name}”`)) setSavedId(id);
-    } catch (error) {
-      setMessage(`Open failed. ${error instanceof Error ? error.message : 'Invalid saved build.'}`);
-    }
-  }
-
-  function chooseScrollSetting(value: 'auto' | PointerDevice) {
-    setScrollSetting(value);
-    writeSetting('brick-workshop-scroll-v1', value);
-  }
-  function detectDevice(device: PointerDevice) {
-    if (scrollSetting !== 'auto' || device === detectedDevice) return;
-    setDetectedDevice(device);
-    writeSetting('brick-workshop-device-v1', device);
-    if (device === 'trackpad')
-      setMessage('Trackpad detected: scroll to orbit, ⇧ scroll to pan, pinch to zoom.');
-  }
-
   function openGeneration(prompt = '') {
     setGeneration({ prompt });
   }
@@ -579,6 +406,7 @@ export default function App() {
   useShortcuts(
     {
       modal: generation !== null || browserOpen,
+      steps: steps.open,
       sheetOpen: shortcutsOpen,
       cinematic,
       walk,
@@ -591,13 +419,16 @@ export default function App() {
     },
     {
       setSheetOpen: setShortcutsOpen,
+      moveStep: steps.move,
+      goToStep: (where) => steps.go(where === 'first' ? -1 : steps.count - 1),
+      closeSteps: steps.close,
       toggleWalk,
       exitCinematic,
       switchWalkView: () => setWalk(walk === 'first' ? 'third' : 'first'),
       toggleWalkSound,
       undo,
       redo,
-      save: () => void saveCurrent(),
+      save: () => void files.saveCurrent(),
       copy: copySelection,
       paste: () => paste(),
       duplicate: duplicateSelection,
@@ -605,23 +436,22 @@ export default function App() {
       chooseTool,
       turnPaste: (direction) => setPasting((current) => current && turnBricks(current, direction)),
       rotateSelection: rotateSelected,
-      rotateBrush: (direction) =>
-        setRotation(((rotation + 360 + direction * 90) % 360) as Rotation),
+      rotateBrush: brush.rotate,
       tipSelection: tipSelected,
-      tipBrush: (direction) => setFacing(nextTip(facing, direction)),
+      tipBrush: brush.tip,
       liftSelection: liftSelected,
       liftBrush: (plates) => {
         // Held above the board, so a press below it is not counted and stepping back shows.
         const base = target && placementsFor(target);
         const lowest = base ? Math.min(...base.map((brick) => brick.y)) - lift : Infinity;
-        setLifted({ partId, plates: Math.max(lift + plates, -lowest) });
+        brush.setLift(Math.max(lift + plates, -lowest));
       },
       nudgeBrush: (step) => {
         // Held to the board, so a press past its edge is not counted and stepping back shows.
         const steps = target
           ? nextNudge(target, partId, pose, buildArea, nudge, step)
           : nudge + step;
-        setNudged({ partId, steps });
+        brush.setNudge(steps);
       },
       removeSelection: removeSelected,
       closeSelectionColors: () => setSelectionColorsOpen(false),
@@ -634,7 +464,6 @@ export default function App() {
     setShiftHeld,
   );
 
-  const healthy = !issues.length && buildability.status !== 'failed';
   // A refused placement says why over the ghost itself, in the scene.
   const hint = ghost
     ? null
@@ -650,7 +479,7 @@ export default function App() {
   const empty = assembly.bricks.length === 0;
   function newBuild() {
     resetAssembly({ name: 'Untitled build', bricks: [] });
-    setSavedId(null);
+    files.detach();
     setTool('select');
     resetView();
   }
@@ -658,20 +487,23 @@ export default function App() {
   // pointer move, which re-renders this component, leaves the panels alone.
   const actions = useStableActions({
     activate,
-    captureScreenshot,
+    captureScreenshot: () => captureScreenshot(assembly),
     chooseScrollSetting,
     chooseTool,
     detectDevice,
     enterCinematic,
+    startSteps,
     exitCinematic,
-    exportAssembly,
-    exportParts,
-    importAssemblyFile,
+    exportAssembly: (format: 'ldr' | 'json') =>
+      setMessage(exportAssembly(assembly, format, reportInput)),
+    exportParts: (format: PartsListFormat = 'json') =>
+      exportParts(assembly, format, reportInput, setMessage),
+    importAssemblyFile: files.importAssemblyFile,
     liftSelected,
     loadExample,
     newBuild,
     openGeneration,
-    openSaved,
+    openSaved: files.openSaved,
     pickColor,
     pickUp,
     recolorSelected,
@@ -682,9 +514,10 @@ export default function App() {
     resetView,
     resizeBoard,
     rotateSelected,
-    saveCurrent,
+    saveCurrent: files.saveCurrent,
     selectPiece,
     openShortcuts: () => setShortcutsOpen(true),
+    openDetails: () => setDetailsOpen(true),
     copySelection: () => copySelection(),
     duplicateSelection,
     smoothBuild,
@@ -694,22 +527,10 @@ export default function App() {
     toggleWalkSound,
     undo,
   });
-  const savedBuildsSection = useMemo<MenuSection[]>(
-    () =>
-      savedBuilds.length
-        ? [
-            {
-              title: 'Saved builds',
-              items: savedBuilds.map((build) => ({
-                key: build.id,
-                label: build.name,
-                hint: build.id === savedId ? 'current' : `${build.pieces} pcs`,
-                onSelect: () => void actions.openSaved(build.id),
-              })),
-            },
-          ]
-        : [],
-    [savedBuilds, savedId, actions],
+  const savedBuildsSection = useSavedBuildsSection(
+    files.savedBuilds,
+    files.savedId,
+    actions.openSaved,
   );
 
   return (
@@ -746,11 +567,11 @@ export default function App() {
         <PartsTray
           trayOpen={trayOpen}
           partSearch={partSearch}
-          search={search}
-          setSearch={setSearch}
-          category={category}
-          setCategory={setCategory}
-          parts={parts}
+          search={catalog.search}
+          setSearch={catalog.setSearch}
+          category={catalog.category}
+          setCategory={catalog.setCategory}
+          parts={catalog.parts}
           partId={partId}
           choosePart={choosePart}
           setBrowserOpen={setBrowserOpen}
@@ -765,8 +586,8 @@ export default function App() {
           {library.status !== 'loading' && (
             <Scene
               assembly={assembly}
-              selectedIds={cinematic ? NO_IDS : selectedIds}
-              onSelect={actions.selectPiece}
+              selectedIds={cinematic || steps.open ? NO_IDS : selectedIds}
+              onSelect={steps.open ? noSelect : actions.selectPiece}
               mode={tool}
               highlightIds={cinematic ? NO_IDS : highlightIds}
               onHover={setTarget}
@@ -778,6 +599,8 @@ export default function App() {
               ghostValid={ghostValid}
               ghostLabel={cinematic ? null : ghostLabel}
               layer={visibleLayer}
+              shownIds={cinematic ? null : steps.shownIds}
+              stepIds={cinematic ? NO_IDS : steps.stepIds}
               explode={explode}
               view={view}
               cameraRevision={cameraRevision}
@@ -802,20 +625,7 @@ export default function App() {
             progress={preparing || library.pending.length ? null : buildProgress}
           />
 
-          {cinematic && walk && (
-            <>
-              <div className="walk-hint" aria-live="polite">
-                {gamepad
-                  ? flying
-                    ? 'Flying · A or RT to rise · B or LT to sink · click the left stick to sprint · sink to the ground or press Y to land · Menu to stop'
-                    : 'Left stick to walk · right stick to look · A to jump · LB to run · double-tap A to fly · View to switch view · Menu to stop'
-                  : flying
-                    ? 'Flying · Space to rise · Shift to sink · double-tap W to sprint · sink to the ground to land · Esc to stop'
-                    : 'Click or drag to look around · WASD to walk · Space to jump · Shift to run · double-tap Space to fly · V to switch view · M to mute · Esc to stop'}
-              </div>
-              {walk === 'first' && <div className="walk-crosshair" aria-hidden="true" />}
-            </>
-          )}
+          {cinematic && walk && <WalkHint walk={walk} flying={flying} gamepad={gamepad} />}
           {cinematic && (
             <CinematicBar
               mood={mood}
@@ -834,21 +644,12 @@ export default function App() {
             />
           )}
 
-          <button
-            className={`status-chip ${healthy ? 'ok' : issues.length ? 'failed' : 'warning'}`}
-            title={buildability.label}
-            onClick={() => setDetailsOpen(true)}
-          >
-            <span className="status-dot" />
-            {assembly.bricks.length} {assembly.bricks.length === 1 ? 'piece' : 'pieces'}
-            <span className="status-chip-detail">
-              {issues.length
-                ? `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`
-                : buildability.status === 'failed'
-                  ? 'Unstable'
-                  : 'Valid'}
-            </span>
-          </button>
+          <StatusChip
+            pieces={assembly.bricks.length}
+            issues={issues.length}
+            buildability={buildability}
+            onOpen={actions.openDetails}
+          />
 
           <ViewControls
             view={view}
@@ -870,6 +671,8 @@ export default function App() {
             resetView={actions.resetView}
             empty={empty}
             enterCinematic={actions.enterCinematic}
+            steps={steps.open}
+            startSteps={actions.startSteps}
           />
 
           {empty && tool === 'select' && (
@@ -881,81 +684,68 @@ export default function App() {
               resizeBoard={actions.resizeBoard}
               chooseTool={actions.chooseTool}
               savedBuildsSection={savedBuildsSection}
-              savedBuilds={savedBuilds}
+              savedBuilds={files.savedBuilds}
               loadExample={actions.loadExample}
             />
           )}
 
           <div className="bottom-stack">
-            {tool === 'select' && selection.length > 0 && (
-              <SelectionCard
-                selection={selection}
-                selectionColorsOpen={selectionColorsOpen}
-                setSelectionColorsOpen={setSelectionColorsOpen}
-                recolorSelected={actions.recolorSelected}
-                rotateSelected={actions.rotateSelected}
-                tipSelected={actions.tipSelected}
-                liftSelected={actions.liftSelected}
-                pickUp={actions.pickUp}
-                duplicateSelection={actions.duplicateSelection}
-                removeSelected={actions.removeSelected}
+            {steps.open ? (
+              <StepBar
+                loading={steps.loading}
+                step={steps.step}
+                index={steps.index}
+                count={steps.count}
+                playing={steps.playing}
+                size={steps.size}
+                go={steps.go}
+                move={steps.move}
+                togglePlaying={steps.togglePlaying}
+                setSize={steps.setSize}
+                close={steps.close}
               />
-            )}
-            {hint && (
-              <div className={`hint ${ghost ? 'invalid' : ''}`} role="status">
-                {hint}
-              </div>
-            )}
-            <Dock
-              trayOpen={trayOpen}
-              setTrayOpen={setTrayOpen}
-              tool={tool}
-              chooseTool={actions.chooseTool}
-              partSearch={partSearch}
-              color={color}
-              partId={partId}
-              rotation={rotation}
-              setRotation={setRotation}
-              facing={facing}
-              setFacing={setFacing}
-            />
-            {tool === 'place' && (
-              <p className="shortcut-hint">
-                {pasting ? (
-                  <>
-                    <kbd>Click</kbd> place copy · <kbd>R</kbd> turn · <kbd>↑</kbd> <kbd>↓</kbd> lift
-                    · <kbd>Esc</kbd> done · <kbd>?</kbd> all shortcuts
-                  </>
-                ) : (
-                  <>
-                    <kbd>Click</kbd> place · <kbd>R</kbd> rotate · <kbd>T</kbd> tip · <kbd>[</kbd>{' '}
-                    <kbd>]</kbd> slide · <kbd>↑</kbd> <kbd>↓</kbd> lift · <kbd>⇧</kbd> remove ·{' '}
-                    <kbd>⌥</kbd> pick · <kbd>Esc</kbd> done · <kbd>?</kbd> all
-                  </>
+            ) : (
+              <>
+                {tool === 'select' && selection.length > 0 && (
+                  <SelectionCard
+                    selection={selection}
+                    selectionColorsOpen={selectionColorsOpen}
+                    setSelectionColorsOpen={setSelectionColorsOpen}
+                    recolorSelected={actions.recolorSelected}
+                    rotateSelected={actions.rotateSelected}
+                    tipSelected={actions.tipSelected}
+                    liftSelected={actions.liftSelected}
+                    pickUp={actions.pickUp}
+                    duplicateSelection={actions.duplicateSelection}
+                    removeSelected={actions.removeSelected}
+                  />
                 )}
-              </p>
-            )}
-            {tool === 'select' && selection.length > 0 && (
-              <p className="shortcut-hint">
-                <kbd>⇧ Click</kbd> select more · <kbd>⌘C</kbd> copy · <kbd>⌘D</kbd> duplicate ·{' '}
-                <kbd>Delete</kbd> remove · <kbd>?</kbd> all shortcuts
-              </p>
-            )}
-            {tool === 'select' && !selection.length && !empty && (
-              <p className="shortcut-hint">
-                {trackpad ? (
-                  <>
-                    <kbd>Scroll</kbd> orbit · <kbd>⇧ Scroll</kbd> pan · <kbd>Pinch</kbd> zoom ·{' '}
-                    <kbd>Double-tap</kbd> focus · <kbd>F</kbd> fit · <kbd>?</kbd> all shortcuts
-                  </>
-                ) : (
-                  <>
-                    <kbd>Drag</kbd> orbit · <kbd>Right-drag</kbd> or <kbd>Space</kbd> pan ·{' '}
-                    <kbd>Scroll</kbd> zoom · <kbd>Double-click</kbd> focus · <kbd>F</kbd> fit ·{' '}
-                    <kbd>?</kbd> all shortcuts
-                  </>
+                {hint && (
+                  <div className={`hint ${ghost ? 'invalid' : ''}`} role="status">
+                    {hint}
+                  </div>
                 )}
-              </p>
+                <Dock
+                  trayOpen={trayOpen}
+                  setTrayOpen={setTrayOpen}
+                  tool={tool}
+                  chooseTool={actions.chooseTool}
+                  partSearch={partSearch}
+                  color={color}
+                  partId={partId}
+                  rotation={rotation}
+                  setRotation={setRotation}
+                  facing={facing}
+                  setFacing={setFacing}
+                />
+                <ShortcutHint
+                  tool={tool}
+                  pasting={pasting !== null}
+                  selected={selection.length}
+                  empty={empty}
+                  trackpad={trackpad}
+                />
+              </>
             )}
           </div>
 
@@ -990,7 +780,7 @@ export default function App() {
             onImportPhysics={(file) => void importPhysics(file)}
             onClearPhysics={clearPhysics}
             onImportEvidence={(file) => void importEvidence(file)}
-            onExportParts={exportParts}
+            onExportParts={actions.exportParts}
             onResize={resizeBoard}
             onClose={() => setDetailsOpen(false)}
           />
@@ -1003,22 +793,8 @@ export default function App() {
           checkAssembly={(next) => checkAssembly(next)}
           initialPrompt={generation.prompt}
           onClose={() => setGeneration(null)}
-          onApply={(next, original) => applyImportedAssembly(next, original, 'AI draft')}
-          onExport={(next) =>
-            download(
-              JSON.stringify(
-                {
-                  version: 1,
-                  assembly: next,
-                  exportPurpose: 'unverified-draft',
-                },
-                null,
-                2,
-              ),
-              'ai-draft.json',
-              'application/json',
-            )
-          }
+          onApply={(next, original) => files.applyImportedAssembly(next, original, 'AI draft')}
+          onExport={exportDraft}
         />
       )}
       {shortcutsOpen && (
@@ -1028,32 +804,13 @@ export default function App() {
         <PartBrowser
           onClose={() => setBrowserOpen(false)}
           onUse={(part) => {
-            if (!PARTS.some((entry) => entry.id === part.id)) {
-              registerPart(part);
-              setRuntimeParts((current) =>
-                current.some((entry) => entry.id === part.id) ? current : [...current, part],
-              );
-            }
-            setCategory('all');
-            setSearch('');
+            catalog.adopt(part);
             choosePart(part.id);
             setBrowserOpen(false);
           }}
         />
       )}
-      {message && (
-        <div className="toast" role="status">
-          <span>{message}</span>
-          <button
-            className="icon-button small"
-            title="Dismiss notification"
-            aria-label="Dismiss notification"
-            onClick={() => setMessage('')}
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
+      <Toast message={message} onDismiss={() => setMessage('')} />
     </div>
   );
 }

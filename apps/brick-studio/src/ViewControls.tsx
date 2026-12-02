@@ -1,10 +1,13 @@
 import { memo } from 'react';
-import { Clapperboard, Layers3, Maximize } from 'lucide-react';
+import { Clapperboard, ListOrdered, Layers3, Maximize } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { MAX_HEIGHT } from '@brick-workshop/engine';
 import type { PointerDevice, SceneMode } from './Scene';
 
-/** The floating camera controls: the view, the layers popover with explode, balance and scrolling, reset and the cinematic view. */
+/**
+ * The floating camera controls: the view, the layers popover with explode, balance and
+ * scrolling, reset, stepping through the build and the cinematic view.
+ */
 export const ViewControls = memo(function ViewControls({
   view,
   setView,
@@ -25,6 +28,8 @@ export const ViewControls = memo(function ViewControls({
   resetView,
   empty,
   enterCinematic,
+  steps,
+  startSteps,
 }: {
   view: 'perspective' | 'top' | 'front';
   setView: Dispatch<SetStateAction<'perspective' | 'top' | 'front'>>;
@@ -45,6 +50,9 @@ export const ViewControls = memo(function ViewControls({
   resetView: () => void;
   empty: boolean;
   enterCinematic: () => void;
+  /** The build is shown a building step at a time. */
+  steps: boolean;
+  startSteps: () => void;
 }) {
   return (
     <div className="view-controls floating">
@@ -146,6 +154,16 @@ export const ViewControls = memo(function ViewControls({
         onClick={resetView}
       >
         <Maximize size={16} />
+      </button>
+      <button
+        className="icon-button"
+        title="Step through the build"
+        aria-label="Step through the build"
+        aria-pressed={steps}
+        disabled={empty || steps}
+        onClick={startSteps}
+      >
+        <ListOrdered size={16} />
       </button>
       <button
         className="icon-button"
