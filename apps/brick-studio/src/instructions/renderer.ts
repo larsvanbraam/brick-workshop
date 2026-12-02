@@ -89,6 +89,16 @@ const FOCUS_SIZE = 16;
 /** Room left around a step's new pieces when its close-up moves. */
 const FOCUS_MARGIN = 3;
 const VISIBILITY_SIZE = 160;
+/**
+ * An object the steps finish on its own (a tree, a flower) gets a close-up of itself while it's
+ * built, when it spans at most this share of the finished model across.
+ */
+const OBJECT_SHARE = 0.6;
+/** Room around such an object, in studs, and the least it's shown across. */
+const OBJECT_MARGIN = 1.5;
+const OBJECT_MIN_SIZE = 8;
+/** New pieces this many studs apart or more are seen as separate groups, such as copies. */
+const CLUSTER_GAP = 2;
 /** Outline around each step's new pieces: a vivid pink-red few bricks share. */
 const HIGHLIGHT = [255, 45, 85, 255];
 
@@ -126,6 +136,16 @@ function brickBounds(brick: Brick) {
 /** Baseplates and plate floors are the ground the model stands on, not what a step frames. */
 function isGround(brick: Brick) {
   return getPart(brick.partId).family === 'baseplate' || isFloorPlate(brick);
+}
+
+/**
+ * A plate or tile lying on the floor or on a baseplate: ground the build stands on, as the
+ * step planner sees it, which gets no close-up of its own.
+ */
+function isGroundLayer(brick: Brick) {
+  if (brick.facing || brick.tilt || brick.strung) return false;
+  const { height } = footprint(brick);
+  return height <= 1 && brick.y + height <= 1.5;
 }
 
 /** The outward direction of the box's long side that faces the camera of `view`. */
@@ -174,6 +194,10 @@ export class ManualRenderer {
   private readonly modelBounds = new Box3();
   /** The area close-ups show, kept while work stays inside it so the camera holds still. */
   private focus: Box3 | null = null;
+  /** The close-up of the small object being built, held while its steps run. */
+  private object: { box: Box3 } | null = null;
+  /** The new pieces in groups that lie apart, for checking that a view shows every one. */
+  private clusters: Object3D[][] = [];
   private loose: { brick: Brick; object: Object3D }[] = [];
   /** Every consolidated piece, drawn by one batched mesh. */
   private batch: LDrawBatch | null = null;
@@ -384,7 +408,8 @@ export class ManualRenderer {
 
   /** Frames the close-up area, or the whole model so far when it's no bigger than that. */
   private frameStep(view: number, aspect: number) {
-    if (this.compact) this.frame(this.bounds, view, aspect, this.finalBounds);
+    if (this.object) this.frame(this.object.box, view, aspect);
+    else if (this.compact) this.frame(this.bounds, view, aspect, this.finalBounds);
     else this.frame(this.focus!, view, aspect);
   }
 
@@ -405,7 +430,10 @@ export class ManualRenderer {
     return jumped;
   }
 
-  /** Share of the new pieces' pixels a view shows past the build so far. */
+  /**
+   * Share of the new pieces' pixels a view shows past the build so far, for the group of them
+   * it shows least of: a view that hides one copy of a pair is a poor one.
+   */
   private visibility(view: number, aspect: number) {
     this.frameStep(view, aspect);
     const count = (withPlaced: boolean) => {
@@ -414,8 +442,76 @@ export class ManualRenderer {
       for (let index = 0; index < pixels.length; index += 4) if (pixels[index] > 127) total++;
       return total;
     };
-    const alone = count(false);
-    return alone ? count(true) / alone : 0;
+    const share = () => {
+      const alone = count(false);
+      return alone ? count(true) / alone : 0;
+    };
+    if (this.clusters.length < 2) return share();
+    let least = 1;
+    try {
+      for (const cluster of this.clusters) {
+        const shown = new Set(cluster);
+        for (const object of this.fresh.children) object.visible = shown.has(object);
+        least = Math.min(least, share());
+      }
+    } finally {
+      for (const object of this.fresh.children) object.visible = true;
+    }
+    return least;
+  }
+
+  /** Groups new pieces that lie within CLUSTER_GAP studs of each other. */
+  private cluster(added: { brick: Brick; object: Object3D }[]) {
+    const boxes = added.map(({ brick }) => brickBounds(brick));
+    const parent = added.map((_, index) => index);
+    const find = (index: number): number =>
+      parent[index] === index ? index : (parent[index] = find(parent[index]));
+    const gap = new Vector3(CLUSTER_GAP, CLUSTER_GAP, CLUSTER_GAP);
+    for (let first = 0; first < boxes.length; first++)
+      for (let second = first + 1; second < boxes.length; second++)
+        if (boxes[first].clone().expandByVector(gap).intersectsBox(boxes[second]))
+          parent[find(first)] = find(second);
+    const groups = new Map<number, Object3D[]>();
+    for (const [index, { object }] of added.entries()) {
+      const root = find(index);
+      groups.set(root, [...(groups.get(root) ?? []), object]);
+    }
+    return [...groups.values()];
+  }
+
+  /**
+   * Holds a close-up on a small object while its steps run, from every piece it will have
+   * (all copies, for copies built side by side), and keeps it while later work fits inside.
+   * Returns whether the close-up moved somewhere new.
+   */
+  private frameObject(area: readonly string[] | undefined) {
+    const previous = this.object;
+    this.object = null;
+    if (!area?.length) return false;
+    const box = new Box3();
+    for (const id of area) {
+      const brick = this.bricks.get(id);
+      if (brick && !isGround(brick) && !isGroundLayer(brick)) box.union(brickBounds(brick));
+    }
+    if (box.isEmpty()) return false;
+    const size = box.getSize(new Vector3());
+    const whole = this.finalBounds.getSize(new Vector3());
+    if (size.x > whole.x * OBJECT_SHARE || size.z > whole.z * OBJECT_SHARE) return false;
+    if (previous?.box.containsBox(box)) {
+      this.object = previous;
+      return false;
+    }
+    box.expandByVector(new Vector3(OBJECT_MARGIN, 0.5, OBJECT_MARGIN));
+    const grown = box.getSize(new Vector3());
+    box.expandByVector(
+      new Vector3(
+        Math.max(0, OBJECT_MIN_SIZE - grown.x) / 2,
+        0,
+        Math.max(0, OBJECT_MIN_SIZE - grown.z) / 2,
+      ),
+    );
+    this.object = { box };
+    return !previous?.box.intersectsBox(box);
   }
 
   /**
@@ -490,6 +586,12 @@ export class ManualRenderer {
     height: number,
     background: Rgb,
     overviewBackground: Rgb,
+    /**
+     * Every piece of the object this step builds (or just its own pieces, outside any object):
+     * when they span a small part of the model, they're shown close up, from the same place
+     * while later steps' work stays inside.
+     */
+    area?: readonly string[],
   ): StepImage {
     const pieces = new Box3();
     const added = brickIds.map((id) => {
@@ -507,7 +609,11 @@ export class ManualRenderer {
     // Frame the model itself and let the baseplates run off the edges, so a small build on a
     // large board stays readable; steps that only lay baseplates show the board.
     this.bounds.copy(this.modelBounds.isEmpty() ? this.placedBounds : this.modelBounds);
-    const jumped = !pieces.isEmpty() && this.refocus(pieces);
+    this.clusters = this.cluster(added);
+    const started = this.frameObject(area);
+    // The close-up of the model keeps following the work, so it's in place after the object.
+    const refocused = !pieces.isEmpty() && this.refocus(pieces);
+    const jumped = started || (!this.object && refocused);
     const aspect = width / height;
     const previous = this.view;
     const current = this.visibility(this.view, aspect);
@@ -524,7 +630,7 @@ export class ManualRenderer {
     }
     const highlight = this.placed.children.length > 0;
     let overview: string | undefined;
-    if ((jumped || this.view !== previous) && !this.compact) {
+    if ((jumped || this.view !== previous) && (this.object || !this.compact)) {
       const insetWidth = Math.max(64, Math.round(width * OVERVIEW_SCALE));
       const insetHeight = Math.max(64, Math.round(height * OVERVIEW_SCALE));
       this.frame(this.bounds, this.view, insetWidth / insetHeight, this.finalBounds);

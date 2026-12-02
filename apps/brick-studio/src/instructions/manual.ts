@@ -457,6 +457,11 @@ export async function createManual(
     writer.newPage(theme.frame, true);
 
     const { columns, rows } = getStepGrid(settings.pageSize, settings.orientation);
+    // Every piece of each object the steps finish on their own, so its steps share a close-up.
+    const areas = new Map<number, string[]>();
+    for (const step of steps)
+      if (step.section)
+        areas.set(step.section.id, [...(areas.get(step.section.id) ?? []), ...step.brickIds]);
     const dpi = steps.length > 400 ? LONG_MANUAL_DPI : STEP_DPI;
     for (let start = 0; start < steps.length; start += columns * rows) {
       writer.newPage(theme.page);
@@ -494,6 +499,8 @@ export async function createManual(
           Math.max(64, Math.round(image.height * pixelsPerMm * shrink)),
           theme.page,
           theme.callout,
+          // A step outside any object gets a close-up of its own pieces when they're small.
+          step.section ? areas.get(step.section.id) : step.brickIds,
         );
         // The render's background is the page color, so the step number can sit over it.
         writer.doc.addImage(
