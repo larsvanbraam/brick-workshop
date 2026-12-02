@@ -37,7 +37,7 @@ const house = createExampleAssembly('courtyard-house'); // a finished example
 | Physics             | `physics`, `part-masses`                       | Static gravity analysis and the masses it uses.                                                                                                      |
 | Planning and edits  | `planning`, `edits`, `techniques`, `part-uses` | Placement candidates and connection explanations, atomic patches with an edit policy, building techniques, and searching parts by what they are for. |
 | Building shapes     | `board`, `voxels`, `shapes`, `smoothing`       | Floors, filling solids and sampled models with bricks, and smoothing surfaces into slopes and curves.                                                |
-| Instructions        | `instructions`                                 | Ordering pieces into building steps, so each comes after what it rests on.                                                                           |
+| Instructions        | `instructions`                                 | Ordering pieces into building steps, so each comes after what it rests on and each object (a tree, a car, a figure) is finished before the next.     |
 | 9V train track      | `track`                                        | Track sections, curves and switches.                                                                                                                 |
 | Examples            | `examples/`                                    | The example builds and their registry (see "Examples" below).                                                                                        |
 

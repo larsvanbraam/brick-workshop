@@ -32,6 +32,17 @@ export interface InstructionPart {
   quantity: number;
 }
 
+/**
+ * An object the steps finish before moving on: a group of pieces standing apart, touching the
+ * rest of the build only through the ground layer, such as a tree, a car, a figure or the
+ * main building.
+ */
+export interface InstructionSection {
+  /** Numbered from 0 in the order the steps start them. */
+  id: number;
+  pieceCount: number;
+}
+
 export interface InstructionStep {
   /** 1-based, as printed. */
   number: number;
@@ -39,6 +50,8 @@ export interface InstructionStep {
   brickIds: string[];
   /** The step's parts callout, most numerous first. */
   parts: InstructionPart[];
+  /** The section whose pieces this step adds, when it adds a section's. */
+  section?: InstructionSection;
 }
 
 export const DEFAULT_INSTRUCTION_OPTIONS: Readonly<Required<InstructionOptions>> = Object.freeze({
@@ -158,6 +171,54 @@ function buildNodes(bricks: readonly Brick[]): Node[] {
 
 const kindOf = (brick: Brick) => `${brick.partId}:${brick.color}`;
 
+/** The fewest pieces a section has: smaller groups are laid with the ground around them. */
+const MIN_SECTION_PIECES = 4;
+
+/**
+ * Whether a piece is part of the ground layer: a baseplate, plate or tile lying on the floor or
+ * on one, which objects stand on rather than belong to.
+ */
+function isGroundLayer(node: Node) {
+  const { brick } = node;
+  if (brick.facing || brick.tilt || brick.strung) return false;
+  const { height } = footprint(brick);
+  return height <= 1 && brick.y + height <= 1.5;
+}
+
+/**
+ * Splits the build into objects. Leaving out the ground layer, pieces joined by resting on or
+ * hanging from each other make an object, a section when it has a few pieces. `section[i]` is
+ * piece i's, or -1 for the ground layer and the odd loose piece.
+ */
+function findSections(nodes: readonly Node[]) {
+  const ground = nodes.map(isGroundLayer);
+  const parent = nodes.map((_, index) => index);
+  const find = (index: number): number =>
+    parent[index] === index ? index : (parent[index] = find(parent[index]));
+  for (const node of nodes)
+    if (!ground[node.index])
+      for (const other of node.below) if (!ground[other]) parent[find(node.index)] = find(other);
+  const sizes = new Map<number, number>();
+  for (const node of nodes)
+    if (!ground[node.index]) sizes.set(find(node.index), (sizes.get(find(node.index)) ?? 0) + 1);
+  const sections: InstructionSection[] = [];
+  const ids = new Map<number, number>();
+  const section = nodes.map((node) => {
+    if (ground[node.index]) return -1;
+    const root = find(node.index);
+    const pieceCount = sizes.get(root)!;
+    if (pieceCount < MIN_SECTION_PIECES) return -1;
+    let id = ids.get(root);
+    if (id === undefined) {
+      id = sections.length;
+      ids.set(root, id);
+      sections.push({ id, pieceCount });
+    }
+    return id;
+  });
+  return { section, sections };
+}
+
 /** Horizontal gap in studs between two footprints; 0 when they touch or overlap. */
 function gap(first: Node, second: Node) {
   const dx = Math.max(0, Math.abs(first.cx - second.cx) - (first.width + second.width) / 2);
@@ -210,17 +271,50 @@ export function planInstructionSteps(
   if (!Number.isInteger(maxStepRise) || maxStepRise < 0)
     throw new Error('The step rise must be a whole number of plates.');
   const nodes = buildNodes(assembly.bricks);
+  const { section, sections } = findSections(nodes);
   const ready = new Set(nodes.filter((node) => node.blockers === 0).map((node) => node.index));
   const steps: InstructionStep[] = [];
+  /** The section being built: once started, a section is finished before anything else. */
+  let open = -1;
+  const sectionPieces = sections.map(() => [] as number[]);
+  for (const node of nodes)
+    if (section[node.index] !== -1) sectionPieces[section[node.index]].push(node.index);
+  const done = new Set<number>();
   // Start where a builder would: a corner of the board.
   let anchor = { x: 0, y: 0, z: 0 };
   while (ready.size) {
+    // The open section's ready pieces; when it waits on the ground under it, the ground pieces
+    // it waits on; every ready piece once it is done.
+    let pool = [...ready];
+    let feeding = false;
+    if (open !== -1) {
+      const inside = pool.filter((index) => section[index] === open);
+      if (inside.length) pool = inside;
+      else {
+        const wanted = new Set<number>();
+        const seen = new Set<number>();
+        const queue = sectionPieces[open].filter((index) => !done.has(index));
+        while (queue.length) {
+          const index = queue.pop()!;
+          for (const below of nodes[index].below) {
+            if (done.has(below) || seen.has(below)) continue;
+            seen.add(below);
+            if (ready.has(below)) wanted.add(below);
+            else queue.push(below);
+          }
+        }
+        if (wanted.size) {
+          pool = [...wanted];
+          feeding = true;
+        }
+      }
+    }
     let lowest = Infinity;
-    for (const index of ready) lowest = Math.min(lowest, nodes[index].brick.y);
+    for (const index of pool) lowest = Math.min(lowest, nodes[index].brick.y);
     // Nearest ready piece in 3D, with height in studs and a pull back towards the lowest layer.
     let seed = -1;
     let best = Infinity;
-    for (const index of ready) {
+    for (const index of pool) {
       const { brick, cx, cz } = nodes[index];
       const score =
         Math.hypot(cx - anchor.x, cz - anchor.z, (brick.y - anchor.y) * PLATE_HEIGHT) +
@@ -230,23 +324,30 @@ export function planInstructionSteps(
         seed = index;
       }
     }
+    const home = section[seed];
+    if (!feeding) open = home;
     const members: Node[] = [];
     const inStep = new Set<number>();
     const kinds = new Set<string>();
     /** Pieces this step's pieces unlocked that cannot join it; they are ready next step. */
     const unlocked: number[] = [];
+    // A step adds pieces of one section only.
     const candidates = [...ready].filter(
       (index) =>
-        index !== seed && Math.abs(nodes[index].brick.y - nodes[seed].brick.y) <= maxStepRise,
+        index !== seed &&
+        section[index] === home &&
+        Math.abs(nodes[index].brick.y - nodes[seed].brick.y) <= maxStepRise,
     );
     const add = (node: Node) => {
       members.push(node);
       inStep.add(node.index);
+      done.add(node.index);
       kinds.add(kindOf(node.brick));
       ready.delete(node.index);
       for (const dependant of node.dependants) {
         if (--nodes[dependant].blockers) continue;
-        if (isStackable(nodes[dependant], inStep, nodes)) candidates.push(dependant);
+        if (section[dependant] === home && isStackable(nodes[dependant], inStep, nodes))
+          candidates.push(dependant);
         else unlocked.push(dependant);
       }
     };
@@ -293,7 +394,19 @@ export function planInstructionSteps(
       number: steps.length + 1,
       brickIds: members.map((node) => node.brick.id),
       parts: [...parts.values()].sort((first, second) => second.quantity - first.quantity),
+      ...(home === -1 ? {} : { section: sections[home] }),
     });
+  }
+  // Number the sections in the order the steps start them.
+  const numbered = new Map<number, InstructionSection>();
+  for (const step of steps) {
+    if (!step.section) continue;
+    let entry = numbered.get(step.section.id);
+    if (!entry) {
+      entry = { ...step.section, id: numbered.size };
+      numbered.set(step.section.id, entry);
+    }
+    step.section = entry;
   }
   const placed = steps.reduce((sum, step) => sum + step.brickIds.length, 0);
   if (placed !== nodes.length)

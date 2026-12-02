@@ -133,6 +133,71 @@ describe('planInstructionSteps', () => {
     }
   });
 
+  describe('sections', () => {
+    // Two columns of 2 x 2 bricks close together on a baseplate: objects of their own, joined
+    // only through the board.
+    const column = (name: string, x: number) =>
+      Array.from({ length: 6 }, (_, level) =>
+        brick(`${name}-${level}`, '3003', x, 0.5 + 3 * level, 4),
+      );
+    const pair: Assembly = {
+      name: 'Pair',
+      bricks: [brick('board', '3867', 0, 0, 0), ...column('left', 4), ...column('right', 7)],
+    };
+    const sectionOf = (steps: ReturnType<typeof planInstructionSteps>, id: string) =>
+      steps.find((step) => step.brickIds.includes(id))?.section?.id;
+
+    it('finishes one object before starting the next', () => {
+      expect(validateAssembly(pair)).toEqual([]);
+      const steps = planInstructionSteps(pair, { maxPiecesPerStep: 2 });
+      // The board is ground, not an object.
+      expect(steps[0]).toMatchObject({ brickIds: ['board'] });
+      expect(steps[0].section).toBeUndefined();
+      // Three steps of two finish one column, before the other is touched.
+      expect(steps.slice(1).map((step) => step.section)).toEqual([
+        ...Array(3).fill({ id: 0, pieceCount: 6 }),
+        ...Array(3).fill({ id: 1, pieceCount: 6 }),
+      ]);
+      const first = steps[1].brickIds[0].split('-')[0];
+      expect(
+        steps.slice(1, 4).every((step) => step.brickIds.every((id) => id.startsWith(first))),
+      ).toBe(true);
+      expect(sectionOf(steps, 'left-0')).not.toBe(sectionOf(steps, 'right-0'));
+    });
+
+    it('lays the ground an object waits on without leaving it', () => {
+      // The right column stands on a plate laid on the board, which only comes due once the
+      // column is started.
+      const raised: Assembly = {
+        ...pair,
+        bricks: [
+          ...pair.bricks.filter((entry) => !entry.id.startsWith('right')),
+          brick('pad', '3022', 7, 0.5, 4),
+          ...column('right', 7).map((entry) => ({ ...entry, y: entry.y + 1 })),
+        ],
+      };
+      expect(validateAssembly(raised)).toEqual([]);
+      const steps = planInstructionSteps(raised, { maxPiecesPerStep: 2 });
+      const sections = steps.flatMap((step) => (step.section ? [step.section.id] : []));
+      expect(sections).toEqual(sections.toSorted());
+      expect(steps.findIndex((step) => step.brickIds.includes('pad'))).toBeLessThan(
+        steps.findIndex((step) => step.brickIds.includes('right-0')),
+      );
+    });
+
+    it.each(SMALL_EXAMPLES.map((example) => example.id))(
+      'finishes each object of %s before the next',
+      (id) => {
+        const steps = planInstructionSteps(createExampleAssembly(id));
+        const sections = steps.flatMap((step) => (step.section ? [step.section.id] : []));
+        // Numbered as they start, and never returned to once another has begun.
+        expect(sections.filter((section, index) => section !== sections[index - 1])).toEqual(
+          [...new Set(sections)].map((_, index) => index),
+        );
+      },
+    );
+  });
+
   it('refuses invalid assemblies and limits', () => {
     expect(() =>
       planInstructionSteps({ name: 'Floating', bricks: [brick('a', '3003', 0, 3, 0)] }),
