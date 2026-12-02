@@ -16,7 +16,9 @@ import {
   registerPart,
   resizeBuildArea,
   smoothAssembly,
+  BRICKLINK_UPLOAD_LIMIT,
   toBrickLinkWantedList,
+  toPartsLDraw,
   toRebrickableCsv,
   turnBricks,
   validateAssembly,
@@ -403,14 +405,37 @@ export default function App() {
       return;
     }
     const lines = getShoppingList(assembly, evidence);
+    if (format === 'bricklink-ldr') {
+      const ldr = toPartsLDraw(lines, assembly.name);
+      if (ldr.length > BRICKLINK_UPLOAD_LIMIT) {
+        setMessage(
+          `Too many pieces for BrickLink's file upload (${Math.ceil(ldr.length / 1024)} of 200 KB): copy the XML instead.`,
+        );
+        return;
+      }
+      download(ldr, `${filename}-bricklink.ldr`, 'text/plain');
+      setMessage('Saved for BrickLink: upload it under Upload a file from your computer.');
+      return;
+    }
     if (format === 'bricklink') {
-      download(toBrickLinkWantedList(lines), `${filename}-bricklink.xml`, 'application/xml');
+      // BrickLink takes its XML pasted, not as a file: its file upload only reads other programs' formats.
+      const xml = toBrickLinkWantedList(lines);
       const skipped = lines.filter((line) => line.bricklinkColor === null).length;
-      setMessage(
-        skipped
-          ? `Saved a BrickLink wanted list. ${skipped} lot${skipped === 1 ? ' was' : 's were'} left out: no BrickLink colour.`
-          : 'Saved a BrickLink wanted list: upload it under Want → Upload, then use Easy Buy.',
-      );
+      const left = skipped
+        ? ` ${skipped} lot${skipped === 1 ? ' was' : 's were'} left out: no BrickLink colour.`
+        : '';
+      const copied = () =>
+        setMessage(
+          `Copied the BrickLink wanted list: paste it under Upload BrickLink XML format.${left}`,
+        );
+      const saved = () => {
+        download(xml, `${filename}-bricklink.xml`, 'application/xml');
+        setMessage(
+          `Couldn't copy, so saved it instead: paste the file's text under Upload BrickLink XML format.${left}`,
+        );
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(xml).then(copied, saved);
+      else saved();
     } else {
       download(toRebrickableCsv(lines), `${filename}-rebrickable.csv`, 'text/csv');
       setMessage('Saved a Rebrickable parts list: import it with LDraw as the numbering.');

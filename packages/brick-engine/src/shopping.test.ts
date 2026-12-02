@@ -5,6 +5,7 @@ import {
   createDemoAssembly,
   getShoppingList,
   toBrickLinkWantedList,
+  toPartsLDraw,
   toRebrickableCsv,
 } from './index.ts';
 import type { Assembly, Brick } from './index.ts';
@@ -29,6 +30,8 @@ const assembly: Assembly = {
     brick('e', '75541-f1', 0),
     brick('f', '75541-f2', 0),
     brick('g', 'u66', 65),
+    brick('h', '3070b', 15),
+    brick('i', '6141', 15),
   ],
 };
 
@@ -41,6 +44,8 @@ describe('shopping list', () => {
       ['75541', 0, 2],
       ['3001', 71, 1],
       ['3023b', 15, 1],
+      ['3070b', 15, 1],
+      ['6141', 15, 1],
       ['u66', 65, 1],
     ]);
     expect(lines.reduce((sum, line) => sum + line.quantity, 0)).toBe(assembly.bricks.length);
@@ -59,6 +64,8 @@ describe('shopping list', () => {
       bricklinkPartId: '3023',
       partMatched: true,
     });
+    expect(lines.find((line) => line.partId === '3070b')?.bricklinkPartId).toBe('3070');
+    expect(lines.find((line) => line.partId === '6141')?.bricklinkPartId).toBe('4073');
     expect(lines.find((line) => line.partId === 'u66')).toMatchObject({
       bricklinkPartId: 'u66',
       partMatched: false,
@@ -90,7 +97,7 @@ describe('shopping list', () => {
     const xml = toBrickLinkWantedList(lines, { condition: 'N' });
     expect(xml.startsWith('<INVENTORY>')).toBe(true);
     expect(xml).not.toContain('<?xml');
-    expect(xml.match(/<ITEM>/g)).toHaveLength(4);
+    expect(xml.match(/<ITEM>/g)).toHaveLength(6);
     expect(xml).toContain(
       [
         '  <ITEM>',
@@ -107,8 +114,19 @@ describe('shopping list', () => {
 
   it('writes a Rebrickable CSV in LDraw numbering', () => {
     expect(toRebrickableCsv(lines)).toBe(
-      'Part,Color,Quantity\n3001,4,2\n75541,0,2\n3001,71,1\n3023b,15,1\nu66,65,1\n',
+      'Part,Color,Quantity\n3001,4,2\n75541,0,2\n3001,71,1\n3023b,15,1\n3070b,15,1\n6141,15,1\nu66,65,1\n',
     );
+  });
+
+  it('writes a parts-only LDraw file, a line per piece in LDraw numbering', () => {
+    const ldr = toPartsLDraw(lines, 'Shop test').split('\n');
+    expect(ldr[0]).toBe('0 Shop test');
+    const pieces = ldr.filter((line) => line.startsWith('1 '));
+    expect(pieces).toHaveLength(assembly.bricks.length);
+    expect(pieces.filter((line) => line === '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat')).toHaveLength(
+      2,
+    );
+    expect(pieces).toContain('1 0 0 0 0 1 0 0 0 1 0 0 0 1 75541.dat');
   });
 
   it('covers every colour of the demo build', () => {

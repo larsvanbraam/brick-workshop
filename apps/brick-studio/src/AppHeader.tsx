@@ -246,7 +246,13 @@ export const AppHeader = memo(function AppHeader({
               items: [
                 {
                   label: 'BrickLink wanted list',
-                  hint: '.xml',
+                  hint: '.ldr',
+                  disabled: empty,
+                  onSelect: () => exportParts('bricklink-ldr'),
+                },
+                {
+                  label: 'Copy BrickLink XML',
+                  hint: 'XML',
                   disabled: empty,
                   onSelect: () => exportParts('bricklink'),
                 },
