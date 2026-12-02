@@ -432,7 +432,7 @@ const ASSUMPTIONS = [
   'Compression, bending, shear, friction, wear and insertion forces are not strength-verified.',
   'Absent supplied centers of mass, slopes are taken as a rear block plus a wedge and other bodies as even across their footprint; color/material differences are not modeled.',
   'Bottom-up order has ideal vertical insertion clearance only; hand/tool access is not verified.',
-  'Assembly order does not verify intermediate construction stability or temporary supports.',
+  'Assembly order does not verify intermediate construction stability or temporary supports; assessInstructionSteps checks it step by step.',
   'Margins are reported as the floor tilt that tips a group and the share of its limit the most-loaded stud needs; sideways pushes, impacts and vibration are not modeled.',
 ];
 

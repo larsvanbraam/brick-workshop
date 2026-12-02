@@ -9,6 +9,8 @@ import {
   validateAssembly,
 } from './core.ts';
 import type { Assembly, Brick } from './core.ts';
+import { sharedPhysicalAssessment } from './physics.ts';
+import type { PhysicalOptions } from './physics.ts';
 
 export interface InstructionOptions {
   /** Most pieces added in one step. */
@@ -297,4 +299,59 @@ export function planInstructionSteps(
   if (placed !== nodes.length)
     throw new Error('Some pieces could not be ordered into steps; the assembly has a cycle.');
   return steps;
+}
+
+/** Whether the build as it stands after one step holds up by itself. */
+export interface StepStability {
+  /** The step's number, as printed. */
+  number: number;
+  /**
+   * `stands` when it balances within the stud limit, `tips` when it cannot balance at all,
+   * `pulls-apart` when it balances only by pulling some studs past their limit, and
+   * `not-assessed` when the check could not say (past the solver's piece limit, say).
+   */
+  status: 'stands' | 'tips' | 'pulls-apart' | 'not-assessed';
+  /** For `pulls-apart`, the joints that give way, as `lowerId>upperId`. */
+  overloadedJoints: string[];
+}
+
+/**
+ * Checks the build after each step under gravity, as a builder would leave it on the table:
+ * a counterweight planned after the overhang it holds shows up as the steps between that tip
+ * or pull apart. The first step is solved in full and each later one as a quick check, since a
+ * step adds only a few pieces to the last.
+ */
+export function assessInstructionSteps(
+  assembly: Assembly,
+  steps: readonly InstructionStep[],
+  options: PhysicalOptions = {},
+): StepStability[] {
+  const bricks = new Map(assembly.bricks.map((brick) => [brick.id, brick]));
+  const placed: Brick[] = [];
+  return steps.map((step, index) => {
+    for (const id of step.brickIds) {
+      const brick = bricks.get(id);
+      if (!brick) throw new Error(`Step ${step.number} places ${id}, which is not in the build.`);
+      placed.push(brick);
+    }
+    const report = sharedPhysicalAssessment(
+      { ...assembly, bricks: [...placed] },
+      index ? { ...options, quick: true } : options,
+    );
+    const status =
+      report.gravity === 'unstable'
+        ? 'tips'
+        : report.connectionStrength === 'exceeds-supplied-limit'
+          ? 'pulls-apart'
+          : report.gravity === 'not-assessed'
+            ? 'not-assessed'
+            : 'stands';
+    return {
+      number: step.number,
+      status,
+      overloadedJoints: report.overloadedConnections.map(
+        (joint) => `${joint.lowerId}>${joint.upperId}`,
+      ),
+    };
+  });
 }

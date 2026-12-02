@@ -206,8 +206,17 @@ export { smoothAssembly } from './smoothing.ts';
 export type { SmoothCounts, SmoothOptions, SmoothRegion, SmoothResult } from './smoothing.ts';
 
 // Building instruction steps.
-export { DEFAULT_INSTRUCTION_OPTIONS, planInstructionSteps } from './instructions.ts';
-export type { InstructionOptions, InstructionPart, InstructionStep } from './instructions.ts';
+export {
+  assessInstructionSteps,
+  DEFAULT_INSTRUCTION_OPTIONS,
+  planInstructionSteps,
+} from './instructions.ts';
+export type {
+  InstructionOptions,
+  InstructionPart,
+  InstructionStep,
+  StepStability,
+} from './instructions.ts';
 export {
   EXAMPLES,
   createDemoAssembly,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   EXAMPLES,
+  assessInstructionSteps,
   createExampleAssembly,
   footprint,
   planInstructionSteps,
@@ -139,5 +140,76 @@ describe('planInstructionSteps', () => {
     expect(() =>
       planInstructionSteps({ name: 'Empty', bricks: [] }, { maxPiecesPerStep: 0 }),
     ).toThrow('positive whole numbers');
+  });
+});
+
+describe('assessInstructionSteps', () => {
+  // A 1 x 8 arm reaching out past the 2 x 2 post it sits on, and two 1 x 2 bricks on its near
+  // end that bring the center of mass back over the post.
+  const post = brick('post', '3003', 4, 0, 0);
+  const arm = { ...brick('arm', '3008', 3, 3, 0), rotation: 90 as const };
+  const weights = [6, 9].map((y, index) => ({
+    ...brick(`weight-${index}`, '3004', 3, y, 0),
+    rotation: 90 as const,
+  }));
+  const seesaw: Assembly = { name: 'Seesaw', bricks: [post, arm, ...weights] };
+  const options = { estimateMissingMasses: true };
+  const step = (number: number, brickIds: string[]) => ({ number, brickIds, parts: [] });
+
+  it('finds the step that tips before its counterweight goes on', () => {
+    expect(validateAssembly(seesaw)).toEqual([]);
+    expect(
+      assessInstructionSteps(
+        seesaw,
+        [step(1, ['post']), step(2, ['arm']), step(3, ['weight-0', 'weight-1'])],
+        options,
+      ).map(({ status }) => status),
+    ).toEqual(['stands', 'tips', 'stands']);
+  });
+
+  it('names the joints that pull apart part-way through', () => {
+    // The same arm on a baseplate cannot tip, but held by the post's studs alone a heavy one
+    // pulls them apart until the counterweight is on.
+    const plate = brick('plate', '3867', 0, 0, 0);
+    // A baseplate is half a plate thick.
+    const raise = (piece: Brick) => ({ ...piece, y: piece.y + 0.5 });
+    const build: Assembly = {
+      name: 'Heavy seesaw',
+      bricks: [plate, raise(post), raise(arm), ...weights.map(raise)],
+    };
+    expect(validateAssembly(build)).toEqual([]);
+    const data = {
+      version: 1 as const,
+      parts: Object.fromEntries(
+        ['3867', '3003', '3008', '3004'].map((partId) => [
+          partId,
+          {
+            massGrams: partId === '3008' || partId === '3004' ? 400 : 1,
+            kind: 'measured' as const,
+            source: 'Synthetic test fixture, not real part data.',
+          },
+        ]),
+      ),
+    };
+    const result = assessInstructionSteps(
+      build,
+      [step(1, ['plate', 'post']), step(2, ['arm']), step(3, ['weight-0', 'weight-1'])],
+      { data },
+    );
+    expect(result.map(({ status }) => status)).toEqual(['stands', 'pulls-apart', 'stands']);
+    expect(result[1].overloadedJoints).toContain('post>arm');
+  });
+
+  it('lets the planner keep a counterweight with what it balances', () => {
+    const steps = planInstructionSteps(seesaw);
+    expect(assessInstructionSteps(seesaw, steps, options).every((s) => s.status === 'stands')).toBe(
+      true,
+    );
+  });
+
+  it('refuses a step that places a piece the build does not have', () => {
+    expect(() => assessInstructionSteps(seesaw, [step(1, ['ghost'])], options)).toThrow(
+      'Step 1 places ghost',
+    );
   });
 });

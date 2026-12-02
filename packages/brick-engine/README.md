@@ -181,6 +181,12 @@ tips under `MARGINAL_TILT_DEGREES` (5°) or needs more than
 `MARGINAL_STUD_UTILIZATION` (80%) of a stud's limit is marked `marginal` and
 gets a "Balances only just" reason.
 
+`assessInstructionSteps` checks the build as it stands after each building step:
+whether it stands, tips, or pulls studs apart, with the joints that give way. A
+counterweight planned after the overhang it holds shows up as the steps between.
+It costs a physics check per step (the first in full, the rest quick), so a few
+seconds for a few hundred pieces and about a minute for two thousand.
+
 Results are a static model, not a certification: bending, shear, construction
 order and real clutch strength are not checked, and
 `getBuildabilityReport` always reports `certified: false`.
