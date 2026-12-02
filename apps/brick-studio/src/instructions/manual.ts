@@ -202,6 +202,24 @@ class ManualWriter {
     return { width: boxWidth, height: boxHeight };
   }
 
+  /**
+   * A "3x" tag, framed like a callout, for a step that builds several identical copies at once:
+   * its pictures show every copy, its callout one copy's parts.
+   */
+  copies(count: number, x: number, y: number, size: number, scale: number) {
+    const label = `${count}x`;
+    this.doc.setFont('helvetica', 'bold');
+    this.doc.setFontSize(size);
+    // Font sizes are in points, the page in millimetres.
+    const height = size * 0.3528 * 1.15;
+    const width = this.doc.getTextWidth(label) + height * 0.6;
+    this.fill(this.theme.callout);
+    this.stroke(this.theme.ink, 0.35 * scale);
+    this.doc.roundedRect(x, y, width, height, 1.5 * scale, 1.5 * scale, 'FD');
+    this.text(label, x + width / 2, y + height * 0.12, size, this.theme.ink, { align: 'center' });
+    return width;
+  }
+
   /** A quarter-turn arrow, drawn as an arc round the model's vertical axis. */
   /** The whole-model inset in a step image's bottom-left corner, framed like a callout. */
   overview(
@@ -490,6 +508,14 @@ export async function createManual(
         );
         if (rendered.overview) writer.overview(rendered.overview, image, scale);
         writer.text(String(step.number), x + padding, numberTop, numberSize, theme.ink);
+        if (step.section?.copies && !step.section.colorsVary)
+          writer.copies(
+            step.section.copies,
+            x + padding + writer.doc.getTextWidth(String(step.number)) + 2 * scale,
+            numberTop + 1.5 * scale,
+            16 * scale,
+            scale,
+          );
         if (rendered.turn)
           writer.turnArrow(
             image.x + image.width - 12 * scale,

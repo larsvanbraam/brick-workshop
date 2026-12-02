@@ -34,9 +34,16 @@ describe('planInstructionSteps', () => {
       const placed: Brick[] = [];
       for (const [index, step] of steps.entries()) {
         expect(step.number).toBe(index + 1);
-        expect(step.brickIds.length).toBeLessThanOrEqual(6);
+        // Copies built side by side follow one copy, whose pieces are the step's limit; copies
+        // in different colours all show in the callout, so its limits cover them all.
+        const copies = step.section?.copies ?? 1;
+        const shown = step.section?.colorsVary
+          ? step.brickIds.length
+          : step.brickIds.length / copies;
+        expect(Number.isInteger(step.brickIds.length / copies)).toBe(true);
+        expect(shown).toBeLessThanOrEqual(6);
         expect(step.parts.length).toBeLessThanOrEqual(4);
-        expect(step.parts.reduce((sum, part) => sum + part.quantity, 0)).toBe(step.brickIds.length);
+        expect(step.parts.reduce((sum, part) => sum + part.quantity, 0)).toBe(shown);
         // Each piece is valid in placing order, so a step's own pieces build up correctly too.
         for (const brickId of step.brickIds) {
           placed.push(byId.get(brickId)!);
@@ -134,15 +141,16 @@ describe('planInstructionSteps', () => {
   });
 
   describe('sections', () => {
-    // Two columns of 2 x 2 bricks close together on a baseplate: objects of their own, joined
-    // only through the board.
-    const column = (name: string, x: number) =>
+    // Columns of 2 x 2 and 1 x 1 bricks close together on a baseplate: objects of their own,
+    // joined only through the board.
+    const column = (name: string, x: number, partId = '3003') =>
       Array.from({ length: 6 }, (_, level) =>
-        brick(`${name}-${level}`, '3003', x, 0.5 + 3 * level, 4),
+        brick(`${name}-${level}`, partId, x, 0.5 + 3 * level, 4),
       );
+    const board = brick('board', '3867', 0, 0, 0);
     const pair: Assembly = {
       name: 'Pair',
-      bricks: [brick('board', '3867', 0, 0, 0), ...column('left', 4), ...column('right', 7)],
+      bricks: [board, ...column('left', 4), ...column('right', 7, '3005')],
     };
     const sectionOf = (steps: ReturnType<typeof planInstructionSteps>, id: string) =>
       steps.find((step) => step.brickIds.includes(id))?.section?.id;
@@ -183,6 +191,35 @@ describe('planInstructionSteps', () => {
       expect(steps.findIndex((step) => step.brickIds.includes('pad'))).toBeLessThan(
         steps.findIndex((step) => step.brickIds.includes('right-0')),
       );
+    });
+
+    it('builds identical objects side by side, one copy in the callout', () => {
+      const twins: Assembly = {
+        name: 'Twins',
+        bricks: [board, ...column('left', 4), ...column('right', 8)],
+      };
+      expect(validateAssembly(twins)).toEqual([]);
+      const steps = planInstructionSteps(twins, { maxPiecesPerStep: 2 });
+      expect(steps.slice(1).map((step) => step.section)).toEqual(
+        Array(3).fill({ id: 0, pieceCount: 6, copies: 2 }),
+      );
+      // One copy's pieces, then the other's in the same order; the callout counts one copy.
+      const [first, second] = steps[1].brickIds[0].startsWith('left')
+        ? ['left', 'right']
+        : ['right', 'left'];
+      expect(steps[1].brickIds).toEqual([`${first}-0`, `${first}-1`, `${second}-0`, `${second}-1`]);
+      expect(steps[1].parts).toEqual([{ partId: '3003', color: 4, quantity: 2 }]);
+    });
+
+    it('builds the same object in other colours side by side, every colour in the callout', () => {
+      const recolored = column('right', 8).map((entry) => ({ ...entry, color: 1 }));
+      const beds: Assembly = { name: 'Beds', bricks: [board, ...column('left', 4), ...recolored] };
+      const steps = planInstructionSteps(beds, { maxPiecesPerStep: 2 });
+      // Both copies show, so a step of two pieces takes one from each.
+      expect(steps.slice(1).map((step) => step.section)).toEqual(
+        Array(6).fill({ id: 0, pieceCount: 6, copies: 2, colorsVary: true }),
+      );
+      expect(steps[1].parts.map(({ color }) => color).toSorted()).toEqual([1, 4]);
     });
 
     it.each(SMALL_EXAMPLES.map((example) => example.id))(

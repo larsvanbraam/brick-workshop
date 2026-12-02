@@ -40,7 +40,18 @@ export interface InstructionPart {
 export interface InstructionSection {
   /** Numbered from 0 in the order the steps start them. */
   id: number;
+  /** Pieces in one copy. */
   pieceCount: number;
+  /**
+   * How many copies the steps build side by side, when more than one: the same parts in the
+   * same arrangement, only moved. Each step then follows one copy: its piece limits are one
+   * copy's, and its brickIds hold that copy's pieces first, then each other copy's matching
+   * pieces in the same order. The parts callout is one copy's, unless the copies differ in
+   * colour (`colorsVary`), when it lists every copy's pieces.
+   */
+  copies?: number;
+  /** Set when the copies are the same shape in different colours, like flowers in a bed. */
+  colorsVary?: true;
 }
 
 export interface InstructionStep {
@@ -175,6 +186,38 @@ const kindOf = (brick: Brick) => `${brick.partId}:${brick.color}`;
 const MIN_SECTION_PIECES = 4;
 
 /**
+ * A section's pieces in an order that does not depend on where it stands, a key that is the
+ * same for sections of the same parts in the same arrangement, only moved, and their colours.
+ */
+function sectionShape(nodes: readonly Node[], pieces: readonly number[]) {
+  const round = (value: number) => Math.round(value * 1e6) / 1e6;
+  let [minX, minY, minZ] = [Infinity, Infinity, Infinity];
+  for (const index of pieces) {
+    const { x, y, z } = nodes[index].brick;
+    [minX, minY, minZ] = [Math.min(minX, x), Math.min(minY, y), Math.min(minZ, z)];
+  }
+  const entries = pieces.map((index) => {
+    const { id: _, x, y, z, color, ...pose } = nodes[index].brick;
+    const rest = Object.entries(pose)
+      .filter(([, value]) => value !== undefined)
+      .sort(([first], [second]) => first.localeCompare(second));
+    return {
+      index,
+      color,
+      text: JSON.stringify([round(x - minX), round(y - minY), round(z - minZ), rest]),
+    };
+  });
+  entries.sort((first, second) =>
+    first.text < second.text ? -1 : first.text > second.text ? 1 : 0,
+  );
+  return {
+    key: entries.map(({ text }) => text).join('|'),
+    order: entries.map(({ index }) => index),
+    colors: entries.map(({ color }) => color).join(),
+  };
+}
+
+/**
  * Whether a piece is part of the ground layer: a baseplate, plate or tile lying on the floor or
  * on one, which objects stand on rather than belong to.
  */
@@ -280,6 +323,20 @@ export function planInstructionSteps(
   for (const node of nodes)
     if (section[node.index] !== -1) sectionPieces[section[node.index]].push(node.index);
   const done = new Set<number>();
+  // Sections that are the same pieces in the same arrangement, moved, are built together: each
+  // piece of the first is matched with the piece in the same place in each of the others.
+  const shapes = sectionPieces.map((pieces) => sectionShape(nodes, pieces));
+  const alike = new Map<string, number[]>();
+  for (const [id, { key }] of shapes.entries()) {
+    const list = alike.get(key);
+    if (list) list.push(id);
+    else alike.set(key, [id]);
+  }
+  const started = new Set<number>();
+  /** Each piece of a section being built for several copies, with its match in each other copy. */
+  const matches = new Map<number, number[]>();
+  /** How many copies each section built for several makes, and whether their colours differ. */
+  const copiesOf = new Map<number, { copies: number; colorsVary: boolean }>();
   // Start where a builder would: a corner of the board.
   let anchor = { x: 0, y: 0, z: 0 };
   while (ready.size) {
@@ -326,11 +383,38 @@ export function planInstructionSteps(
     }
     const home = section[seed];
     if (!feeding) open = home;
+    if (home !== -1 && !started.has(home)) {
+      started.add(home);
+      // Copies not yet begun whose ground is all laid can follow this one step by step.
+      const twins = (alike.get(shapes[home].key) ?? []).filter(
+        (id) =>
+          !started.has(id) &&
+          sectionPieces[id].every((index) =>
+            nodes[index].below.every((below) => section[below] === id || done.has(below)),
+          ),
+      );
+      for (const twin of twins) started.add(twin);
+      copiesOf.set(home, {
+        copies: 1 + twins.length,
+        colorsVary: twins.some((twin) => shapes[twin].colors !== shapes[home].colors),
+      });
+      for (const [position, index] of shapes[home].order.entries())
+        matches.set(
+          index,
+          twins.map((twin) => shapes[twin].order[position]),
+        );
+    }
+    const { copies, colorsVary } = (home !== -1 && copiesOf.get(home)) || {
+      copies: 1,
+      colorsVary: false,
+    };
     const members: Node[] = [];
     const inStep = new Set<number>();
     const kinds = new Set<string>();
     /** Pieces this step's pieces unlocked that cannot join it; they are ready next step. */
     const unlocked: number[] = [];
+    /** The other copies' pieces this step places, copy by copy. */
+    const copied: Node[][] = Array.from({ length: copies - 1 }, () => []);
     // A step adds pieces of one section only.
     const candidates = [...ready].filter(
       (index) =>
@@ -350,15 +434,35 @@ export function planInstructionSteps(
           candidates.push(dependant);
         else unlocked.push(dependant);
       }
+      for (const [copy, match] of (matches.get(node.index) ?? []).entries()) {
+        const twin = nodes[match];
+        copied[copy].push(twin);
+        if (colorsVary) kinds.add(kindOf(twin.brick));
+        done.add(match);
+        ready.delete(match);
+        for (const dependant of twin.dependants)
+          if (!--nodes[dependant].blockers) unlocked.push(dependant);
+      }
     };
     add(nodes[seed]);
-    while (members.length < maxPiecesPerStep) {
+    // Copies in different colours all show in the callout, so the step's limits cover them all.
+    const pieceLimit = colorsVary
+      ? Math.max(1, Math.floor(maxPiecesPerStep / copies))
+      : maxPiecesPerStep;
+    const newKinds = (index: number) =>
+      new Set(
+        [index, ...(colorsVary ? (matches.get(index) ?? []) : [])]
+          .map((at) => kindOf(nodes[at].brick))
+          .filter((kind) => !kinds.has(kind)),
+      ).size;
+    while (members.length < pieceLimit) {
       let pick = -1;
       let pickScore = Infinity;
       for (const index of candidates) {
         const node = nodes[index];
-        const known = kinds.has(kindOf(node.brick));
-        if (!known && kinds.size >= maxKindsPerStep) continue;
+        const adding = newKinds(index);
+        const known = adding === 0;
+        if (!known && kinds.size + adding > maxKindsPerStep) continue;
         const distance = Math.min(...members.map((member) => gap(member, node)));
         if (distance > maxStepSpread) continue;
         // Repeating a part already in the callout costs less than introducing a new one, and
@@ -377,9 +481,9 @@ export function planInstructionSteps(
     // Stacked pieces that did not fit are ready for the next step.
     for (const index of candidates)
       if (!inStep.has(index) && !nodes[index].blockers) ready.add(index);
-    for (const index of unlocked) ready.add(index);
+    for (const index of unlocked) if (!done.has(index)) ready.add(index);
     const parts = new Map<string, InstructionPart>();
-    for (const { brick } of members) {
+    for (const { brick } of colorsVary ? [...members, ...copied.flat()] : members) {
       const key = kindOf(brick);
       const entry = parts.get(key);
       if (entry) entry.quantity += 1;
@@ -392,12 +496,23 @@ export function planInstructionSteps(
     };
     steps.push({
       number: steps.length + 1,
-      brickIds: members.map((node) => node.brick.id),
+      brickIds: [...members, ...copied.flat()].map((node) => node.brick.id),
       parts: [...parts.values()].sort((first, second) => second.quantity - first.quantity),
-      ...(home === -1 ? {} : { section: sections[home] }),
+      ...(home === -1
+        ? {}
+        : {
+            section:
+              copies > 1
+                ? {
+                    ...sections[home],
+                    copies,
+                    ...(colorsVary ? { colorsVary: true as const } : {}),
+                  }
+                : sections[home],
+          }),
     });
   }
-  // Number the sections in the order the steps start them.
+  // Number the sections in the order the steps start them, one object per section.
   const numbered = new Map<number, InstructionSection>();
   for (const step of steps) {
     if (!step.section) continue;
