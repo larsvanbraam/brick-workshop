@@ -1,18 +1,25 @@
+import type { Edit } from '../build.ts';
+import { withEdits } from '../chunks.ts';
+import { brickChunk } from './far-bricks.ts';
+import { farBuffers } from './far-mesh.ts';
+import type { FarChunk, FarDetail } from './far-mesh.ts';
 import { farChunk } from './far.ts';
-import type { FarChunk } from './far.ts';
 import { generateChunk } from './generate.ts';
 import type { ChunkResult } from './generate.ts';
 import { Terrain } from './terrain.ts';
 import type { WorldSource } from './terrain.ts';
 
-/** Which chunk of which world to build: in full, or only its far-off look. */
+/** Which chunk of which world to build: in full, or only its look from afar. */
 export interface ChunkRequest {
   seed: number;
   cx: number;
   cz: number;
-  far?: boolean;
+  /** Built only to be seen from afar, in this much detail. */
+  far?: FarDetail;
   /** The scene's frame, which far chunks are built in. */
   frame?: number;
+  /** The player's edits to the chunk, laid over a far look that draws its pieces. */
+  edits?: readonly Edit[];
 }
 
 export type ChunkMessage = ChunkResult & {
@@ -31,16 +38,27 @@ export function serveChunks(source: WorldSource) {
   let terrain: Terrain | null = null;
 
   self.onmessage = (event: MessageEvent<ChunkRequest>) => {
-    const { seed, cx, cz, far, frame = 128 } = event.data;
+    const { seed, cx, cz, far, frame = 128, edits = [] } = event.data;
     const start = performance.now();
     // A long walk would remember columns without end; past a point the memory starts afresh.
     if (terrain?.seed !== seed || terrain.remembered > 400_000) terrain = new Terrain(seed, source);
     if (far) {
-      const message: FarMessage = { ...farChunk(terrain, cx, cz, frame), kind: 'far' };
+      const look =
+        far === 'bricks'
+          ? brickChunk(
+              withEdits(
+                `${cx},${cz}`,
+                generateChunk(seed, cx, cz, terrain, Infinity).bricks,
+                edits,
+              ),
+              cx,
+              cz,
+              frame,
+            )
+          : farChunk(terrain, cx, cz, frame);
+      const message: FarMessage = { ...look, kind: 'far' };
       // The arrays move across rather than being copied.
-      self.postMessage(message, {
-        transfer: [message.positions.buffer, message.normals.buffer, message.colors.buffer],
-      });
+      self.postMessage(message, { transfer: farBuffers(message) });
       return;
     }
     // A streamed world has no edge, so plants are kept wherever they reach.

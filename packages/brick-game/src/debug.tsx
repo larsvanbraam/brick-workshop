@@ -170,6 +170,7 @@ export interface StreamingInfo {
   loaded: number;
   far: number;
   waiting: number;
+  waitingBricks: number;
   waitingFar: number;
   building: number;
   workers: number;
@@ -297,7 +298,7 @@ export function GameDebugPanel({
         <dt>Streaming</dt>
         <dd>
           {stream.building} building on {stream.workers} · {stream.waiting} waiting ·{' '}
-          {stream.waitingFar} far waiting
+          {stream.waitingBricks} bricks · {stream.waitingFar} far waiting
         </dd>
         <dt>Chunk build</dt>
         <dd>

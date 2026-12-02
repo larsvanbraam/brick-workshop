@@ -1,22 +1,26 @@
 import { CHUNK, chunkKey } from './chunks.ts';
+import type { Edit } from './build.ts';
+import type { FarDetail } from './world/far-mesh.ts';
 import type { ChunkMessage, ChunkRequest, FarMessage } from './world/serve.ts';
 
 /**
  * How far the world reaches round the walker, in chunks: `load` chunks away in any direction are
- * built in full, and past them, out to `far`, chunks are drawn plainly from afar. Each is dropped
+ * built in full; past them, out to `bricks`, every piece is drawn as a plain solid; and past
+ * those, out to `far`, only the ground, trees and buildings are drawn, as blocks. Each is dropped
  * one chunk further out than it is loaded, so a walker going back and forth over a chunk edge
  * does not drop and rebuild the same chunks.
  */
 export interface RenderDistance {
   load: number;
+  bricks: number;
   far: number;
 }
 
 export const DISTANCES = {
-  short: { load: 1, far: 3 },
-  normal: { load: 2, far: 4 },
-  far: { load: 2, far: 6 },
-  farthest: { load: 3, far: 8 },
+  short: { load: 1, bricks: 2, far: 3 },
+  normal: { load: 2, bricks: 4, far: 5 },
+  far: { load: 2, bricks: 5, far: 6 },
+  farthest: { load: 3, bricks: 6, far: 8 },
 } as const satisfies Record<string, RenderDistance>;
 export type DistanceName = keyof typeof DISTANCES;
 export const DEFAULT_DISTANCE: DistanceName = 'normal';
@@ -31,6 +35,7 @@ export const farDrop = (distance: RenderDistance) => distance.far + 1;
 /** The default reach, as the tests and the rest of the game assume it when none is given. */
 export const LOAD_RADIUS = DISTANCES.normal.load;
 export const UNLOAD_RADIUS = unloadRadius(DISTANCES.normal);
+export const BRICKS_RADIUS = DISTANCES.normal.bricks;
 export const FAR_RADIUS = DISTANCES.normal.far;
 /** Chunks round the start that must be there before the game begins. */
 export const START_RADIUS = 1;
@@ -58,42 +63,58 @@ export function chunksAround(cx: number, cz: number, radius: number): string[] {
 
 /**
  * What to do as the walker moves: the chunks round it not yet loaded, nearest first (some may be
- * on their way already), and the loaded chunks now far enough away to drop. Likewise for the ring
- * of far chunks past them.
+ * on their way already), and the loaded chunks now far enough away to drop. Likewise for the rings
+ * of far looks past them: `farRequest` wants the plain ground look for every chunk of the rings
+ * that has no look yet (it is quick to build, so the rings fill fast), and `bricksRequest` wants
+ * the look with every piece for the chunks in the inner ring that do not have it yet. A chunk
+ * keeps the look with its pieces until it is dropped, however far out it goes.
  *
- * A full chunk past the margin is only dropped once its far look is there to take its place (or
- * it is past the far ring too), so a quick flight never leaves a hole where the far chunk is still
- * waiting its turn behind the full ones.
+ * A full chunk past the margin is only dropped once a look as good as its ring calls for is there
+ * to take its place (or it is past the far ring too), so a quick flight never leaves a hole, or a
+ * patch of blocks, where the look it wants is still waiting its turn behind the full ones.
  */
 export function plan(
   cx: number,
   cz: number,
   loaded: ReadonlySet<string>,
-  far: ReadonlySet<string> = new Set(),
+  far: ReadonlyMap<string, FarDetail> = new Map(),
   distance: RenderDistance = DISTANCES[DEFAULT_DISTANCE],
   /** Drop everything past the reach itself, without the margin: for when the reach shrinks. */
   trim = false,
-): { request: string[]; unload: string[]; farRequest: string[]; farUnload: string[] } {
+): {
+  request: string[];
+  unload: string[];
+  farRequest: string[];
+  bricksRequest: string[];
+  farUnload: string[];
+} {
   const nearby = chunksAround(cx, cz, distance.load);
   const near = new Set(nearby);
+  /** Whether the look a chunk has will do in its place. */
+  const stands = (key: string, away: number) =>
+    far.get(key) === 'bricks' || (far.has(key) && away > distance.bricks);
   return {
     request: nearby.filter((key) => !loaded.has(key)),
     unload: [...loaded].filter((key) => {
       const away = chunkDistance(key, cx, cz);
       if (trim) return away > distance.load;
-      return away > unloadRadius(distance) && (far.has(key) || away > farDrop(distance));
+      return away > unloadRadius(distance) && (stands(key, away) || away > farDrop(distance));
     }),
     farRequest: chunksAround(cx, cz, distance.far).filter((key) => !near.has(key) && !far.has(key)),
+    bricksRequest: chunksAround(cx, cz, distance.bricks).filter(
+      (key) => !near.has(key) && far.get(key) !== 'bricks',
+    ),
     // A far chunk inside the full ring stays: it fills the gap until the full chunk arrives.
-    farUnload: [...far].filter(
+    farUnload: [...far.keys()].filter(
       (key) => chunkDistance(key, cx, cz) > (trim ? distance.far : farDrop(distance)),
     ),
   };
 }
 
 export interface LoaderActivity {
-  /** Chunks waiting to be built in full, and from afar. */
+  /** Chunks waiting to be built in full, and from afar (with their pieces, or only the ground). */
   waiting: number;
+  waitingBricks: number;
   waitingFar: number;
   /** Chunks being built right now. */
   building: number;
@@ -120,9 +141,12 @@ const WORKERS = Math.max(
 export class ChunkLoader {
   private readonly workers = new Set<Worker>();
   private readonly idle: Worker[] = [];
-  /** The job each busy worker is on, and since when. Far jobs are keyed `far:` and the chunk. */
+  /**
+   * The job each busy worker is on, and since when. Far jobs are keyed `far:` and the chunk, and
+   * far jobs with every piece `bricks:` and the chunk.
+   */
   private readonly busy = new Map<Worker, { job: string; since: number }>();
-  /** Jobs waiting: full chunks first, then far ones. */
+  /** Jobs waiting: full chunks first, then the plain far ones, then the far ones with pieces. */
   private queue: string[] = [];
   /** Jobs asked for or under way. */
   readonly pending = new Set<string>();
@@ -131,6 +155,8 @@ export class ChunkLoader {
   private readonly onChunk: (chunk: ChunkMessage) => void;
   private readonly onFar: (chunk: FarMessage) => void;
   private readonly watchdog: ReturnType<typeof setInterval>;
+  /** The player's edits to a chunk, which a far look with its pieces shows too. */
+  editsFor: (key: string) => readonly Edit[] = () => [];
 
   constructor(
     seed: number,
@@ -185,12 +211,16 @@ export class ChunkLoader {
   }
 
   /**
-   * The chunks to build in full and those to build only from afar, each nearest first: replaces
-   * whatever was still waiting.
+   * The chunks to build in full and those to build only from afar, plain or with their pieces,
+   * each nearest first: replaces whatever was still waiting.
    */
-  want(keys: readonly string[], far: readonly string[] = []) {
+  want(keys: readonly string[], far: readonly string[] = [], bricks: readonly string[] = []) {
     const underway = new Set([...this.busy.values()].map((busy) => busy.job));
-    this.queue = [...keys, ...far.map((key) => `far:${key}`)].filter((job) => !underway.has(job));
+    this.queue = [
+      ...keys,
+      ...far.map((key) => `far:${key}`),
+      ...bricks.map((key) => `bricks:${key}`),
+    ].filter((job) => !underway.has(job));
     this.pending.clear();
     for (const job of underway) this.pending.add(job);
     for (const job of this.queue) this.pending.add(job);
@@ -200,8 +230,10 @@ export class ChunkLoader {
   private pump() {
     while (this.idle.length && this.queue.length) {
       const job = this.queue.shift()!;
-      const far = job.startsWith('far:');
-      const [cx, cz] = parse(far ? job.slice(4) : job);
+      const colon = job.indexOf(':');
+      const far = colon === -1 ? undefined : job.slice(0, colon) === 'far' ? 'ground' : 'bricks';
+      const key = job.slice(colon + 1);
+      const [cx, cz] = parse(key);
       const worker = this.idle.pop()!;
       this.busy.set(worker, { job, since: performance.now() });
       worker.postMessage({
@@ -210,6 +242,7 @@ export class ChunkLoader {
         cz,
         far,
         frame: FRAME,
+        edits: far === 'bricks' ? this.editsFor(key) : undefined,
       } satisfies ChunkRequest);
     }
   }
@@ -217,8 +250,10 @@ export class ChunkLoader {
   /** What the loader is doing, for the debug window. */
   get activity(): LoaderActivity {
     const far = this.queue.filter((job) => job.startsWith('far:')).length;
+    const bricks = this.queue.filter((job) => job.startsWith('bricks:')).length;
     return {
-      waiting: this.queue.length - far,
+      waiting: this.queue.length - far - bricks,
+      waitingBricks: bricks,
       waitingFar: far,
       building: this.busy.size,
       workers: this.workers.size,

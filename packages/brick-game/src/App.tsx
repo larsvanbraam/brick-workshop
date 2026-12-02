@@ -368,20 +368,51 @@ function Game({
     farArrived.current.push(chunk);
   }, []);
   /**
-   * A far chunk put in the ring, unless the walker has gone on too far for it meanwhile. A full
-   * chunk past the margin that was kept only until this far look arrived goes now.
+   * A far chunk put in the ring, unless the walker has gone on too far for it meanwhile, or the
+   * chunk already has the look with its pieces, which a plain one that took longer to arrive
+   * should not undo. A full chunk past the margin that was kept only until a look good enough
+   * for its ring arrived goes now.
    */
   const addFar = useCallback(
     (chunk: FarMessage) => {
       const [cx, cz] = centreRef.current;
       const away = chunkDistance(chunk.key, cx, cz);
-      if (away > farDrop(distanceRef.current)) return;
+      const distance = distanceRef.current;
+      if (away > farDrop(distance)) return;
+      if (chunk.detail === 'ground' && farStore.current.get(chunk.key)?.detail === 'bricks') return;
       farStore.set(new Map(farStore.current).set(chunk.key, chunk));
-      if (chunksRef.current.has(chunk.key) && away > unloadRadius(distanceRef.current))
+      if (
+        chunksRef.current.has(chunk.key) &&
+        away > unloadRadius(distance) &&
+        (chunk.detail === 'bricks' || away > distance.bricks)
+      )
         dropChunk(chunk.key);
     },
     [farStore, dropChunk],
   );
+  /**
+   * A far look with its pieces shows the player's edits as they were when it was built: a chunk
+   * edited since has its look taken away, and gets a fresh one when it is next wanted.
+   */
+  const editsSeen = useRef(edits);
+  useEffect(() => {
+    const before = editsSeen.current;
+    editsSeen.current = edits;
+    if (before === edits) return;
+    const appended =
+      edits.length >= before.length && before.every((edit, index) => edits[index] === edit);
+    const touched = new Set<string>();
+    for (const edit of appended ? edits.slice(before.length) : [...before, ...edits])
+      if (edit.op === 'add') touched.add(chunkOf(edit.brick));
+      else if (edit.chunk) touched.add(edit.chunk);
+    const stale = [...farStore.current].filter(
+      ([key, look]) => look.detail === 'bricks' && touched.has(key),
+    );
+    if (!stale.length) return;
+    const next = new Map(farStore.current);
+    for (const [key] of stale) next.delete(key);
+    farStore.set(next);
+  }, [edits, farStore]);
   /** A chunk from the loader, with the player's edits to it laid over, put into the world. */
   const addChunk = useCallback(
     (chunk: ChunkMessage) => {
@@ -446,6 +477,11 @@ function Game({
   }, [addChunk, addFar]);
   useEffect(() => {
     const created = new ChunkLoader(seed, receive, receiveFar, game().createWorker);
+    // Only the edits to the chunk asked for: what was put down in it and taken off it.
+    created.editsFor = (key) =>
+      editsRef.current.filter((edit) =>
+        edit.op === 'add' ? chunkOf(edit.brick) === key : (edit.chunk ?? key) === key,
+      );
     loader.current = created;
     return () => {
       created.dispose();
@@ -461,11 +497,11 @@ function Game({
     const changed = distanceRef.current !== distance;
     distanceRef.current = distance;
     const [cx, cz] = centre;
-    const { request, unload, farRequest, farUnload } = plan(
+    const { request, unload, farRequest, bricksRequest, farUnload } = plan(
       cx,
       cz,
       new Set(chunksRef.current.keys()),
-      new Set(farStore.current.keys()),
+      new Map([...farStore.current].map(([key, look]) => [key, look.detail])),
       distance,
       changed,
     );
@@ -475,7 +511,7 @@ function Game({
       for (const key of farUnload) next.delete(key);
       farStore.set(next);
     }
-    loader.current.want(request, farRequest);
+    loader.current.want(request, farRequest, bricksRequest);
   }, [centre, distance, dropChunk, farStore]);
   const onChunk = useCallback((cx: number, cz: number) => setCentre([cx, cz]), []);
   /** The chunks that must be there before the game starts: those round the start. */
@@ -1183,6 +1219,7 @@ function Game({
       loaded: chunksRef.current.size,
       far: farStore.current.size,
       waiting: activity?.waiting ?? 0,
+      waitingBricks: activity?.waitingBricks ?? 0,
       waitingFar: activity?.waitingFar ?? 0,
       building: activity?.building ?? 0,
       workers: activity?.workers ?? 0,
