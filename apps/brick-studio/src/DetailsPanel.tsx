@@ -29,8 +29,8 @@ const CHECK_STATUS = {
 /** Board sizes offered for a build; the engine accepts any whole size in between. */
 export const BOARD_SIZES = [BUILD_AREA, 32, 48, 64, 96, 128];
 
-/** The parts list files: the full JSON report, BrickLink's LDraw file or XML, and a Rebrickable CSV. */
-export type PartsListFormat = 'json' | 'bricklink-ldr' | 'bricklink' | 'rebrickable';
+/** The parts list files: the full JSON report, BrickLink XML and a Rebrickable CSV. */
+export type PartsListFormat = 'json' | 'bricklink' | 'rebrickable';
 
 export interface PhysicalSettings {
   useCatalogMasses: boolean;
@@ -474,10 +474,6 @@ export function DetailsPanel({
                 </ul>
               )}
               <div className="button-row">
-                <button className="secondary" onClick={() => onExportParts('bricklink-ldr')}>
-                  <Download size={14} />
-                  BrickLink .ldr
-                </button>
                 <button className="secondary" onClick={() => onExportParts('bricklink')}>
                   <Copy size={14} />
                   Copy BrickLink XML
@@ -490,11 +486,9 @@ export function DetailsPanel({
               <details className="disclosure nested">
                 <summary>How to check out</summary>
                 <p>
-                  <strong>BrickLink:</strong> on the upload page choose Upload a file from your
-                  computer and pick the .ldr file; BrickLink translates the LDraw parts itself. Or
-                  choose Upload BrickLink XML format and paste the copied XML, which uses our own
-                  translation. Then open the wanted list and press Easy Buy: it picks stores and
-                  fills your cart.{' '}
+                  <strong>BrickLink:</strong> on the upload page choose Upload BrickLink XML format,
+                  paste the copied XML and pick a wanted list. Open the list and press Easy Buy: it
+                  picks stores and fills your cart.{' '}
                   <a
                     href="https://www.bricklink.com/v2/wanted/upload.page"
                     target="_blank"
@@ -504,9 +498,8 @@ export function DetailsPanel({
                   </a>
                 </p>
                 <p>
-                  <strong>Rebrickable:</strong> create a parts list, import the .csv and pick LDraw
-                  as the numbering, so every part and colour is translated. Its Buy Parts button
-                  then sends the list to BrickLink, Brick Owl or LEGO Pick a Brick.{' '}
+                  <strong>Rebrickable:</strong> create a parts list and import the .csv into it. Its
+                  Buy Parts button then sends the list to BrickLink, Brick Owl or LEGO Pick a Brick.{' '}
                   <a
                     href="https://rebrickable.com/help/importing-parts/"
                     target="_blank"

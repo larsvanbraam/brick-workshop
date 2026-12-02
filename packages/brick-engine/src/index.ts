@@ -91,10 +91,8 @@ export { DEFAULT_PART_COLOR_EVIDENCE } from './part-color-evidence.ts';
 export { BRICKLINK_COLORS } from './bricklink-colors.ts';
 export {
   BRICKLINK_PART_IDS,
-  BRICKLINK_UPLOAD_LIMIT,
   getShoppingList,
   toBrickLinkWantedList,
-  toPartsLDraw,
   toRebrickableCsv,
 } from './shopping.ts';
 export type { ShoppingLine } from './shopping.ts';

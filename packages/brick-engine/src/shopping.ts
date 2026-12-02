@@ -1,7 +1,8 @@
 /**
  * The build's pieces as a shopping list, and the files the LEGO part shops import: a BrickLink
- * wanted list (XML), a parts-only LDraw file for BrickLink's file upload, and a Rebrickable parts
- * list (CSV, in LDraw numbering).
+ * wanted list (XML, with BrickLink's own part numbers) and a Rebrickable parts list (CSV, with
+ * Rebrickable's). BrickLink's LDraw file upload is no use: it follows LDraw's "moved to" redirects,
+ * so 3062 becomes 3062b, which its catalogue does not have.
  */
 import { BRICKLINK_COLORS } from './bricklink-colors.ts';
 import { COLORS, getPart } from './core.ts';
@@ -25,6 +26,13 @@ export interface ShoppingLine {
   bricklinkPartId: string;
   /** BrickLink colour ID, or null when the colour has no BrickLink match. */
   bricklinkColor: number | null;
+  /**
+   * The Rebrickable part number: the reviewed one when there is one, else the LDraw ID, which
+   * Rebrickable mostly shares.
+   */
+  rebrickablePartId: string;
+  /** The Rebrickable colour ID: the reviewed one when there is one, else the LDraw ID. */
+  rebrickableColor: number;
   /** The part number was reviewed against a shop catalogue rather than taken from LDraw as is. */
   partMatched: boolean;
   /** The part is recorded as made in this colour; false means unknown, not impossible. */
@@ -48,16 +56,6 @@ export const BRICKLINK_PART_IDS: ReadonlyMap<string, string> = new Map([
   ['60616a', '60616'],
 ]);
 
-/** The most BrickLink takes in one file upload, in bytes. */
-export const BRICKLINK_UPLOAD_LIMIT = 204_800;
-
-/**
- * LDraw parts BrickLink's LDraw file upload passes through untranslated and then rejects, so the
- * parts-only file names them by their BrickLink number instead (seen 2026-12-02). It does
- * translate the other BRICKLINK_PART_IDS, such as 3070b and 6141.
- */
-const BRICKLINK_LDRAW_UNTRANSLATED = new Set(['3062b', '3069b']);
-
 /** Groups the build's pieces by part and colour, with the IDs the shops use, biggest lots first. */
 export function getShoppingList(
   assembly: Assembly,
@@ -72,7 +70,8 @@ export function getShoppingList(
       line.quantity += 1;
       continue;
     }
-    const reviewed = BRICKLINK_PART_IDS.get(partId) ?? evidence.mappings.parts[partId];
+    const rebrickable = evidence.mappings.parts[partId];
+    const reviewed = BRICKLINK_PART_IDS.get(partId) ?? rebrickable;
     lines.set(key, {
       partId,
       name: getPart(brick.partId).name,
@@ -81,6 +80,8 @@ export function getShoppingList(
       quantity: 1,
       bricklinkPartId: reviewed ?? partId,
       bricklinkColor: BRICKLINK_COLORS.get(brick.color) ?? null,
+      rebrickablePartId: rebrickable ?? partId,
+      rebrickableColor: evidence.mappings.colors[String(brick.color)] ?? brick.color,
       partMatched: reviewed !== undefined,
       madeInColor: getPartColorStatus(partId, brick.color, evidence).manufactured === 'observed',
     });
@@ -123,27 +124,16 @@ export function toBrickLinkWantedList(
 }
 
 /**
- * The pieces as an LDraw file for BrickLink's "Upload a file from your computer", which translates
- * LDraw parts and colours itself: one line per piece, all at the origin, since only the count
- * matters. The few parts it fails to translate go under their BrickLink number. Check its length against BRICKLINK_UPLOAD_LIMIT.
- */
-export function toPartsLDraw(lines: readonly ShoppingLine[], name = 'Parts list'): string {
-  const header = [`0 ${name.replace(/[\r\n]/g, ' ')}`, '0 Parts only, for a wanted list upload'];
-  const pieces = lines.flatMap((line) =>
-    Array.from(
-      { length: line.quantity },
-      () =>
-        `1 ${line.color} 0 0 0 1 0 0 0 1 0 0 0 1 ${BRICKLINK_LDRAW_UNTRANSLATED.has(line.partId) ? line.bricklinkPartId : line.partId}.dat`,
-    ),
-  );
-  return `${[...header, ...pieces].join('\n')}\n`;
-}
-
-/**
- * A Rebrickable parts list in LDraw numbering: choose LDraw as the file's numbering when
- * importing, and Rebrickable translates every part and colour itself.
+ * A Rebrickable parts list in Rebrickable's own numbering, which its import assumes by default,
+ * so no numbering needs choosing. Most LDraw numbers are the same; the reviewed mapping covers
+ * those that are not, such as 3023b, which Rebrickable calls 3023.
  */
 export function toRebrickableCsv(lines: readonly ShoppingLine[]): string {
-  const rows = lines.map((line) => `${line.partId},${line.color},${line.quantity}`);
+  const lots = new Map<string, number>();
+  for (const line of lines) {
+    const key = `${line.rebrickablePartId},${line.rebrickableColor}`;
+    lots.set(key, (lots.get(key) ?? 0) + line.quantity);
+  }
+  const rows = [...lots].map(([key, quantity]) => `${key},${quantity}`);
   return `Part,Color,Quantity\n${rows.join('\n')}\n`;
 }

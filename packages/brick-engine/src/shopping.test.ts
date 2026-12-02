@@ -5,7 +5,6 @@ import {
   createDemoAssembly,
   getShoppingList,
   toBrickLinkWantedList,
-  toPartsLDraw,
   toRebrickableCsv,
 } from './index.ts';
 import type { Assembly, Brick } from './index.ts';
@@ -114,25 +113,10 @@ describe('shopping list', () => {
     expect(xml).not.toContain('u66');
   });
 
-  it('writes a Rebrickable CSV in LDraw numbering', () => {
+  it('writes a Rebrickable CSV in Rebrickable numbering', () => {
     expect(toRebrickableCsv(lines)).toBe(
-      'Part,Color,Quantity\n3001,4,2\n75541,0,2\n3001,71,1\n3023b,15,1\n3062b,15,1\n3070b,15,1\n6141,15,1\nu66,65,1\n',
+      'Part,Color,Quantity\n3001,4,2\n75541,0,2\n3001,71,1\n3023,15,1\n3062b,15,1\n3070b,15,1\n6141,15,1\nu66,65,1\n',
     );
-  });
-
-  it('writes a parts-only LDraw file, a line per piece in LDraw numbering', () => {
-    const ldr = toPartsLDraw(lines, 'Shop test').split('\n');
-    expect(ldr[0]).toBe('0 Shop test');
-    const pieces = ldr.filter((line) => line.startsWith('1 '));
-    expect(pieces).toHaveLength(assembly.bricks.length);
-    expect(pieces.filter((line) => line === '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat')).toHaveLength(
-      2,
-    );
-    expect(pieces).toContain('1 0 0 0 0 1 0 0 0 1 0 0 0 1 75541.dat');
-    // BrickLink translates these LDraw numbers itself, but not 3062b.
-    expect(pieces).toContain('1 15 0 0 0 1 0 0 0 1 0 0 0 1 3070b.dat');
-    expect(pieces).toContain('1 15 0 0 0 1 0 0 0 1 0 0 0 1 6141.dat');
-    expect(pieces).toContain('1 15 0 0 0 1 0 0 0 1 0 0 0 1 3062.dat');
   });
 
   it('covers every colour of the demo build', () => {

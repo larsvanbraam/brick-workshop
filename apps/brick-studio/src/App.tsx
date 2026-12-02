@@ -16,9 +16,7 @@ import {
   registerPart,
   resizeBuildArea,
   smoothAssembly,
-  BRICKLINK_UPLOAD_LIMIT,
   toBrickLinkWantedList,
-  toPartsLDraw,
   toRebrickableCsv,
   turnBricks,
   validateAssembly,
@@ -405,18 +403,6 @@ export default function App() {
       return;
     }
     const lines = getShoppingList(assembly, evidence);
-    if (format === 'bricklink-ldr') {
-      const ldr = toPartsLDraw(lines, assembly.name);
-      if (ldr.length > BRICKLINK_UPLOAD_LIMIT) {
-        setMessage(
-          `Too many pieces for BrickLink's file upload (${Math.ceil(ldr.length / 1024)} of 200 KB): copy the XML instead.`,
-        );
-        return;
-      }
-      download(ldr, `${filename}-bricklink.ldr`, 'text/plain');
-      setMessage('Saved for BrickLink: upload it under Upload a file from your computer.');
-      return;
-    }
     if (format === 'bricklink') {
       // BrickLink takes its XML pasted, not as a file: its file upload only reads other programs' formats.
       const xml = toBrickLinkWantedList(lines);
@@ -438,7 +424,7 @@ export default function App() {
       else saved();
     } else {
       download(toRebrickableCsv(lines), `${filename}-rebrickable.csv`, 'text/csv');
-      setMessage('Saved a Rebrickable parts list: import it with LDraw as the numbering.');
+      setMessage('Saved a Rebrickable parts list: import it into a parts list on Rebrickable.');
     }
   }
   /** Rounds corners, slopes steps and tiles edges of the whole build, as one undoable edit. */
