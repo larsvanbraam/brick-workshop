@@ -51,6 +51,13 @@ export const BRICKLINK_PART_IDS: ReadonlyMap<string, string> = new Map([
 /** The most BrickLink takes in one file upload, in bytes. */
 export const BRICKLINK_UPLOAD_LIMIT = 204_800;
 
+/**
+ * LDraw parts BrickLink's LDraw file upload passes through untranslated and then rejects, so the
+ * parts-only file names them by their BrickLink number instead (seen 2026-12-02). It does
+ * translate the other BRICKLINK_PART_IDS, such as 3070b and 6141.
+ */
+const BRICKLINK_LDRAW_UNTRANSLATED = new Set(['3062b', '3069b']);
+
 /** Groups the build's pieces by part and colour, with the IDs the shops use, biggest lots first. */
 export function getShoppingList(
   assembly: Assembly,
@@ -118,14 +125,15 @@ export function toBrickLinkWantedList(
 /**
  * The pieces as an LDraw file for BrickLink's "Upload a file from your computer", which translates
  * LDraw parts and colours itself: one line per piece, all at the origin, since only the count
- * matters. Check its length against BRICKLINK_UPLOAD_LIMIT.
+ * matters. The few parts it fails to translate go under their BrickLink number. Check its length against BRICKLINK_UPLOAD_LIMIT.
  */
 export function toPartsLDraw(lines: readonly ShoppingLine[], name = 'Parts list'): string {
   const header = [`0 ${name.replace(/[\r\n]/g, ' ')}`, '0 Parts only, for a wanted list upload'];
   const pieces = lines.flatMap((line) =>
     Array.from(
       { length: line.quantity },
-      () => `1 ${line.color} 0 0 0 1 0 0 0 1 0 0 0 1 ${line.partId}.dat`,
+      () =>
+        `1 ${line.color} 0 0 0 1 0 0 0 1 0 0 0 1 ${BRICKLINK_LDRAW_UNTRANSLATED.has(line.partId) ? line.bricklinkPartId : line.partId}.dat`,
     ),
   );
   return `${[...header, ...pieces].join('\n')}\n`;

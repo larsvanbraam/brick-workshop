@@ -32,6 +32,7 @@ const assembly: Assembly = {
     brick('g', 'u66', 65),
     brick('h', '3070b', 15),
     brick('i', '6141', 15),
+    brick('j', '3062b', 15),
   ],
 };
 
@@ -44,6 +45,7 @@ describe('shopping list', () => {
       ['75541', 0, 2],
       ['3001', 71, 1],
       ['3023b', 15, 1],
+      ['3062b', 15, 1],
       ['3070b', 15, 1],
       ['6141', 15, 1],
       ['u66', 65, 1],
@@ -97,7 +99,7 @@ describe('shopping list', () => {
     const xml = toBrickLinkWantedList(lines, { condition: 'N' });
     expect(xml.startsWith('<INVENTORY>')).toBe(true);
     expect(xml).not.toContain('<?xml');
-    expect(xml.match(/<ITEM>/g)).toHaveLength(6);
+    expect(xml.match(/<ITEM>/g)).toHaveLength(7);
     expect(xml).toContain(
       [
         '  <ITEM>',
@@ -114,7 +116,7 @@ describe('shopping list', () => {
 
   it('writes a Rebrickable CSV in LDraw numbering', () => {
     expect(toRebrickableCsv(lines)).toBe(
-      'Part,Color,Quantity\n3001,4,2\n75541,0,2\n3001,71,1\n3023b,15,1\n3070b,15,1\n6141,15,1\nu66,65,1\n',
+      'Part,Color,Quantity\n3001,4,2\n75541,0,2\n3001,71,1\n3023b,15,1\n3062b,15,1\n3070b,15,1\n6141,15,1\nu66,65,1\n',
     );
   });
 
@@ -127,6 +129,10 @@ describe('shopping list', () => {
       2,
     );
     expect(pieces).toContain('1 0 0 0 0 1 0 0 0 1 0 0 0 1 75541.dat');
+    // BrickLink translates these LDraw numbers itself, but not 3062b.
+    expect(pieces).toContain('1 15 0 0 0 1 0 0 0 1 0 0 0 1 3070b.dat');
+    expect(pieces).toContain('1 15 0 0 0 1 0 0 0 1 0 0 0 1 6141.dat');
+    expect(pieces).toContain('1 15 0 0 0 1 0 0 0 1 0 0 0 1 3062.dat');
   });
 
   it('covers every colour of the demo build', () => {
