@@ -99,6 +99,8 @@ export {
   MAX_HIGHS_PHYSICS_PIECES,
   MAX_PHYSICS_CONTACT_VARIABLES,
   MAX_PHYSICS_PIECES,
+  MARGINAL_STUD_UTILIZATION,
+  MARGINAL_TILT_DEGREES,
   primePhysicalAssessment,
   setLinearSolver,
   sharedPhysicalAssessment,

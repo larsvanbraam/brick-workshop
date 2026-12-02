@@ -91,7 +91,31 @@ export interface PhysicalAssessment {
     centerOfMass: { x: number; y: number; z: number };
     support: { x: number; z: number }[];
     tips: boolean;
+    /**
+     * The shortest distance, in studs, from the center of mass to the edge of the floor
+     * outline; negative when it falls outside.
+     */
+    marginStuds: number;
+    /** How far, in degrees, the floor could tilt before the group tips; negative when it tips. */
+    tiltDegrees: number;
   }[];
+  /**
+   * How close the build is to failing: the floor tilt that tips the first group, and the
+   * tension the most-loaded stud must hold at the least. `marginal` is set when the tilt is
+   * under MARGINAL_TILT_DEGREES or that stud is past MARGINAL_STUD_UTILIZATION of its limit.
+   */
+  margins: {
+    tiltDegrees: number | null;
+    /**
+     * Tension enough for the most-loaded stud, in the balance found: past
+     * MARGINAL_STUD_UTILIZATION of the limit it is solved down to the least that stud needs,
+     * below that it may be more than needed. Null when no balance was solved.
+     */
+    peakStudTensionNewtons: number | null;
+    /** The peak as a share of the per-stud limit, when a limit applies. */
+    studUtilization: number | null;
+    marginal: boolean;
+  };
   /** With the stud limit exceeded, the joints that pull apart, worst first. */
   overloadedConnections: {
     lowerId: string;
@@ -235,7 +259,7 @@ export function getBuildabilityReport(assessment: PhysicalAssessment): Buildabil
       label: 'Disturbance resistance',
       status: 'unknown',
       detail:
-        'Tipping margin, tolerances, material variation, impacts and intended handling conditions have not been verified.',
+        'The tipping and stud margins are estimates (see margins); tolerances, material variation, impacts and intended handling conditions have not been verified.',
     },
     {
       id: 'evidence',
@@ -394,6 +418,12 @@ export const MAX_PHYSICS_CONTACT_VARIABLES = 30000;
 export const MAX_HIGHS_PHYSICS_PIECES = 4000;
 export const MAX_HIGHS_PHYSICS_CONTACT_VARIABLES = 150000;
 const TOLERANCE = 1e-7;
+/** A build that tips with the floor tilted less than this is reported as marginal. */
+export const MARGINAL_TILT_DEGREES = 5;
+/** A build whose most-loaded stud needs more than this share of its limit is marginal. */
+export const MARGINAL_STUD_UTILIZATION = 0.8;
+/** Studs across to plates up: a stud pitch is 8 mm and a plate 3.2 mm. */
+const PLATES_PER_STUD = 2.5;
 const ASSUMPTIONS = [
   'Upright rigid bodies under gravity on a flat, non-adhesive floor; no external loads.',
   'Overlapping flat faces transmit compression; matching studs alone transmit tension.',
@@ -403,7 +433,7 @@ const ASSUMPTIONS = [
   'Absent supplied centers of mass, slopes are taken as a rear block plus a wedge and other bodies as even across their footprint; color/material differences are not modeled.',
   'Bottom-up order has ideal vertical insertion clearance only; hand/tool access is not verified.',
   'Assembly order does not verify intermediate construction stability or temporary supports.',
-  'Equilibrium may be marginal at a support edge; perturbations and minimum tipping margins are not verified.',
+  'Margins are reported as the floor tilt that tips a group and the share of its limit the most-loaded stud needs; sideways pushes, impacts and vibration are not modeled.',
 ];
 
 export function importPhysicalData(input: unknown): PhysicalData {
@@ -632,6 +662,41 @@ function inside(hull: readonly Point[], point: Point) {
   );
 }
 
+/**
+ * How far a point lies inside a convex hull from convexHull: its distance to the nearest edge,
+ * negative outside (by the edge it is farthest past). A spot or single edge has no inside.
+ */
+function hullMargin(hull: readonly Point[], point: Point) {
+  if (hull.length < 3) {
+    if (inside(hull, point)) return 0;
+    if (hull.length === 1) return -Math.hypot(hull[0].x - point.x, hull[0].z - point.z);
+    const [start, end] = hull;
+    const length = Math.hypot(end.x - start.x, end.z - start.z);
+    const along = Math.max(
+      0,
+      Math.min(
+        1,
+        ((point.x - start.x) * (end.x - start.x) + (point.z - start.z) * (end.z - start.z)) /
+          length ** 2,
+      ),
+    );
+    return -Math.hypot(
+      start.x + along * (end.x - start.x) - point.x,
+      start.z + along * (end.z - start.z) - point.z,
+    );
+  }
+  return Math.min(
+    ...hull.map((corner, index) => {
+      const next = hull[(index + 1) % hull.length];
+      const length = Math.hypot(next.x - corner.x, next.z - corner.z);
+      return (
+        ((next.x - corner.x) * (point.z - corner.z) - (next.z - corner.z) * (point.x - corner.x)) /
+        length
+      );
+    }),
+  );
+}
+
 /** The corners of the convex hull of some points, without points along its edges. */
 function convexHull(points: readonly { x: number; z: number }[]) {
   const sorted = [
@@ -840,6 +905,12 @@ function computePhysicalAssessment(
     connectionBasis: 'none',
     studTensionLimitNewtons: null,
     groundedGroups: [],
+    margins: {
+      tiltDegrees: null,
+      peakStudTensionNewtons: null,
+      studUtilization: null,
+      marginal: false,
+    },
     overloadedConnections: [],
     massBasis: 'missing',
     totalMassGrams: null,
@@ -1084,13 +1155,24 @@ function computePhysicalAssessment(
         z: entry.z / entry.weight,
       };
       const support = convexHull(entry.floor);
+      const margin = hullMargin(support, center);
       return {
         pieceCount: entry.pieces,
         centerOfMass: center,
         support,
         tips: !inside(support, center),
+        marginStuds: margin,
+        // Over the edge nearest the center of mass, raised by its height above the floor.
+        tiltDegrees:
+          (Math.atan2(margin, Math.max(center.y, EPSILON) / PLATES_PER_STUD) * 180) / Math.PI,
       };
     });
+  if (report.groundedGroups.length) {
+    report.margins.tiltDegrees = Math.min(
+      ...report.groundedGroups.map((group) => group.tiltDegrees),
+    );
+    report.margins.marginal = report.margins.tiltDegrees < MARGINAL_TILT_DEGREES;
+  }
   const studConnection =
     data.studConnection ??
     (options.useDefaultStudConnection !== false ? DEFAULT_STUD_CONNECTION : undefined);
@@ -1278,6 +1360,29 @@ function computePhysicalAssessment(
     }
     return model;
   };
+  /**
+   * A block's program with every stud's pull held under one shared ceiling, made as low as a
+   * balance allows: its result is the least tension the most-loaded stud can get away with.
+   * Under a cap the ceiling may not pass it, so the program has no answer when the studs cannot
+   * hold.
+   */
+  const leastPeakModel = (block: Block, cap?: number) => {
+    const model = buildModel(block, studPulls, 0);
+    model.optimize = 'peak';
+    const ceiling: Record<string, number> = { peak: 1 };
+    for (const force of model.forces)
+      if (force.tension) {
+        model.constraints[force.name] = { max: 0 };
+        ceiling[force.name] = -1;
+      }
+    // The cap is a row of its own: the built-in simplex ignores bounds on the objective's row.
+    if (cap !== undefined) {
+      model.constraints.peakCap = { max: cap };
+      ceiling.peakCap = 1;
+    }
+    model.variables.peak = ceiling;
+    return model;
+  };
   /** Whether values meet every constraint of a model, within the solver's tolerance. */
   const satisfies = (model: Model, value: (variable: string) => number) => {
     const totals = new Map<string, number>();
@@ -1458,6 +1563,8 @@ function computePhysicalAssessment(
     unlimited: Model;
     solution: LinearSolution;
     selected: { model: Model; solution: LinearSolution };
+    /** The least tension its most-loaded stud needs, when solved for. */
+    peak?: number;
     quick?: true;
   }[] = [];
   for (const block of blocks.values()) {
@@ -1514,7 +1621,8 @@ function computePhysicalAssessment(
         (force) => !force.tension || Number(result.solution[force.name] ?? 0) <= limit * (1 + 1e-9),
       );
       if (withinLimit) continue;
-      const capped = buildModel(result.block, studPulls, limit);
+      // Within the limit, the balance kept is the one easiest on its most-loaded stud.
+      const capped = leastPeakModel(result.block, limit);
       const limited = solve(capped);
       if (!limited) {
         report.reasons.push('The connection limits could not be assessed reliably.');
@@ -1522,6 +1630,7 @@ function computePhysicalAssessment(
       }
       if (limited.feasible) {
         result.selected = { model: capped, solution: limited };
+        result.peak = Number(limited.result);
         continue;
       }
       for (const contactIndex of result.block.contacts) {
@@ -1562,6 +1671,47 @@ function computePhysicalAssessment(
           : 'No equilibrium within the supplied per-stud tension limit and safety factor.',
       );
     }
+  }
+  // The most-loaded stud. Pulls sit on real studs, so the largest pull in each balance found is
+  // tension enough for that stud; only when that comes near the limit is the least that stud can
+  // get away with solved for, with every pull held under one shared ceiling made as low as a
+  // balance allows.
+  let peak = 0;
+  for (const result of results) {
+    const { model, solution } = result.selected;
+    let found = result.peak ?? 0;
+    if (result.peak === undefined)
+      for (const force of model.forces)
+        if (force.tension) found = Math.max(found, Number(solution[force.name] ?? 0));
+    const limit = report.studTensionLimitNewtons;
+    if (
+      result.peak === undefined &&
+      limit !== null &&
+      found > limit * MARGINAL_STUD_UTILIZATION &&
+      !result.quick &&
+      report.status !== 'infeasible'
+    ) {
+      const lowest = solve(leastPeakModel(result.block));
+      if (lowest?.feasible) found = Math.min(found, Number(lowest.result));
+    }
+    peak = Math.max(peak, found);
+  }
+  report.margins.peakStudTensionNewtons = peak;
+  if (report.studTensionLimitNewtons !== null) {
+    report.margins.studUtilization = peak / report.studTensionLimitNewtons;
+    if (report.margins.studUtilization > MARGINAL_STUD_UTILIZATION) report.margins.marginal = true;
+  }
+  if (report.margins.marginal && report.status !== 'infeasible') {
+    const { tiltDegrees, studUtilization } = report.margins;
+    const close = [
+      tiltDegrees !== null && tiltDegrees < MARGINAL_TILT_DEGREES
+        ? `tilting the floor ${tiltDegrees.toFixed(1)} degrees would tip it`
+        : '',
+      studUtilization !== null && studUtilization > MARGINAL_STUD_UTILIZATION
+        ? `the most-loaded stud needs ${Math.round(studUtilization * 100)}% of its limit`
+        : '',
+    ].filter(Boolean);
+    report.reasons.push(`Balances only just: ${close.join(', and ')}.`);
   }
   if (remembered.size > REMEMBERED_FORCES) remembered.clear();
   for (const result of results)

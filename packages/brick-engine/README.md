@@ -173,6 +173,14 @@ unless `fullCheck` is set. Hosts can swap in HiGHS with
 `setLinearSolver(createHighsSolver(...))`, which raises the cap to 4,000 pieces
 (`getPhysicsLimits()` gives the current one); the workshop runs it in a worker.
 
+`margins` says how close a build is to failing: the floor tilt that tips the
+first standing group, and the share of its limit the most-loaded stud needs.
+When the studs need checking one by one, that solve keeps the most-loaded stud
+as low as it can, so the balance reported is the one easiest on it. A build that
+tips under `MARGINAL_TILT_DEGREES` (5°) or needs more than
+`MARGINAL_STUD_UTILIZATION` (80%) of a stud's limit is marked `marginal` and
+gets a "Balances only just" reason.
+
 Results are a static model, not a certification: bending, shear, construction
 order and real clutch strength are not checked, and
 `getBuildabilityReport` always reports `certified: false`.

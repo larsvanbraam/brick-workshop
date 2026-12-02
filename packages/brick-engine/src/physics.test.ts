@@ -10,6 +10,8 @@ import {
   importPhysicalData,
   createExampleAssembly,
   MAX_PHYSICS_PIECES,
+  MARGINAL_STUD_UTILIZATION,
+  MARGINAL_TILT_DEGREES,
   setLinearSolver,
   validateAssembly,
 } from './index';
@@ -623,6 +625,90 @@ describe('grounded groups', () => {
     expect(report.gravity).toBe('unstable');
     expect(report.groundedGroups).toEqual([expect.objectContaining({ pieceCount: 2, tips: true })]);
     expect(report.groundedGroups[0].centerOfMass.z).toBeGreaterThan(1);
+  });
+});
+
+describe('margins', () => {
+  const tower = (bricks: number): Assembly => ({
+    ...empty,
+    bricks: Array.from({ length: bricks }, (_, index) => ({
+      ...base,
+      id: `tower-${index}`,
+      partId: '3003',
+      y: 3 * index,
+    })),
+  });
+  it('gives the floor tilt that tips a group and warns when it is small', () => {
+    const short = assessPhysicalFeasibility(tower(10), { estimateMissingMasses: true });
+    // A 2 x 2 column of ten bricks: its center of mass is 15 plates (6 studs) up, one stud in.
+    expect(short.groundedGroups[0].marginStuds).toBeCloseTo(1, 9);
+    expect(short.groundedGroups[0].tiltDegrees).toBeCloseTo((Math.atan(1 / 6) * 180) / Math.PI, 9);
+    expect(short.margins).toMatchObject({ peakStudTensionNewtons: 0, marginal: false });
+    expect(short.reasons.some((reason) => reason.startsWith('Balances only just'))).toBe(false);
+    const tall = assessPhysicalFeasibility(tower(20), { estimateMissingMasses: true });
+    expect(tall.gravity).toBe('balanced');
+    expect(tall.margins.tiltDegrees!).toBeLessThan(MARGINAL_TILT_DEGREES);
+    expect(tall.margins.marginal).toBe(true);
+    expect(tall.reasons).toContainEqual(expect.stringContaining('tilting the floor 4.8 degrees'));
+  });
+  it('gives a negative margin to a group that tips', () => {
+    const report = assessPhysicalFeasibility(
+      {
+        ...empty,
+        bricks: [
+          { ...base, id: 'pedestal', partId: '3005' },
+          { ...base, id: 'arm', partId: '3010', y: 3 },
+        ],
+      },
+      { estimateMissingMasses: true },
+    );
+    expect(report.groundedGroups[0].marginStuds).toBeLessThan(0);
+    expect(report.margins.tiltDegrees!).toBeLessThan(0);
+  });
+  // The post holding a stack of 1 x 8 arms out over a baseplate, as in the stud strength tests.
+  const reach = (arms: number): Assembly => ({
+    ...empty,
+    bricks: [
+      { ...base, id: 'plate', partId: '3867' },
+      { ...base, id: 'post', partId: '3003', x: 4, y: 0.5, z: 4 },
+      ...Array.from({ length: arms }, (_, index) => ({
+        ...base,
+        id: `arm-${index}`,
+        partId: '3008',
+        x: 4,
+        y: 3.5 + 3 * index,
+        z: 4,
+        rotation: 90 as const,
+      })),
+    ],
+  });
+  it('gives the least tension the most-loaded stud needs and warns near the limit', () => {
+    const options = { estimateMissingMasses: true };
+    const light = assessPhysicalFeasibility(reach(4), options);
+    expect(light.margins.marginal).toBe(false);
+    expect(light.margins.studUtilization!).toBeGreaterThan(0);
+    expect(light.margins.studUtilization!).toBeLessThan(MARGINAL_STUD_UTILIZATION);
+    const near = assessPhysicalFeasibility(reach(14), options);
+    expect(near.connectionStrength).toBe('within-supplied-limit');
+    expect(near.margins.studUtilization!).toBeGreaterThan(MARGINAL_STUD_UTILIZATION);
+    expect(near.margins.studUtilization!).toBeLessThan(1);
+    expect(near.margins.peakStudTensionNewtons).toBeCloseTo(
+      near.margins.studUtilization! * near.studTensionLimitNewtons!,
+      9,
+    );
+    // Each arm adds the same lever on the post's two studs, so the peak grows with them.
+    const nearer = assessPhysicalFeasibility(reach(13), options);
+    expect(
+      near.margins.peakStudTensionNewtons! / nearer.margins.peakStudTensionNewtons!,
+    ).toBeCloseTo(14 / 13, 6);
+    expect(near.reasons).toContainEqual(
+      expect.stringMatching(/the most-loaded stud needs 8\d% of its limit/),
+    );
+    // Past the limit the build is refused, not warned about.
+    const heavy = assessPhysicalFeasibility(reach(16), options);
+    expect(heavy.status).toBe('infeasible');
+    expect(heavy.margins.studUtilization!).toBeGreaterThan(1);
+    expect(heavy.reasons.some((reason) => reason.startsWith('Balances only just'))).toBe(false);
   });
 });
 

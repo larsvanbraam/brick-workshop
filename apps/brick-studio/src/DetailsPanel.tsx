@@ -288,6 +288,20 @@ export function DetailsPanel({
                   </dd>
                 </div>
                 <div>
+                  <dt>Margin</dt>
+                  <dd>
+                    {[
+                      physical.margins.tiltDegrees !== null &&
+                        `tips at ${physical.margins.tiltDegrees.toFixed(1)}° tilt`,
+                      physical.margins.studUtilization !== null &&
+                        `busiest stud at ${Math.round(physical.margins.studUtilization * 100)}%`,
+                    ]
+                      .filter(Boolean)
+                      .join(', ') || 'Unknown'}
+                    {physical.margins.marginal && ' (only just)'}
+                  </dd>
+                </div>
+                <div>
                   <dt>Mass basis</dt>
                   <dd>
                     {physical.massBasis === 'catalog' ? 'Catalogue-reported' : physical.massBasis}
