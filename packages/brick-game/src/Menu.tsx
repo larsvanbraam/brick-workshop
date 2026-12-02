@@ -506,7 +506,8 @@ export function Settings({
       </div>
       <p className="note">
         Softens part of the picture so the world looks like a model on a table. Band keeps a strip
-        across the middle sharp; Depth keeps whatever is as far away as your minifigure sharp.
+        across the middle sharp; Depth keeps your minifigure and the world round it sharp and
+        softens the far distance.
       </p>
       <div className="setting">
         <span id="music-label">Music</span>

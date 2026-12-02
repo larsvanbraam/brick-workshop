@@ -7,8 +7,9 @@ import { Uniform } from 'three';
  *
  * - `band`: a horizontal band across the middle of the screen, softening towards the top and
  *   the bottom, like a tilted lens. Cheap, and blind to what is near or far.
- * - `depth`: whatever is about as far from the camera as the focus (the minifigure), softening
- *   in front of it and behind it, like a macro lens on a real model.
+ * - `depth`: the minifigure and the world round it stay sharp; the far distance softens, and so
+ *   does whatever comes right up to the camera. A real macro lens blurs from just behind the
+ *   subject, but in a game that reads as needing glasses, so the sharp zone runs well past it.
  *
  * One gather pass: each pixel averages a disc of its neighbours as wide as its own blur. A
  * neighbour counts only as far as its own blur reaches, so the sharp minifigure does not leave a
@@ -17,7 +18,11 @@ import { Uniform } from 'three';
 const FRAGMENT = /* glsl */ `
   uniform float focus;
   uniform float maxBlur;
-  uniform float sharpRange;
+  uniform float farStart;
+  uniform float farEnd;
+  uniform float farStrength;
+  uniform float nearStart;
+  uniform float nearEnd;
   uniform float bandCentre;
   uniform float bandWidth;
   uniform float bandFalloff;
@@ -26,10 +31,11 @@ const FRAGMENT = /* glsl */ `
   float blurAt(const in vec2 uv) {
     #ifdef DEPTH_FOCUS
       float away = max(-getViewZ(readDepth(uv)), 1e-3);
-      // A thin lens: the blur grows with how far the depth is from the focus, as a share of it,
-      // so the sharp zone stretches with the focus and the far distance blurs evenly.
-      float off = abs(1.0 - focus / away);
-      return clamp((off - sharpRange) / (1.0 - sharpRange), 0.0, 1.0);
+      // Behind the focus: sharp for a good stretch, then softening into the distance.
+      float far = smoothstep(focus + farStart, focus + farEnd, away) * farStrength;
+      // In front: only what is much closer than the focus, as a share of it.
+      float near = 1.0 - smoothstep(focus * nearEnd, focus * nearStart, away);
+      return max(far, near);
     #else
       return smoothstep(bandWidth, bandWidth + bandFalloff, abs(uv.y - bandCentre));
     #endif
@@ -69,8 +75,17 @@ export type TiltShiftMode = 'band' | 'depth';
 export interface TiltShiftOptions {
   /** The widest blur, as a share of the screen's height. */
   maxBlur?: number;
-  /** Depth: how far off the focus stays sharp, as a share of the focus distance's lens offset. */
-  sharpRange?: number;
+  /** Depth: how far behind the focus (world units) the blur starts, and where it is full. */
+  farStart?: number;
+  farEnd?: number;
+  /** Depth: how blurred the far distance gets at most, as a share of `maxBlur`. */
+  farStrength?: number;
+  /**
+   * Depth: closer than `nearStart` times the focus distance starts to blur, and closer than
+   * `nearEnd` times it is fully blurred.
+   */
+  nearStart?: number;
+  nearEnd?: number;
   /** Band: the sharp band's middle, from the bottom of the screen (0) to the top (1). */
   bandCentre?: number;
   /** Band: half the sharp band's height, and how far above and below that it takes to blur fully. */
@@ -85,7 +100,11 @@ export class TiltShiftEffect extends Effect {
     mode: TiltShiftMode,
     {
       maxBlur = 0.009,
-      sharpRange = 0.25,
+      farStart = 40,
+      farEnd = 160,
+      farStrength = 0.7,
+      nearStart = 0.5,
+      nearEnd = 0.2,
       bandCentre = 0.45,
       bandWidth = 0.1,
       bandFalloff = 0.35,
@@ -106,7 +125,11 @@ export class TiltShiftEffect extends Effect {
       uniforms: new Map<string, Uniform>([
         ['focus', new Uniform(8)],
         ['maxBlur', new Uniform(maxBlur)],
-        ['sharpRange', new Uniform(sharpRange)],
+        ['farStart', new Uniform(farStart)],
+        ['farEnd', new Uniform(farEnd)],
+        ['farStrength', new Uniform(farStrength)],
+        ['nearStart', new Uniform(nearStart)],
+        ['nearEnd', new Uniform(nearEnd)],
         ['bandCentre', new Uniform(bandCentre)],
         ['bandWidth', new Uniform(bandWidth)],
         ['bandFalloff', new Uniform(bandFalloff)],
