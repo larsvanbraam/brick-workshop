@@ -12,6 +12,8 @@ import {
   MAX_PHYSICS_PIECES,
   MARGINAL_STUD_UTILIZATION,
   MARGINAL_TILT_DEGREES,
+  seatOnClips,
+  seatOnSideStuds,
   setLinearSolver,
   validateAssembly,
 } from './index';
@@ -709,6 +711,148 @@ describe('margins', () => {
     expect(heavy.status).toBe('infeasible');
     expect(heavy.margins.studUtilization!).toBeGreaterThan(1);
     expect(heavy.reasons.some((reason) => reason.startsWith('Balances only just'))).toBe(false);
+  });
+});
+
+describe('pieces hung on side studs and clips', () => {
+  const piece = (
+    id: string,
+    partId: string,
+    x: number,
+    y: number,
+    z: number,
+    more = {},
+  ): Brick => ({
+    ...base,
+    id,
+    partId,
+    color: 0,
+    x,
+    y,
+    z,
+    ...more,
+  });
+  const plate = piece('plate', '3867', 0, 0, 0);
+  // 2 x 2 plates stacked outward from a headlight brick's side stud, on a baseplate so that
+  // nothing can tip: only the side stud can give way.
+  const reachingOut = (plates: number): Assembly => {
+    const host = piece('host', '4070', 4, 0.5, 12);
+    const bricks: Brick[] = [plate, host];
+    let previous = host;
+    for (let index = 0; index < plates; index++) {
+      const seated = seatOnSideStuds(
+        piece(`out-${index}`, '3022', 4, 1, 10, { facing: '-z' }),
+        previous,
+      );
+      if (!seated) throw new Error('The plate did not seat.');
+      bricks.push(seated);
+      previous = seated;
+    }
+    return { ...empty, buildArea: 16, bricks };
+  };
+  const options = { estimateMissingMasses: true };
+
+  it('pulls a side stud out once its load reaches too far', () => {
+    const peaks = [1, 2, 4].map((plates) => {
+      const build = reachingOut(plates);
+      expect(validateAssembly(build)).toEqual([]);
+      const report = assessPhysicalFeasibility(build, options);
+      expect(report.connectionStrength).toBe('within-supplied-limit');
+      return report.margins.peakStudTensionNewtons!;
+    });
+    // Twice the plates is twice the weight, twice as far out.
+    expect(peaks[1] / peaks[0]).toBeCloseTo(4, 6);
+    expect(peaks[2] / peaks[1]).toBeCloseTo(4, 6);
+    const far = assessPhysicalFeasibility(reachingOut(16), options);
+    expect(far).toMatchObject({
+      status: 'infeasible',
+      connectionStrength: 'exceeds-supplied-limit',
+    });
+    // The headlight brick's one stud on the baseplate gives way too.
+    expect(far.overloadedConnections).toContainEqual(
+      expect.objectContaining({
+        kind: 'side-stud',
+        lowerId: 'host',
+        upperId: 'out-0',
+        studCount: 1,
+      }),
+    );
+    expect(far.reasons).toContainEqual(expect.stringContaining('pull them out of its host'));
+  });
+
+  // A loose bar laid level through two clips on posts, and a flag clipped onto it whose cloth
+  // reaches out from the bar.
+  const flown = (flagGrams: number) => {
+    const bar = piece('bar', '30374', 6, 3, 0, { facing: '+x' });
+    const flag = seatOnClips(piece('flag', '2335', 7, 2.5, 0, { facing: '+x', rotation: 90 }), bar);
+    if (!flag) throw new Error('The flag did not seat.');
+    const build: Assembly = {
+      ...empty,
+      buildArea: 16,
+      bricks: [
+        plate,
+        piece('left-post', '3005', 6, 0.5, 1),
+        piece('right-post', '3005', 9, 0.5, 1),
+        piece('left-clip', '4081b', 6, 3.5, 0),
+        piece('right-clip', '4081b', 9, 3.5, 0),
+        bar,
+        flag,
+      ],
+    };
+    const data = {
+      version: 1 as const,
+      parts: {
+        '2335': {
+          massGrams: flagGrams,
+          kind: 'measured' as const,
+          source: 'Synthetic test fixture, not real part data.',
+        },
+      },
+    };
+    return { build, options: { ...options, data } };
+  };
+
+  it('turns a clip on a level bar when what it holds is too heavy', () => {
+    const light = flown(1);
+    expect(validateAssembly(light.build)).toEqual([]);
+    expect(assessPhysicalFeasibility(light.build, light.options).connectionStrength).toBe(
+      'within-supplied-limit',
+    );
+    const heavy = flown(100);
+    const report = assessPhysicalFeasibility(heavy.build, heavy.options);
+    expect(report).toMatchObject({
+      status: 'infeasible',
+      connectionStrength: 'exceeds-supplied-limit',
+    });
+    const clips = report.overloadedConnections.filter(({ kind }) => kind === 'clip');
+    // The flag's own clips take all its turning; the bar's two clips half each.
+    expect(clips.map(({ lowerId, upperId }) => `${lowerId}>${upperId}`).sort()).toEqual([
+      'bar>flag',
+      'left-clip>bar',
+      'right-clip>bar',
+    ]);
+    const flag = clips.find(({ upperId }) => upperId === 'flag')!;
+    const left = clips.find(({ lowerId }) => lowerId === 'left-clip')!;
+    expect(left.torqueNewtonMillimeters! / flag.torqueNewtonMillimeters!).toBeCloseTo(0.5, 9);
+    expect(report.reasons).toContainEqual(expect.stringContaining('turn on its bar'));
+  });
+
+  it('takes a measured clip limit and refuses a bad one', () => {
+    const heavy = flown(100);
+    const strong = {
+      ...heavy.options.data,
+      clipConnection: { maxTorqueNewtonMillimeters: 100, safetyFactor: 2, source: 'Synthetic.' },
+    };
+    const report = assessPhysicalFeasibility(heavy.build, { ...heavy.options, data: strong });
+    expect(report.connectionStrength).toBe('within-supplied-limit');
+    expect(report.clipTorqueLimitNewtonMillimeters).toBe(50);
+    expect(() =>
+      importPhysicalData({
+        version: 1,
+        parts: {},
+        clipConnection: { maxTorqueNewtonMillimeters: -1, safetyFactor: 2, source: 'Bad.' },
+      }),
+    ).toThrow('Clip limits');
   });
 });
 

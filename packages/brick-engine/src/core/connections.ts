@@ -240,26 +240,34 @@ function getClips(brick: Brick, part: Part = getPart(brick.partId)) {
 /** How far, in LDraw units, a clip may sit off a bar's centre line or past its ends. */
 const GRIP_SLACK = 0.5;
 
-/** Whether one of `holder`'s clips grips one of `bar`'s bars: on its line, along it, within it. */
-function grips(holder: Brick, bar: Brick): boolean {
+/**
+ * Each place one of `holder`'s clips grips one of `bar`'s bars (on its line, along it, within
+ * it): where the clip sits and the way the bar runs, a unit vector, in LDraw units.
+ */
+export function getClipGrips(holder: Brick, bar: Brick): { at: Point; axis: Point }[] {
   const clips = getClips(holder);
-  if (!clips.length) return false;
+  if (!clips.length) return [];
   const bars = getBars(bar);
-  return clips.some(({ at, direction }) =>
-    bars.some(({ from, to }) => {
+  return clips.flatMap(({ at, direction }) =>
+    bars.flatMap(({ from, to }) => {
       const axis = minus(to, from);
       const span = length(axis);
       const unit: Point = [axis[0] / span, axis[1] / span, axis[2] / span];
       const turn = dot(unit, direction) / length(direction);
-      if (Math.abs(Math.abs(turn) - 1) > 1e-6) return false;
+      if (Math.abs(Math.abs(turn) - 1) > 1e-6) return [];
       const offset = minus(at, from);
       const along = dot(offset, unit);
-      if (along < -GRIP_SLACK || along > span + GRIP_SLACK) return false;
-      return (
-        length(minus(offset, [unit[0] * along, unit[1] * along, unit[2] * along])) < GRIP_SLACK
-      );
+      if (along < -GRIP_SLACK || along > span + GRIP_SLACK) return [];
+      return length(minus(offset, [unit[0] * along, unit[1] * along, unit[2] * along])) < GRIP_SLACK
+        ? [{ at, axis: unit }]
+        : [];
     }),
   );
+}
+
+/** Whether one of `holder`'s clips grips one of `bar`'s bars. */
+function grips(holder: Brick, bar: Brick): boolean {
+  return getClipGrips(holder, bar).length > 0;
 }
 
 /**

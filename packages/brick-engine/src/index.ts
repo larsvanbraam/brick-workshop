@@ -91,6 +91,7 @@ export { DEFAULT_PART_COLOR_EVIDENCE } from './part-color-evidence.ts';
 export {
   assessPhysicalFeasibility,
   createHighsSolver,
+  DEFAULT_CLIP_CONNECTION,
   DEFAULT_STUD_CONNECTION,
   getBuildabilityReport,
   getPhysicsLimits,

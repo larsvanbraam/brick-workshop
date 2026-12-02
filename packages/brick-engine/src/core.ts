@@ -37,6 +37,8 @@ export { getLDrawTransform, getTiltTurn, getWorldBounds } from './core/geometry.
 export {
   getConnectionSites,
   getHingeTilt,
+  getClipGrips,
+  getSideReceivers,
   getSideStuds,
   hasClipConnection,
   hasStudConnection,

@@ -3,9 +3,12 @@ import type { SolverAPI } from 'javascript-lp-solver';
 import {
   INSERT_FRAME_PARTS,
   footprint,
+  getClipGrips,
   getConnectionSites,
   getPart,
   getMountHosts,
+  getSideReceivers,
+  getSideStuds,
   getWorldBounds,
   isMatchingInsertFrame,
   isRuntimePart,
@@ -33,6 +36,12 @@ export interface PhysicalData {
   parts: Record<string, PartMass>;
   studConnection?: {
     maxTensionPerStudNewtons: number;
+    safetyFactor: number;
+    source: string;
+  };
+  /** How hard a clip holds against turning on its bar. */
+  clipConnection?: {
+    maxTorqueNewtonMillimeters: number;
     safetyFactor: number;
     source: string;
   };
@@ -71,6 +80,19 @@ export const DEFAULT_STUD_CONNECTION: Readonly<NonNullable<PhysicalData['studCon
       'Unmeasured default: about 1 N a stud from commonly quoted 3-5 N brick pull-apart forces, halved for wear and sustained load.',
   });
 
+/**
+ * A rough clip grip against turning on its bar, used when no measured limit is supplied. No
+ * published figure was found; a clip holds a 2 x 2 flag (about a third of a gram, some 10 mm
+ * off the bar) many times over, and 5 N mm is a cautious guess well above that.
+ */
+export const DEFAULT_CLIP_CONNECTION: Readonly<NonNullable<PhysicalData['clipConnection']>> =
+  Object.freeze({
+    maxTorqueNewtonMillimeters: 5,
+    safetyFactor: 2,
+    source:
+      'Unmeasured default: a cautious guess at the turning a clip holds on a bar, halved for wear and sustained load.',
+  });
+
 export interface PhysicalAssessment {
   status: 'empty' | 'invalid-geometry' | 'infeasible' | 'unknown';
   connectionModel: 'curated' | 'unknown';
@@ -80,6 +102,8 @@ export interface PhysicalAssessment {
   connectionBasis: 'none' | 'supplied' | 'default';
   /** The per-stud tension allowed after the safety factor, when a limit applies. */
   studTensionLimitNewtons: number | null;
+  /** The turning a clip may take on its bar after the safety factor, when a limit applies. */
+  clipTorqueLimitNewtonMillimeters: number | null;
   /**
    * Each group of connected pieces standing on the floor: its center of mass (x and z in studs,
    * y in plates), the outline of its floor contact, and whether that center falls outside it.
@@ -116,12 +140,18 @@ export interface PhysicalAssessment {
     studUtilization: number | null;
     marginal: boolean;
   };
-  /** With the stud limit exceeded, the joints that pull apart, worst first. */
+  /**
+   * With a limit exceeded, the joints that give way, worst first: stud joints and pieces on side
+   * studs pulled apart (lowerId is the host of a side-mounted piece), and clips turned on their
+   * bars (with the turning, and no tension).
+   */
   overloadedConnections: {
+    kind: 'stud' | 'side-stud' | 'clip';
     lowerId: string;
     upperId: string;
     studCount: number;
     tensionNewtons: number;
+    torqueNewtonMillimeters?: number;
   }[];
   massBasis: 'missing' | 'measured' | 'estimated' | 'catalog' | 'mixed';
   totalMassGrams: number | null;
@@ -428,7 +458,7 @@ const ASSUMPTIONS = [
   'Upright rigid bodies under gravity on a flat, non-adhesive floor; no external loads.',
   'Overlapping flat faces transmit compression; matching studs alone transmit tension.',
   'Shaped parts bear only where they have studs or receivers (a slope on its rear row, an arch on its legs); door and window frames, baseplates and anything on the floor bear on their whole footprint.',
-  'Pieces mounted on side studs or held by clips, and panes or doors hung in frames, are rigidly clamped to their hosts; sideways stud and clip loads are not strength-checked.',
+  'Pieces mounted on side studs or held by clips, and panes or doors hung in frames, are rigidly clamped to their hosts. A side-stud joint is checked for what its load pulls its studs out of the host, pivoting on its bottom edge, and a clip for the turning on its bar; their shear, twist and hinge friction are not checked.',
   'Compression, bending, shear, friction, wear and insertion forces are not strength-verified.',
   'Absent supplied centers of mass, slopes are taken as a rear block plus a wedge and other bodies as even across their footprint; color/material differences are not modeled.',
   'Bottom-up order has ideal vertical insertion clearance only; hand/tool access is not verified.',
@@ -504,6 +534,15 @@ export function importPhysicalData(input: unknown): PhysicalData {
       !source(connection.source))
   )
     throw new Error('Connection limits require positive force, safety factor >= 1 and provenance.');
+  const clip = data.clipConnection;
+  if (
+    clip &&
+    (!positive(clip.maxTorqueNewtonMillimeters) ||
+      !Number.isFinite(clip.safetyFactor) ||
+      clip.safetyFactor < 1 ||
+      !source(clip.source))
+  )
+    throw new Error('Clip limits require positive torque, safety factor >= 1 and provenance.');
   return data;
 }
 
@@ -551,6 +590,126 @@ function estimatedMass(brick: Brick): PartMass {
  * block at the high rear end (z = depth) with a wedge tapering away to the front, so their
  * mass sits toward the rear. Everything else is assumed even across its body.
  */
+/** A stud is 8 mm across and a plate 3.2 mm high. */
+const STUD_MM = 8;
+const PLATE_MM = 3.2;
+/** Which way each facing points, in x and z. */
+const FACING_NORMALS: Readonly<Record<string, readonly [number, number]>> = {
+  '-z': [0, -1],
+  '+z': [0, 1],
+  '-x': [-1, 0],
+  '+x': [1, 0],
+};
+
+/** A piece hung off its host by side studs or clips, and the turning its load puts on it. */
+interface Hang {
+  piece: string;
+  host: string;
+  kind: 'side-stud' | 'clip';
+  /** Side studs it sits on. */
+  studs: number;
+  /** Clips that grip. */
+  grips: number;
+  /**
+   * For side studs, the sum of each stud's height above the joint's bottom edge, in mm: the
+   * least the most-loaded stud must pull is the turning divided by this.
+   */
+  leverSum: number;
+  /** In N mm: about the bottom edge for side studs (positive pulls away), the bar for clips. */
+  turn: number;
+}
+
+/**
+ * The joints hanging pieces off side studs and clips, with what everything each one carries
+ * turns about it. A piece on side studs reaching out from its host pulls its upper studs out,
+ * pivoting on its bottom edge; a piece whose weight sits off a horizontal bar turns its clips.
+ * Several hosts share a piece's load equally, as in the gravity solve.
+ */
+function hangingJoints(
+  bodies: readonly { brick: Brick; weight: number; center: { x: number; z: number } }[],
+  carriers: ReadonlyMap<string, readonly string[]>,
+): Hang[] {
+  const byId = new Map(bodies.map((body) => [body.brick.id, body.brick]));
+  const joints = new Map<
+    string,
+    (Hang & { lever: (at: { x: number; z: number }) => number }) | null
+  >();
+  const jointOf = (piece: string, host: string) => {
+    const key = `${host}>${piece}`;
+    if (joints.has(key)) return joints.get(key)!;
+    const pieceBrick = byId.get(piece);
+    const hostBrick = byId.get(host);
+    let joint: (Hang & { lever: (at: { x: number; z: number }) => number }) | null = null;
+    if (pieceBrick && hostBrick) {
+      const offered = new Set(getSideStuds(hostBrick));
+      const seated = getSideReceivers(pieceBrick)
+        .filter((site) => offered.has(site))
+        .map((site) => site.split(':'));
+      const normal = seated.length ? FACING_NORMALS[seated[0][0]] : undefined;
+      if (normal) {
+        // Side stud sites are in LDraw units: 20 to a stud across, 8 to a plate and y down.
+        const [x, , z] = seated[0].slice(1).map(Number);
+        const heights = seated.map((site) => -Number(site[2]) / 8);
+        // The joint's bottom edge is half a stud (1 1/4 plates) below its lowest stud.
+        const bottom = Math.min(...heights) - 1.25;
+        joint = {
+          piece,
+          host,
+          kind: 'side-stud',
+          studs: seated.length,
+          grips: 0,
+          leverSum: heights.reduce((sum, height) => sum + (height - bottom) * PLATE_MM, 0),
+          turn: 0,
+          lever: (at) => ((at.x - x / 20) * normal[0] + (at.z - z / 20) * normal[1]) * STUD_MM,
+        };
+      } else {
+        const grips = [
+          ...getClipGrips(pieceBrick, hostBrick),
+          ...getClipGrips(hostBrick, pieceBrick),
+        ];
+        if (grips.length) {
+          const { at, axis } = grips[0];
+          // A vertical bar takes no turning from gravity; a horizontal one the weight's reach
+          // out from it, across it.
+          joint = {
+            piece,
+            host,
+            kind: 'clip',
+            studs: 0,
+            grips: grips.length,
+            leverSum: 0,
+            turn: 0,
+            lever: (point) =>
+              ((point.z - at[2] / 20) * axis[0] - (point.x - at[0] / 20) * axis[2]) * STUD_MM,
+          };
+        }
+      }
+    }
+    joints.set(key, joint);
+    return joint;
+  };
+  const hang = (
+    id: string,
+    weight: number,
+    center: { x: number; z: number },
+    share: number,
+    seen: Set<string>,
+  ) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const hosts = carriers.get(id) ?? [];
+    for (const host of hosts) {
+      const portion = share / hosts.length;
+      const joint = jointOf(id, host);
+      if (joint) joint.turn += weight * portion * joint.lever(center);
+      if (carriers.has(host)) hang(host, weight, center, portion, seen);
+    }
+  };
+  for (const body of bodies)
+    if (carriers.has(body.brick.id)) hang(body.brick.id, body.weight, body.center, 1, new Set());
+  return [...joints.values()].filter((joint) => joint !== null);
+}
+
 function localCenter(partId: string) {
   const part = getPart(partId);
   const run = part.depth - 1;
@@ -562,8 +721,8 @@ function localCenter(partId: string) {
 }
 
 function worldCenter(brick: Brick, mass: PartMass) {
-  if (brick.tilt || brick.strung || brick.yaw) {
-    // A tilted, strung or yawed piece's weight acts at the middle of its turned body.
+  if (brick.facing || brick.tilt || brick.strung || brick.yaw) {
+    // A mounted, tilted, strung or yawed piece's weight acts at the middle of its turned body.
     const bounds = getWorldBounds(brick);
     return { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
   }
@@ -904,6 +1063,7 @@ function computePhysicalAssessment(
     connectionStrength: 'unknown',
     connectionBasis: 'none',
     studTensionLimitNewtons: null,
+    clipTorqueLimitNewtonMillimeters: null,
     groundedGroups: [],
     margins: {
       tiltDegrees: null,
@@ -1027,6 +1187,7 @@ function computePhysicalAssessment(
       loads[index].momentZ += body.weight * share * body.center.z;
     }
   }
+  const hangs = hangingJoints(bodies, carriers);
   const contacts: {
     lower: number | null;
     upper: number;
@@ -1179,6 +1340,12 @@ function computePhysicalAssessment(
   report.connectionBasis = data.studConnection ? 'supplied' : studConnection ? 'default' : 'none';
   report.studTensionLimitNewtons = studConnection
     ? studConnection.maxTensionPerStudNewtons / studConnection.safetyFactor
+    : null;
+  const clipConnection =
+    data.clipConnection ??
+    (options.useDefaultStudConnection !== false ? DEFAULT_CLIP_CONNECTION : undefined);
+  report.clipTorqueLimitNewtonMillimeters = clipConnection
+    ? clipConnection.maxTorqueNewtonMillimeters / clipConnection.safetyFactor
     : null;
   // The floor can only push, so a group whose center of mass falls outside everything it
   // stands on cannot balance, whatever holds it together; no solve is needed to say so.
@@ -1659,6 +1826,7 @@ function computePhysicalAssessment(
         .filter(({ contact }) => contact.lower !== null)
         .sort((first, second) => second.total - first.total)
         .map(({ contact, total }) => ({
+          kind: 'stud' as const,
           lowerId: solids[contact.lower!].brick.id,
           upperId: solids[contact.upper].brick.id,
           studCount: contact.studs.length,
@@ -1672,11 +1840,57 @@ function computePhysicalAssessment(
       );
     }
   }
+  // Pieces on side studs and clips, each joint checked on its own.
+  let hangPeak = 0;
+  const hanging: PhysicalAssessment['overloadedConnections'] = [];
+  for (const joint of hangs) {
+    if (joint.kind === 'side-stud') {
+      const limit = report.studTensionLimitNewtons;
+      if (limit === null) continue;
+      const tension = Math.max(0, joint.turn) / joint.leverSum;
+      hangPeak = Math.max(hangPeak, tension);
+      if (tension > limit * (1 + 1e-9))
+        hanging.push({
+          kind: 'side-stud',
+          lowerId: joint.host,
+          upperId: joint.piece,
+          studCount: joint.studs,
+          tensionNewtons: tension * joint.studs,
+        });
+    } else {
+      const limit = report.clipTorqueLimitNewtonMillimeters;
+      const torque = Math.abs(joint.turn);
+      if (limit !== null && torque > limit * joint.grips * (1 + 1e-9))
+        hanging.push({
+          kind: 'clip',
+          lowerId: joint.host,
+          upperId: joint.piece,
+          studCount: 0,
+          tensionNewtons: 0,
+          torqueNewtonMillimeters: torque,
+        });
+    }
+  }
+  if (hanging.length) {
+    report.overloadedConnections.push(...hanging);
+    report.connectionStrength = 'exceeds-supplied-limit';
+    report.status = 'infeasible';
+    report.reasons.push(
+      hanging.some((joint) => joint.kind === 'side-stud')
+        ? 'A piece on side studs would pull them out of its host: what it carries reaches too far out for them.'
+        : 'A clip would turn on its bar: what it holds sits too far off the bar.',
+    );
+  } else if (
+    report.connectionStrength === 'unknown' &&
+    report.clipTorqueLimitNewtonMillimeters !== null &&
+    hangs.some((joint) => joint.kind === 'clip')
+  )
+    report.connectionStrength = 'within-supplied-limit';
   // The most-loaded stud. Pulls sit on real studs, so the largest pull in each balance found is
   // tension enough for that stud; only when that comes near the limit is the least that stud can
   // get away with solved for, with every pull held under one shared ceiling made as low as a
   // balance allows.
-  let peak = 0;
+  let peak = hangPeak;
   for (const result of results) {
     const { model, solution } = result.selected;
     let found = result.peak ?? 0;

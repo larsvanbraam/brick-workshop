@@ -181,6 +181,14 @@ tips under `MARGINAL_TILT_DEGREES` (5°) or needs more than
 `MARGINAL_STUD_UTILIZATION` (80%) of a stud's limit is marked `marginal` and
 gets a "Balances only just" reason.
 
+Pieces on side studs and clips hang their weight on their hosts, and each such
+joint is checked on its own. A side-stud joint pivots on its bottom edge, so a
+load reaching out pulls its upper studs out of the host; that pull is checked
+against the stud limit. A clip on a level bar is turned by whatever sits off the
+bar, checked against `DEFAULT_CLIP_CONNECTION` (an unmeasured 5 N mm, halved) or
+the host's `clipConnection`. Joints that give way are listed in
+`overloadedConnections` with their `kind`.
+
 `assessInstructionSteps` checks the build as it stands after each building step:
 whether it stands, tips, or pulls studs apart, with the joints that give way. A
 counterweight planned after the overhang it holds shows up as the steps between.
