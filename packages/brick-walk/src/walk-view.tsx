@@ -499,12 +499,13 @@ export function WalkMode({
 
     // A foot comes down at each end of the legs' swing.
     const beat = Math.floor(stride.current / Math.PI - 0.5);
+    const underfoot = () => world.surface?.(current.x, current.y, current.z) ?? 'plastic';
     if (beat > footfall.current && moved > 0.001 && current.grounded && !current.flying)
-      sounds.step(run);
+      sounds.step(run, underfoot());
     footfall.current = beat;
     if (jumping && current.velocityY > 0) sounds.jump();
     else if (!wasGrounded && current.grounded && !current.flying && -fallSpeed > LANDING_SPEED)
-      sounds.land(-fallSpeed);
+      sounds.land(-fallSpeed, underfoot());
 
     const { yaw, pitch } = look.current;
     const bob = current.grounded

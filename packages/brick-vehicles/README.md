@@ -6,13 +6,13 @@ same world of boxes the walker collides with.
 
 Import by module, e.g. `import { stepVehicle } from '@brick-workshop/vehicles/vehicle'`.
 
-| Module                              | What it does                                                                                              |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `vehicle`                           | The handling: `VEHICLES`, `parkVehicle`, `stepVehicle`, `settleVehicle` and helpers for ground and rest.  |
-| `models`                            | Each vehicle's LEGO model: which LDraw parts it is made from and where they sit (`MODELS`, `modelParts`). |
-| `drive-view`                        | `Vehicles`, the React Three Fiber component, and `vehicleInReach` for getting in.                         |
-| `vehicle-model` (used by the above) | `buildVehicle` and `poseVehicle`: the model in the scene, with its wheels, rotors and propellers moving.  |
-| `drive-sounds` (used by the above)  | `DriveSounds`: engine, rotor and horn sounds synthesised with Web Audio.                                  |
+| Module                              | What it does                                                                                                                                                                                                                                                         |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vehicle`                           | The handling: `VEHICLES`, `parkVehicle`, `stepVehicle`, `settleVehicle` and helpers for ground and rest.                                                                                                                                                             |
+| `models`                            | Each vehicle's LEGO model: which LDraw parts it is made from and where they sit (`MODELS`, `modelParts`).                                                                                                                                                            |
+| `drive-view`                        | `Vehicles`, the React Three Fiber component, and `vehicleInReach` for getting in.                                                                                                                                                                                    |
+| `vehicle-model` (used by the above) | `buildVehicle` and `poseVehicle`: the model in the scene, with its wheels, rotors and propellers moving.                                                                                                                                                             |
+| `drive-sounds` (used by the above)  | `DriveSounds`: engines that crank and change gear, tyre squeal, wind, a rotor that spins up and down, the train's puffs, rail clacks and whistle, the bike's hub and bell; synthesised with Web Audio. `drive-sound-model` holds the numbers (gears, slip, cadence). |
 
 ## What can be driven
 

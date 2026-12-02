@@ -1,10 +1,13 @@
 import { mixer } from '@brick-workshop/audio/mixer';
+import type { Surface } from './walk';
 
 /**
  * Plastic clicks for the walking minifigure, synthesised with Web Audio so no sound files ship:
  * a heel-and-toe tick for each footstep, a snap for a jump (a brick pulled off its studs) and a
  * clatter on landing (one dropped on a baseplate). Every sound is built from a few milliseconds
- * of filtered noise, never a tone, and varies a little so steps never repeat exactly.
+ * of filtered noise, never a tone, and varies a little so steps never repeat exactly. On a
+ * world's own ground the steps follow it: grass brushes, sand and snow crunch, stone taps and
+ * shallow water splashes.
  */
 export class WalkSounds {
   private context: AudioContext | null = null;
@@ -42,11 +45,12 @@ export class WalkSounds {
    * One footstep: a hard tick as the heel lands and a softer one from the toe, with the hollow
    * knock of plastic on studs. Running steps land harder.
    */
-  step(run: boolean) {
+  step(run: boolean, surface: Surface = 'plastic') {
     // Feet alternate a touch higher and lower, like left and right.
     this.foot = 1 - this.foot;
     const pitch = (this.foot ? 1.05 : 0.95) * vary(0.08);
     const volume = (run ? 0.7 : 0.5) * vary(0.15);
+    if (surface !== 'plastic') return this.ground(surface, volume, pitch, run);
     this.click({ q: 1.2, frequency: 3500, volume, decay: 0.004 });
     this.click({ frequency: 2000 * pitch, q: 5, volume: volume * 0.6, decay: 0.009 });
     const toe = (run ? 0.014 : 0.022) * vary(0.2);
@@ -71,9 +75,15 @@ export class WalkSounds {
    * Coming down: a clatter of clicks, like a brick dropped on a baseplate, louder the faster it
    * falls (`speed` in scene units a second).
    */
-  land(speed: number) {
+  land(speed: number, surface: Surface = 'plastic') {
     const strength = Math.min(1, Math.max(0.35, (speed - 4) / 14));
     const pitch = vary(0.06);
+    if (surface !== 'plastic') {
+      // On the ground: one heavy footfall of it, and the thud of the figure.
+      this.ground(surface, 0.6 + 0.6 * strength, pitch, true);
+      this.click({ type: 'lowpass', frequency: 350, volume: 0.6 * strength, decay: 0.02 });
+      return;
+    }
     let delay = 0;
     for (const [index, level] of [1, 0.55, 0.35, 0.2].entries()) {
       const volume = level * strength * vary(0.15);
@@ -96,6 +106,102 @@ export class WalkSounds {
     const pitch = flying ? 1.2 : 0.85;
     this.click({ frequency: 3000 * pitch, q: 2, volume: 0.8, decay: 0.005 });
     this.click({ frequency: 3800 * pitch, q: 2, volume: 0.6, decay: 0.004, delay: 0.03 });
+  }
+
+  /**
+   * A footfall on the ground itself: grass brushes, sand and snow crunch in grains, stone taps
+   * dry and low, and shallow water splashes. Running lands harder and longer.
+   */
+  private ground(
+    surface: Exclude<Surface, 'plastic'>,
+    volume: number,
+    pitch: number,
+    run: boolean,
+  ) {
+    const long = run ? 0.8 : 1;
+    switch (surface) {
+      case 'grass':
+        // A soft brush of blades and a muffled pad of the foot.
+        this.click({
+          type: 'highpass',
+          frequency: 2800 * pitch,
+          q: 0.5,
+          volume: volume * 0.35,
+          decay: 0.03 * long,
+        });
+        this.click({ type: 'lowpass', frequency: 300, volume: volume * 0.5, decay: 0.012 });
+        break;
+      case 'sand':
+      case 'snow': {
+        // Grains giving way: a quick scatter of tiny crunches, squeakier in snow.
+        const grains = surface === 'snow' ? 7 : 5;
+        const band = surface === 'snow' ? 1500 : 2600;
+        let delay = 0;
+        for (let grain = 0; grain < grains; grain++) {
+          this.click({
+            frequency: band * pitch * vary(0.3),
+            q: surface === 'snow' ? 4 : 2,
+            volume: volume * 0.55 * vary(0.4),
+            decay: 0.004,
+            delay,
+          });
+          delay += (surface === 'snow' ? 0.009 : 0.007) * vary(0.5) * long;
+        }
+        this.click({ type: 'lowpass', frequency: 250, volume: volume * 0.65, decay: 0.014 });
+        break;
+      }
+      case 'stone':
+        this.click({ frequency: 1300 * pitch, q: 3, volume: volume * 0.85, decay: 0.006 });
+        this.click({ type: 'highpass', frequency: 3500, volume: volume * 0.4, decay: 0.002 });
+        break;
+      case 'water': {
+        // A splash: a band of noise falling in pitch, and a bubble or two.
+        this.sweep(1800 * pitch, 500, volume * 0.55, 0.12 * (run ? 1.3 : 1));
+        for (const at of [0.03, 0.07 * vary(0.3)])
+          this.bubble(700 * pitch * vary(0.3), volume * 0.12, at);
+        break;
+      }
+    }
+  }
+
+  /** Noise through a band that slides down: the body of a splash. */
+  private sweep(from: number, to: number, volume: number, length: number) {
+    const ready = this.ready();
+    if (!ready) return;
+    const { context, output, noise } = ready;
+    const start = context.currentTime;
+    const source = context.createBufferSource();
+    source.buffer = noise;
+    const filter = context.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.2;
+    filter.frequency.setValueAtTime(from, start);
+    filter.frequency.exponentialRampToValueAtTime(to, start + length);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+    source.connect(filter).connect(gain).connect(output);
+    source.start(start, Math.random() * 0.5, length + 0.02);
+  }
+
+  /** A bubble: a short sine chirping upward. */
+  private bubble(frequency: number, volume: number, delay: number) {
+    const ready = this.ready();
+    if (!ready) return;
+    const { context, output } = ready;
+    const start = context.currentTime + delay;
+    const tone = context.createOscillator();
+    tone.type = 'sine';
+    tone.frequency.setValueAtTime(frequency, start);
+    tone.frequency.exponentialRampToValueAtTime(frequency * 1.8, start + 0.04);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.05);
+    tone.connect(gain).connect(output);
+    tone.start(start);
+    tone.stop(start + 0.06);
   }
 
   private ready() {

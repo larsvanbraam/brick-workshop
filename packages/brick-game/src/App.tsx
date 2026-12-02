@@ -52,6 +52,7 @@ import { isTouchSetting, touchShown } from './touch-pad.ts';
 import type { TouchSetting } from './touch-pad.ts';
 import { PadPresses, isPadActive, readPads } from './gamepad.ts';
 import type { PadButton, PadState } from './gamepad.ts';
+import { surfaceAt } from './surface.ts';
 import { mixer } from '@brick-workshop/audio/mixer';
 import { PAD_CLASS, moveFocus, pressFocused, scrollPanel, switchTab } from './pad-ui.ts';
 import {
@@ -275,6 +276,10 @@ function Game({
    */
   const [{ index, walk }] = useState(() => {
     const walk = new WalkWorld([], FRAME, Infinity);
+    // Footsteps follow the ground: the scene is centred and runs z the other way.
+    const half = FRAME / 2;
+    walk.surface = (x, y, z) =>
+      surfaceAt(terrain.column(Math.floor(x + half), Math.floor(half - z)), y);
     return { index: new WorldIndex([]), walk };
   });
   const [edits, setEdits] = useState<Edit[]>(() => loadEdits(seed));

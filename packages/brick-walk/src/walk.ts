@@ -27,6 +27,12 @@ export const MINIFIG = Object.freeze({
   flyGrip: 5,
 });
 
+/**
+ * What the ground underfoot sounds like: plastic (any piece), or the ground a world is made of
+ * when it says so (see `WalkWorld.surface`).
+ */
+export type Surface = 'plastic' | 'grass' | 'sand' | 'snow' | 'stone' | 'water';
+
 export interface WalkBox {
   minX: number;
   maxX: number;
@@ -99,6 +105,11 @@ export class WalkWorld {
    * second: a current, a wind, a tide that keeps the walker off the open sea. Null for none.
    */
   drift: ((x: number, z: number) => readonly [x: number, z: number] | null) | null = null;
+  /**
+   * What the ground is at the walker's feet (scene x, y and z), for its footsteps: a world of
+   * terrain says grass, sand or shallow water. Null, or a null answer, is plastic.
+   */
+  surface: ((x: number, y: number, z: number) => Surface | null) | null = null;
   private readonly cells = new Map<string, number[]>();
   private readonly marks: number[] = [];
   private mark = 0;

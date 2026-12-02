@@ -6,13 +6,13 @@ controller input and footstep sounds. The workshop's walk mode and both games us
 
 Import by module, e.g. `import { stepWalker } from '@brick-workshop/walk/walk'`.
 
-| Module         | What it does                                                                                                                     |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `walk`         | The walker's physics: `WalkWorld`, `spawnWalker`, `stepWalker`, and the camera's follow distance and clearance.                  |
-| `walk-view`    | `WalkMode`, the React Three Fiber component that runs a walker in a scene.                                                       |
-| `minifig`      | A minifigure from its LDraw parts, with the limbs on pivots: `buildMinifig`, `assembleMinifig`, `poseMinifig`, `CLASSIC_OUTFIT`. |
-| `walk-gamepad` | Controller input from the browser's Gamepad API: sticks, dead zones, look rate, button layouts.                                  |
-| `walk-sounds`  | Plastic clicks for steps, jumps and landings, synthesised with Web Audio (no sound files).                                       |
+| Module         | What it does                                                                                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `walk`         | The walker's physics: `WalkWorld`, `spawnWalker`, `stepWalker`, and the camera's follow distance and clearance.                                                                                                   |
+| `walk-view`    | `WalkMode`, the React Three Fiber component that runs a walker in a scene.                                                                                                                                        |
+| `minifig`      | A minifigure from its LDraw parts, with the limbs on pivots: `buildMinifig`, `assembleMinifig`, `poseMinifig`, `CLASSIC_OUTFIT`.                                                                                  |
+| `walk-gamepad` | Controller input from the browser's Gamepad API: sticks, dead zones, look rate, button layouts.                                                                                                                   |
+| `walk-sounds`  | Plastic clicks for steps, jumps and landings, or the ground underfoot when the world says what it is (`WalkWorld.surface`: grass, sand, snow, stone, shallow water); synthesised with Web Audio (no sound files). |
 
 ## How walking works
 

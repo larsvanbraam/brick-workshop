@@ -395,7 +395,16 @@ export function Vehicles({
               Math.abs(current.speed) / spec.maxSpeed +
                 (spec.handling === 'airplane' ? current.engine * 0.3 : 0),
             );
-      sounds.update(revs, Math.abs(input.throttle));
+      sounds.update({
+        revs,
+        throttle: Math.abs(input.throttle),
+        speed: current.speed,
+        maxSpeed: spec.maxSpeed,
+        steer: input.steer,
+        brake: input.brake,
+        grounded: current.grounded,
+        delta,
+      });
       // The walker rides along, so the world streams in round the vehicle and a save finds it.
       walker.x = current.x;
       walker.z = current.z;
