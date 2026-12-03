@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Matrix4, Vector3 } from 'three';
+import { useEffect, useState } from 'react';
 import { COLORS } from '@brick-workshop/engine';
-import { vectorOf } from '../core/dirs.ts';
 import { DIR_COLORS } from '../chambers/builder.ts';
 import { POCKET_KINDS, POCKET_NAMES } from '../game/game.ts';
 import type { Game } from '../game/game.ts';
@@ -31,69 +29,51 @@ const same = (a: Snapshot, b: Snapshot) =>
   a.placed === b.placed &&
   a.counts.every((count, i) => count === b.counts[i]);
 
-const FACES = [
-  { name: '+X', label: 'E', transform: 'rotateY(90deg)' },
-  { name: '-X', label: 'W', transform: 'rotateY(-90deg)' },
-  { name: '+Y', label: 'UP', transform: 'rotateX(90deg)' },
-  { name: '-Y', label: 'DN', transform: 'rotateX(-90deg)' },
-  { name: '+Z', label: 'S', transform: 'rotateY(0deg)' },
-  { name: '-Z', label: 'N', transform: 'rotateY(180deg)' },
+/** What you stand on, by which way is up: the studs underfoot face up, in DIR_COLORS's colour. */
+const FLOOR_NAMES = [
+  'an azure wall',
+  'an azure wall',
+  'the yellow floor',
+  'the lavender ceiling',
+  'a coral wall',
+  'a coral wall',
 ];
 
+const FLASH_MS = 1800;
+
 /**
- * The gravity compass: a little brick turned as the world is turned to the camera, with the
- * face you stand on lit, and an arrow for which way is down on screen.
+ * When gravity turns, a moment's note of what you now stand on: a brick in the colour of the
+ * studs underfoot and its name. It fades out again; the camera already says which way is down.
  */
-function Compass({ game }: { game: Game }) {
-  const cube = useRef<HTMLDivElement>(null);
-  const arrow = useRef<HTMLDivElement>(null);
-  const faces = useRef<(HTMLDivElement | null)[]>([]);
+function GravityFlash({ game }: { game: Game }) {
+  const [shown, setShown] = useState<{ up: number; at: number } | null>(null);
   useEffect(() => {
+    let last = game.player.up;
     let frame = 0;
     const tick = () => {
       frame = requestAnimationFrame(tick);
-      const look = game.lookQuaternion(game.view);
-      const inverse = look.clone().invert();
-      // CSS's y points down the screen: flip y to carry the world into the cube's frame.
-      const m = new Matrix4().makeRotationFromQuaternion(inverse);
-      const e = m.elements;
-      const flip = [e[0], -e[1], e[2], 0, -e[4], e[5], -e[6], 0, e[8], -e[9], e[10], 0, 0, 0, 0, 1];
-      if (cube.current)
-        cube.current.style.transform = `rotateX(-28deg) rotateY(-20deg) matrix3d(${flip.join(',')})`;
-      const floor = game.player.up ^ 1;
-      faces.current.forEach((face, index) => face?.toggleAttribute('data-floor', index === floor));
-      const down = new Vector3(...vectorOf(game.player.up)).negate().applyQuaternion(inverse);
-      if (arrow.current) {
-        const angle = Math.atan2(down.x, -down.y);
-        const flat = Math.hypot(down.x, down.y);
-        arrow.current.style.transform = `rotate(${angle}rad) scaleY(${0.35 + flat * 0.65})`;
-        arrow.current.style.opacity = String(0.3 + flat * 0.7);
+      const up = game.player.up;
+      if (up !== last) {
+        last = up;
+        setShown({ up, at: performance.now() });
       }
     };
     tick();
     return () => cancelAnimationFrame(frame);
   }, [game]);
+  useEffect(() => {
+    if (!shown) return;
+    const timer = setTimeout(() => setShown(null), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  if (!shown) return null;
+  const color = COLORS.find((entry) => entry.id === DIR_COLORS[shown.up])?.hex;
   return (
-    <div className="compass" aria-hidden>
-      <div className="compass-stage">
-        <div className="compass-cube" ref={cube}>
-          {FACES.map((face, index) => (
-            <div
-              key={face.name}
-              className="compass-face"
-              ref={(node) => void (faces.current[index] = node)}
-              style={{
-                transform: `${face.transform} translateZ(22px)`,
-                background: COLORS.find((color) => color.id === DIR_COLORS[index])?.hex,
-              }}
-            >
-              {face.label}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="compass-arrow" ref={arrow} />
-      <span className="compass-label">gravity</span>
+    <div className="gravity-flash" key={shown.at} aria-live="polite">
+      <span className="gravity-brick" style={{ backgroundColor: color }} aria-hidden />
+      <span>
+        Now standing on <b>{FLOOR_NAMES[shown.up]}</b>
+      </span>
     </div>
   );
 }
@@ -135,7 +115,7 @@ export function Hud({ game, title, intro }: { game: Game; title: string; intro: 
         <p>{intro}</p>
         <small>H shows this again</small>
       </div>
-      <Compass game={game} />
+      <GravityFlash game={game} />
       {hasPocket && (
         <div className="hotbar">
           {POCKET_KINDS.map((kind, index) => (

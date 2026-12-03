@@ -19,7 +19,7 @@ the pointer lock and puts the game on `window.shift`, for driving it from a head
 
 Studs are coloured by the way they face, so the colour underfoot says which way is down: floors
 bright light yellow, ceilings lavender, east and west walls azure, north and south walls coral
-(the gravity compass uses the same colours). Smooth tiles are an icy mosaic of blues, the
+(the note when gravity turns uses the same colours). Smooth tiles are an icy mosaic of blues, the
 insides of thick slabs sand blue, switches green, things you use orange and your own bricks red.
 Every room has glowing strips along its inside edges.
 
@@ -35,7 +35,7 @@ batching and the cinematic look from `brick-render`, the minifigure rig and foot
 | `src/core`     | The six gravity directions, exact quarter-turn matrices, the world of solid boxes (each knowing which faces carry studs) and the gravity body: steering, jumping, box collision and the three gravity turns (corner, edge, mid-air capture). |
 | `src/chambers` | The chamber builder (slabs of real plates, bricks and tiles filled in a frame stood on their stud face, panels with inlaid stud strips, plates, doors, rotors, lasers) and the ten chambers plus the sandbox.                                |
 | `src/game`     | One chamber in play: the camera's gravity frame, weighted cubes, the pocket and its ghost, plates, doors and bridges, turntables and hinges, lasers and respawning. Pure logic, tested headless.                                             |
-| `src/view`     | The R3F stage (one LDraw batch per stud direction), the HUD with the gravity compass, input and sound.                                                                                                                                       |
+| `src/view`     | The R3F stage (one LDraw batch per stud direction), the HUD with the note when gravity turns, input and sound.                                                                                                                               |
 
 ## Rules worth knowing when making a chamber
 

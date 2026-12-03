@@ -26,7 +26,7 @@ export const PALETTE = Object.freeze({
 /**
  * Studs are coloured by the way they face, so the colour underfoot says which way is down:
  * floors bright light yellow, ceilings medium lavender, east and west walls medium azure, north
- * and south walls coral. The gravity compass uses the same colours.
+ * and south walls coral. The note when gravity turns uses the same colours.
  */
 export const DIR_COLORS: readonly number[] = [322, 322, 226, 30, 353, 353];
 
