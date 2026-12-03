@@ -257,4 +257,143 @@ const C10: ChamberSpec = {
   },
 };
 
-export const CHAMBERS: readonly ChamberSpec[] = [C01, C02, C03, C04, C05, C06, C07, C08, C09, C10];
+const C11: ChamberSpec = {
+  id: '11',
+  title: 'Shadow Play',
+  intro:
+    'The black box fires beams that catch you, but they stop at the first brick in their way. Set the cube on the shelf, in the beams, and walk through in its shadow.',
+  spawn: { pos: [-2, 0, 1], up: '+Y', facing: '-Z' },
+  build(c) {
+    c.room([-6, 0, -24], [6, 12, 4], { studded: ['+Y'] });
+    // A shelf along the east wall, too high to jump onto, its top just under the beams.
+    c.slab([1, 0, -15], [6, 2.8, -11], '+Y', { material: 'brick' });
+    // Two rows of beams at head height, too high to walk under and too low to jump over.
+    c.beam([5.2, 2.8, -14], [6, 4.8, -12], '-X');
+    c.cube([-3, 0, -3]);
+    exitPad(c, [-2, 0, -24], [2, 3, -23.2]);
+  },
+};
+
+const C12: ChamberSpec = {
+  id: '12',
+  title: 'Blind Spot',
+  intro:
+    'The gate opens while the green plate is held down and the eye on the west wall sees no beam. One cube, one bracket: something has to stand in the beam.',
+  spawn: { pos: [0, 0, 2], up: '+Y', facing: '-Z' },
+  pocket: { bracket: 1 },
+  build(c) {
+    c.room([-6, 0, -28], [6, 12, 4], { studded: ['+Y'] });
+    // A tripwire at ankle height, from the east wall to the eye on the west wall.
+    c.beam([5.2, 0, -6], [6, 1, -5], '-X');
+    c.receiver('eye', [-6, 0, -6], [-5.2, 1, -5], '+X');
+    c.plate('weight', [-2, 0, -14], [2, 0.4, -10], '+Y');
+    // Far enough from the plate that it shuts before you get there off it.
+    c.door('gate', ['weight', '!eye'], () => {
+      c.slab([-6, 0, -20.4], [6, 12, -20], '+Z', {
+        color: PALETTE.accent,
+        material: 'plate',
+        finish: 'smooth',
+      });
+    });
+    c.cube([3, 0, 0]);
+    exitPad(c, [-2, 0, -28], [2, 3, -27.2]);
+  },
+};
+
+const C13: ChamberSpec = {
+  id: '13',
+  title: 'Lights Out',
+  intro:
+    'Dark studs give no grip. The plate on top of the wall swaps which studs are lit, but only while something stays on it. Bring the cube.',
+  spawn: { pos: [0, 0, 1], up: '+Y', facing: '-Z' },
+  build(c) {
+    c.room([-7, -6, -36], [7, 14, 4], { studded: [], skip: ['+Y', '+X'] });
+    c.slab([-7, -6.4, -16], [7, 0, 4], '+Y', { material: 'brick' });
+    c.slab([-7, -6.4, -32], [7, -6, -16], '+Y', { finish: 'smooth' });
+    c.slab([-7, -6.4, -36], [7, 0, -32], '+Y', { material: 'brick' });
+    // The wall: 8 high, its top always studded, its front lit while the plate is up (set A).
+    // Deep enough to stop on after coming over the edge.
+    c.slab([-7, 0, -16], [7, 8, -11], '+Y', { material: 'brick' });
+    c.phase('a', () => c.slab([-7, 0, -11], [7, 8, -10.6], '+Z', {}));
+    c.plate('swap', [1, 8, -14.5], [5, 8.4, -12.5], '+Y');
+    c.phaseWith('swap');
+    // The west wall: studs out over the pit, lit only while the plate is down (set B).
+    c.phase('b', () =>
+      c.panel([-7.4, -6, -36], [-7, 14, 4], '+X', [box([-8, -6, -34], [-6, 14, -11])]),
+    );
+    pitLasers(c, [-7, -6, -32], [7, -5.2, -16]);
+    c.cube([3, 0, -3]);
+    exitPad(c, [-2, 0, -36], [2, 3, -35.2]);
+  },
+};
+
+const C14: ChamberSpec = {
+  id: '14',
+  title: 'Against the Clock',
+  intro:
+    'Lime buttons stay on for a few seconds after you step off. The gate opens while both are on, and they are a long way apart.',
+  spawn: { pos: [0, 0, 1], up: '+Y', facing: '-Z' },
+  build(c) {
+    c.room([-6, 0, -34], [6, 14, 4], { studded: ['+Y'], skip: ['-X'] });
+    // The east wall: studs near the gate, up to the second button.
+    c.panel([6, 0, -34], [6.4, 14, 4], '-X', [box([5, 0, -26], [7, 14, -14])]);
+    c.button('near', [-5, 0, 0], [-3, 0.4, 2], '+Y', 3);
+    c.button('high', [5.6, 7, -26], [6, 9, -24], '-X', 4);
+    c.door('gate', ['near', 'high'], () => {
+      c.slab([-6, 0, -28.4], [6, 14, -28], '+Z', {
+        color: PALETTE.accent,
+        material: 'plate',
+        finish: 'smooth',
+      });
+    });
+    c.cube([3, 0, -2]);
+    exitPad(c, [-2, 0, -34], [2, 3, -33.2]);
+  },
+};
+
+const C15: ChamberSpec = {
+  id: '15',
+  title: 'Follow Me',
+  intro:
+    'The magenta cube is too heavy to lift, but it falls whichever way you stand. Get it onto the plate on the ceiling, and keep it there while you cross under the gate.',
+  spawn: { pos: [0, 0, 1], up: '+Y', facing: '-Z' },
+  build(c) {
+    c.room([-7, 0, -30], [7, 14, 4], { studded: ['+Y'], skip: ['+X', '-X', '-Y'] });
+    // Both walls and the ceiling studded up to the gate, smooth beyond.
+    c.panel([-7.4, 0, -30], [-7, 14, 4], '+X', [box([-8, 0, -14], [-6, 14, 4])]);
+    c.panel([7, 0, -30], [7.4, 14, 4], '-X', [box([6, 0, -14], [8, 14, 4])]);
+    c.panel([-7, 14, -30], [7, 14.4, 4], '-Y', [box([-7, 13, -17], [7, 15, 4])]);
+    // A ridge down the middle of the ceiling: nothing crosses it up there.
+    c.slab([-1, 11.6, -14], [1, 14, 4], '-Y', { material: 'brick', finish: 'smooth' });
+    c.plate('lift', [-7, 13.6, -10], [-3, 14, -6], '-Y');
+    // The gate: a smooth wall with an opening along the ceiling, shut until the plate is down.
+    c.slab([-7, 0, -14.4], [7, 9, -14], '+Z', { material: 'plate', finish: 'smooth' });
+    c.door('gate', ['lift'], () => {
+      c.slab([-7, 9, -14.4], [7, 14, -14], '+Z', {
+        color: PALETTE.accent,
+        material: 'plate',
+        finish: 'smooth',
+      });
+    });
+    c.gravityCube([4, 0, -8]);
+    exitPad(c, [-2, 0, -30], [2, 3, -29.2]);
+  },
+};
+
+export const CHAMBERS: readonly ChamberSpec[] = [
+  C01,
+  C02,
+  C03,
+  C04,
+  C05,
+  C06,
+  C07,
+  C08,
+  C09,
+  C10,
+  C11,
+  C12,
+  C13,
+  C14,
+  C15,
+];

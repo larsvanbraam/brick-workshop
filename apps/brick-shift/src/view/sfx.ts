@@ -16,7 +16,12 @@ export type Sound =
   | 'zap'
   | 'done'
   | 'grab'
-  | 'clatter';
+  | 'clatter'
+  | 'tick'
+  | 'tock'
+  | 'buzz'
+  | 'chime'
+  | 'phase';
 
 function context() {
   const audio = mixer().wake();
@@ -117,6 +122,24 @@ export function play(sound: Sound) {
             length: 0.03,
             volume: 0.8 - i * 0.08,
           });
+        break;
+      case 'tick':
+        tone(1400, { length: 0.03, type: 'square', volume: 0.035 });
+        break;
+      case 'tock':
+        tone(1900, { length: 0.04, type: 'square', volume: 0.05 });
+        tone(1900, { at: 0.12, length: 0.04, type: 'square', volume: 0.04 });
+        break;
+      case 'buzz':
+        tone(220, { length: 0.25, type: 'sawtooth', volume: 0.045, slide: 0.7 });
+        break;
+      case 'chime':
+        tone(784, { length: 0.18, type: 'triangle', volume: 0.06 });
+        tone(1175, { at: 0.08, length: 0.3, type: 'triangle', volume: 0.06 });
+        break;
+      case 'phase':
+        noise({ frequency: 300, q: 1.2, length: 0.4, volume: 0.45, slide: 6 });
+        tone(196, { length: 0.35, type: 'triangle', volume: 0.05, slide: 2 });
         break;
       case 'done':
         [0, 4, 7, 12, 7, 12, 16].forEach((note, index) =>

@@ -23,6 +23,8 @@ export interface Body {
   cooldown: number;
   /** How hard it steers and stops on the ground: a cube (which only slides) has little. */
   traction: number;
+  /** Keeps the gravity it is given: never turns onto a face or lets go on its own. */
+  locked?: boolean;
 }
 
 export const PHYSICS = Object.freeze({
@@ -190,6 +192,7 @@ export function stepBody(
 
   // Only studs hold a body sideways or upside down: on a smooth face anywhere but a floor,
   // gravity lets go and falls back to the world's down.
+  if (body.locked) return result;
   if (body.grounded && body.ground && body.up !== WORLD_UP && !hasStuds(body.ground, body.up)) {
     const released = releaseTurn(body, world, ignore);
     if (released) {

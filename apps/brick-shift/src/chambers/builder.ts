@@ -21,6 +21,14 @@ export const PALETTE = Object.freeze({
   plate: 10, // bright green: switches
   pocket: 4, // red: your own bricks
   smooth: 72,
+  /** Magenta: a gravity cube, which falls the way you do. */
+  follower: 26,
+  /** Lime: a timed button. */
+  button: 27,
+  /** Black: beam emitters and receivers. */
+  optics: 0,
+  /** Dark grey: switchable studs while they are switched off. */
+  off: 72,
 });
 
 /**
@@ -65,10 +73,42 @@ export interface PlateSpec {
 export interface DoorSpec {
   id: string;
   group: Group;
-  /** Opens while every listed plate is held down. */
+  /** Opens while every listed switch is on (`!id`: while it is off). */
   opensWith: string[];
   /** A bridge rather than a door: there only while the plates are down. */
   invert: boolean;
+}
+
+/** A switch that stays on for `seconds` after it is stepped on (or a cube lands on it). */
+export interface ButtonSpec {
+  id: string;
+  solid: Solid;
+  face: Dir;
+  pieces: Piece[];
+  seconds: number;
+}
+
+/**
+ * An emitter firing a grid of beams, one per stud of its face, along `dir`. Each beam runs on
+ * until the first solid in its way, so bricks and cubes cast shadows; anything else it meets,
+ * the minifigure included, is caught as if by a laser.
+ */
+export interface BeamSpec {
+  emitter: Solid;
+  dir: Dir;
+  /** One stud square per beam, flat on the emitter's face. */
+  cells: Box[];
+  /** Switched off while every listed switch is on. */
+  offWith: string[];
+  pieces: Piece[];
+}
+
+/** A target that is on while a beam reaches it. */
+export interface ReceiverSpec {
+  id: string;
+  solid: Solid;
+  face: Dir;
+  pieces: Piece[];
 }
 
 export interface LaserSpec {
@@ -114,13 +154,24 @@ export interface Chamber {
   doors: DoorSpec[];
   lasers: LaserSpec[];
   rotors: RotorSpec[];
-  cubes: Spawn[];
+  cubes: CubeSpawn[];
+  buttons: ButtonSpec[];
+  beams: BeamSpec[];
+  receivers: ReceiverSpec[];
+  /** Switchable studs: set B grips while every switch in `phaseWith` is on, set A otherwise. */
+  phases: { a: Piece[]; b: Piece[] };
+  phaseWith: string[];
   /** Glowing light strips, drawn only. */
   lights: Box[];
   exit: Box;
   spawn: Spawn;
   pocket: PocketCounts;
   bounds: Box;
+}
+
+export interface CubeSpawn extends Spawn {
+  /** A gravity cube: always falls the way the minifigure is standing. */
+  follows: boolean;
 }
 
 export interface ChamberSpec {
@@ -307,10 +358,16 @@ export class ChamberBuilder {
   readonly doors: DoorSpec[] = [];
   readonly lasers: LaserSpec[] = [];
   readonly rotors: RotorSpec[] = [];
-  readonly cubes: Spawn[] = [];
+  readonly cubes: CubeSpawn[] = [];
+  readonly buttons: ButtonSpec[] = [];
+  readonly beams: BeamSpec[] = [];
+  readonly receivers: ReceiverSpec[] = [];
+  readonly phases: { a: Piece[]; b: Piece[] } = { a: [], b: [] };
+  phaseSwitches: string[] = [];
   readonly lights: Box[] = [];
   exitBox: Box | null = null;
   private current: Group | null = null;
+  private currentPhase: 'a' | 'b' | null = null;
 
   /**
    * A slab of pieces filling `min`–`max` with its studs (or tiles) facing `face`. Returns its
@@ -323,7 +380,11 @@ export class ChamberBuilder {
     for (const side of options.sideStuds ?? []) studs |= bit(dirByName(side));
     const owner = this.current?.id ?? 'chamber';
     const solid = this.world.add(min, max, studs, owner);
-    (this.current?.pieces ?? this.pieces).push(...pieces);
+    if (this.currentPhase && studs) {
+      solid.phase = this.currentPhase;
+      solid.studsOn = studs;
+      this.phases[this.currentPhase].push(...pieces);
+    } else (this.current?.pieces ?? this.pieces).push(...pieces);
     this.current?.solids.push(solid);
     return solid;
   }
@@ -484,8 +545,74 @@ export class ChamberBuilder {
     this.lasers.push({ box: { min, max }, offWith });
   }
 
-  cube(pos: Vec3, up: DirName = '+Y') {
-    this.cubes.push({ pos, up: dirByName(up), facing: 4 });
+  cube(pos: Vec3, up: DirName = '+Y', { follows = false } = {}) {
+    this.cubes.push({ pos, up: dirByName(up), facing: 4, follows });
+  }
+
+  /** A gravity cube: it always falls the way the minifigure is standing. */
+  gravityCube(pos: Vec3, up: DirName = '+Y') {
+    this.cube(pos, up, { follows: true });
+  }
+
+  /** A timed button: a lime switch tile that stays on for `seconds` once stepped on. */
+  button(id: string, min: Vec3, max: Vec3, face: DirName, seconds = 5) {
+    const dir = dirByName(face);
+    const solid = this.world.add(min, max, bit(dir), `button:${id}`);
+    const pieces = fillPieces(min, max, dir, { color: PALETTE.button });
+    this.buttons.push({ id, solid, face: dir, pieces, seconds });
+    return solid;
+  }
+
+  /**
+   * A beam emitter: a smooth black block filling `min`–`max`, firing one beam per stud of its
+   * face that points `dir`. Off while every switch in `offWith` is on.
+   */
+  beam(min: Vec3, max: Vec3, dir: DirName, { offWith = [] }: { offWith?: string[] } = {}) {
+    const d = dirByName(dir);
+    const axis = axisOf(d);
+    const emitter = this.world.add(min, max, 0, 'emitter');
+    const plane = signOf(d) > 0 ? max[axis] : min[axis];
+    const [a, b] = axis === 0 ? [1, 2] : axis === 1 ? [0, 2] : [0, 1];
+    const cells: Box[] = [];
+    for (let i = min[a]; i < max[a] - 1e-6; i++)
+      for (let j = min[b]; j < max[b] - 1e-6; j++) {
+        const lo: Vec3 = [0, 0, 0];
+        const hi: Vec3 = [0, 0, 0];
+        lo[axis] = hi[axis] = plane;
+        lo[a] = i;
+        hi[a] = Math.min(i + 1, max[a]);
+        lo[b] = j;
+        hi[b] = Math.min(j + 1, max[b]);
+        cells.push({ min: lo, max: hi });
+      }
+    const pieces = fillPieces(min, max, d, { color: PALETTE.optics, finish: 'smooth' });
+    this.beams.push({ emitter, dir: d, cells, offWith, pieces });
+    return emitter;
+  }
+
+  /** A beam receiver: a smooth black target block whose face `face` lights up while hit. */
+  receiver(id: string, min: Vec3, max: Vec3, face: DirName) {
+    const dir = dirByName(face);
+    const solid = this.world.add(min, max, 0, `receiver:${id}`);
+    const pieces = fillPieces(min, max, dir, { color: PALETTE.optics, finish: 'smooth' });
+    this.receivers.push({ id, solid, face: dir, pieces });
+    return solid;
+  }
+
+  /**
+   * Switchable studs: the studded slabs built inside belong to set `which`. Set A grips until
+   * every switch passed to `phaseWith` is on; then set B does instead.
+   */
+  phase(which: 'a' | 'b', build: () => void) {
+    const outer = this.currentPhase;
+    this.currentPhase = which;
+    build();
+    this.currentPhase = outer;
+  }
+
+  /** The switches that turn set B's studs on (and set A's off) while they are all on. */
+  phaseWith(...ids: string[]) {
+    this.phaseSwitches = ids;
   }
 
   exit(min: Vec3, max: Vec3) {
@@ -518,6 +645,11 @@ export function buildChamber(spec: ChamberSpec): Chamber {
     lasers: builder.lasers,
     rotors: builder.rotors,
     cubes: builder.cubes,
+    buttons: builder.buttons,
+    beams: builder.beams,
+    receivers: builder.receivers,
+    phases: builder.phases,
+    phaseWith: builder.phaseSwitches,
     lights: builder.lights,
     exit: builder.exitBox ?? { min: [0, -100, 0], max: [0, -100, 0] },
     spawn: {

@@ -69,6 +69,9 @@ const PARTS = (() => {
     for (const piece of chamber.pieces) ids.add(piece.partId);
     for (const group of chamber.groups) for (const piece of group.pieces) ids.add(piece.partId);
     for (const plate of chamber.plates) for (const piece of plate.pieces) ids.add(piece.partId);
+    for (const device of [...chamber.buttons, ...chamber.beams, ...chamber.receivers])
+      for (const piece of device.pieces) ids.add(piece.partId);
+    for (const piece of [...chamber.phases.a, ...chamber.phases.b]) ids.add(piece.partId);
   }
   // Generated rooms fill their slabs from the same lists, with any of the sizes.
   for (const id of [...SLAB_PART_IDS, '3022', '3020', '87079', '3003']) ids.add(id);

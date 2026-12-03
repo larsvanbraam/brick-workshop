@@ -5,6 +5,8 @@ import type { Dir, Vec3 } from '../core/dirs.ts';
 import { buildChamber } from './builder.ts';
 import {
   COMBOS,
+  DEBUTS,
+  PUZZLES,
   carry,
   climbrun,
   endlessRoom,
@@ -446,7 +448,7 @@ describe('endless rooms', () => {
       }
   });
 
-  it('bring in combinations from room 5, and only them and stairs from room 9', () => {
+  it('bring in combinations from room 5, and only them, stairs and puzzles from room 9', () => {
     const kinds = (from: number, to: number) => {
       const seen = new Set<string>();
       for (let seed = 1; seed <= 60; seed++)
@@ -456,7 +458,23 @@ describe('endless rooms', () => {
     };
     expect([...kinds(1, 4)].some((kind) => COMBOS.includes(kind as never))).toBe(false);
     for (const kind of COMBOS) expect(kinds(5, 8).has(kind)).toBe(true);
-    expect([...kinds(9, 14)].sort()).toEqual(['carry', 'climbrun', 'highrun', 'leap', 'stairs']);
+    expect([...kinds(9, 14)].sort()).toEqual([...['stairs', ...COMBOS, ...PUZZLES]].sort());
+  });
+
+  it('bring in the puzzles one a room from room 3, each leading the room it debuts in', () => {
+    const debut = (kind: string) =>
+      Number(Object.entries(DEBUTS).find(([, debuted]) => debuted === kind)![0]);
+    expect(PUZZLES.map(debut)).toEqual([3, 4, 5, 6]);
+    for (let seed = 1; seed <= 60; seed++)
+      for (let depth = 1; depth <= 14; depth++) {
+        const segments = roomSegments(seed, depth);
+        if (DEBUTS[depth]) expect(segments[0].kind).toBe(DEBUTS[depth]);
+        for (const segment of segments)
+          if (PUZZLES.includes(segment.kind))
+            expect(debut(segment.kind)).toBeLessThanOrEqual(depth);
+        // The switchable studs answer to one set of switches a room.
+        expect(segments.filter((segment) => segment.kind === 'swap').length).toBeLessThanOrEqual(1);
+      }
   });
 
   it('stairs: needs as many brackets as strips', () => {

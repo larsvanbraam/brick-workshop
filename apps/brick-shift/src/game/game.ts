@@ -1,14 +1,22 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { across, axisOf, bit, nearestDir, signOf, vectorOf } from '../core/dirs.ts';
+import { PY, PZ } from '../core/dirs.ts';
 import type { Dir, Vec3 } from '../core/dirs.ts';
 import { aboutAxis, turnDir, turnVector } from '../core/turns.ts';
 import type { Turn } from '../core/turns.ts';
 import { boxCenter, boxOf, createBody, stepBody } from '../core/body.ts';
 import type { Body, GravityTurn } from '../core/body.ts';
 import { facePlane, hasStuds, overlaps } from '../core/world.ts';
-import type { Box, Solid } from '../core/world.ts';
+import type { Box, Solid, World } from '../core/world.ts';
 import { PALETTE, fillPieces } from '../chambers/builder.ts';
-import type { Chamber, Piece, PocketCounts, RotorSpec, Spawn } from '../chambers/builder.ts';
+import type {
+  BeamSpec,
+  Chamber,
+  CubeSpawn,
+  Piece,
+  PocketCounts,
+  RotorSpec,
+} from '../chambers/builder.ts';
 
 /** The minifigure, in scene units: as in Brick World, four bricks tall. */
 export const PLAYER = Object.freeze({
@@ -83,6 +91,12 @@ export type GameEvent =
   | { type: 'land'; speed: number }
   | { type: 'turn'; kind: GravityTurn['kind'] }
   | { type: 'plate'; on: boolean }
+  /** A timed button pressed (on) or run out (off). */
+  | { type: 'button'; on: boolean }
+  /** A beam reaching a receiver (on) or no longer (off). */
+  | { type: 'receiver'; on: boolean }
+  /** The switchable studs swapping over: `b` when set B now grips. */
+  | { type: 'phase'; b: boolean }
   | { type: 'rotor' }
   /** A laser caught something; `player` when it was the minifigure, which flies apart. */
   | { type: 'shatter'; at: Vec3; colors: number[]; player?: boolean }
@@ -95,7 +109,9 @@ export interface Cube {
   index: number;
   body: Body;
   solid: Solid;
-  spawn: Spawn;
+  spawn: CubeSpawn;
+  /** A gravity cube: falls the way the minifigure stands. */
+  follows: boolean;
   carried: boolean;
   /** The drawn orientation, catching up with its gravity. */
   view: Quaternion;
@@ -125,6 +141,67 @@ interface Swing {
 }
 
 const unit = (dir: Dir) => new Vector3(...vectorOf(dir));
+
+/** A facing across `up`: `facing` itself unless it runs along `up`. */
+export function facingAcross(up: Dir, facing: Dir): Dir {
+  if (axisOf(up) !== axisOf(facing)) return facing;
+  return axisOf(up) === 1 ? PZ : PY;
+}
+
+/** One beam of an emitter as it stands this frame: its box, and what stopped it. */
+export interface BeamCell {
+  min: Vec3;
+  max: Vec3;
+  hit: Solid | null;
+}
+
+/** How far a beam runs when nothing stops it (the chamber's walls always do). */
+const BEAM_REACH = 200;
+
+/**
+ * Where each beam of an emitter runs: from its face along its direction to the first enabled
+ * solid overlapping the beam's square, so anything in the way casts a shadow.
+ */
+export function castBeam(
+  world: World,
+  beam: BeamSpec,
+  ignore: (solid: Solid) => boolean = () => false,
+  /** A disabled solid that blocks all the same: a cube being carried. */
+  also?: Solid,
+): BeamCell[] {
+  const axis = axisOf(beam.dir);
+  const sign = signOf(beam.dir);
+  const others = across(axis);
+  const margin = 0.02;
+  return beam.cells.map((cell) => {
+    const start = cell.min[axis];
+    let best = BEAM_REACH;
+    let hit: Solid | null = null;
+    for (const solid of world.solids) {
+      if ((!solid.enabled && solid !== also) || solid === beam.emitter || ignore(solid)) continue;
+      if (
+        others.some(
+          (other) =>
+            solid.min[other] >= cell.max[other] - margin ||
+            solid.max[other] <= cell.min[other] + margin,
+        )
+      )
+        continue;
+      const far = sign > 0 ? solid.max[axis] - start : start - solid.min[axis];
+      if (far <= 1e-6) continue;
+      const near = Math.max(0, sign > 0 ? solid.min[axis] - start : start - solid.max[axis]);
+      if (near < best) {
+        best = near;
+        hit = solid;
+      }
+    }
+    const min: Vec3 = [...cell.min];
+    const max: Vec3 = [...cell.max];
+    if (sign > 0) max[axis] = start + best;
+    else min[axis] = start - best;
+    return { min, max, hit };
+  });
+}
 
 /** Rounds a quarter-turn quaternion back onto its exact rotation. */
 function snapQuaternion(q: Quaternion) {
@@ -215,8 +292,14 @@ export class Game {
   } | null = null;
   yaw = 0;
   pitch = 0;
-  /** Which plates are down. */
-  readonly pressed = new Set<string>();
+  /** Which switches are on: plates held down, buttons still running, receivers lit. */
+  pressed = new Set<string>();
+  /** Seconds each timed button has left. */
+  readonly buttonLeft = new Map<string, number>();
+  /** Each emitter's beams as they run this frame (empty while it is off). */
+  beamCells: BeamCell[][] = [];
+  /** Whether the switchable studs' set B grips (set A does otherwise). */
+  phaseB = false;
   /** Each rotor's turn so far, in quarters, and the swing in progress. */
   readonly rotorQuarters = new Map<string, number>();
   swing: Swing | null = null;
@@ -260,10 +343,15 @@ export class Game {
         body,
         solid,
         spawn: cubeSpawn,
+        follows: cubeSpawn.follows,
         carried: false,
-        view: frameQuaternion(cubeSpawn.up, cubeSpawn.facing),
+        view: frameQuaternion(cubeSpawn.up, facingAcross(cubeSpawn.up, cubeSpawn.facing)),
       });
+      body.locked = cubeSpawn.follows;
     });
+    for (const button of chamber.buttons) this.buttonLeft.set(button.id, 0);
+    this.applyPhase();
+    this.updateBeams();
     for (const rotor of chamber.rotors) {
       this.rotorQuarters.set(rotor.id, 0);
       this.rotorPieces.set(rotor.id, rotor.group.pieces);
@@ -306,7 +394,10 @@ export class Game {
     const blend = 1 - Math.exp(-ALIGN_RATE * dt);
     this.updateViewTurn(dt);
     for (const cube of this.cubes)
-      cube.view.slerp(frameQuaternion(cube.body.up, cube.spawn.facing), blend);
+      cube.view.slerp(
+        frameQuaternion(cube.body.up, facingAcross(cube.body.up, cube.spawn.facing)),
+        blend,
+      );
     if (this.complete) return;
 
     if (this.shattered > 0) {
@@ -324,7 +415,8 @@ export class Game {
     }
     this.updatePlayer(dt, downed ? { ...controls, forward: 0, strafe: 0, jump: false } : controls);
     this.updateCubes(dt);
-    this.updatePlates();
+    this.updateBeams();
+    this.updateSwitches(dt);
     this.updateHazards();
     if (downed) this.ghost = null;
     else this.updatePocket(controls);
@@ -462,6 +554,8 @@ export class Game {
         continue;
       }
       if (this.riding(cube.body)) continue;
+      if (cube.follows && cube.body.up !== this.player.up && this.shattered <= 0)
+        this.turnCube(cube, this.player.up);
       stepBody(
         cube.body,
         world,
@@ -478,6 +572,16 @@ export class Game {
     }
   }
 
+  /** Turns a cube's gravity in place: the same box, falling a new way. */
+  private turnCube(cube: Cube, up: Dir) {
+    const body = cube.body;
+    const centre = new Vector3(...boxCenter(boxOf(body)));
+    body.up = up;
+    body.pos = centre.addScaledVector(unit(up), -body.height / 2).toArray() as Vec3;
+    body.grounded = false;
+    body.ground = null;
+  }
+
   private resetCube(cube: Cube) {
     cube.body.pos = [...cube.spawn.pos];
     cube.body.up = cube.spawn.up;
@@ -489,32 +593,103 @@ export class Game {
     cube.solid.max = box.max;
   }
 
-  private updatePlates() {
+  /** Whether a body other than a carried cube stands on `solid`. */
+  private standsOn(solid: Solid) {
+    return (
+      (this.player.grounded && this.player.ground === solid && this.shattered <= 0) ||
+      this.cubes.some((cube) => !cube.carried && cube.body.grounded && cube.body.ground === solid)
+    );
+  }
+
+  /**
+   * Plates, buttons and receivers, then what they drive: doors and bridges, turntables and
+   * hinges, and the switchable studs.
+   */
+  private updateSwitches(dt: number) {
+    const on = new Set<string>();
+    const kinds = new Map<string, 'plate' | 'button' | 'receiver'>();
     for (const plate of this.chamber.plates) {
-      const down =
-        (this.player.grounded && this.player.ground === plate.solid && this.shattered <= 0) ||
-        this.cubes.some(
-          (cube) => !cube.carried && cube.body.grounded && cube.body.ground === plate.solid,
-        );
-      const was = this.pressed.has(plate.id);
-      if (down === was) continue;
-      if (down) this.pressed.add(plate.id);
-      else this.pressed.delete(plate.id);
-      this.events.push({ type: 'plate', on: down });
+      kinds.set(plate.id, 'plate');
+      if (this.standsOn(plate.solid)) on.add(plate.id);
+    }
+    for (const button of this.chamber.buttons) {
+      kinds.set(button.id, 'button');
+      const left = this.standsOn(button.solid)
+        ? button.seconds
+        : Math.max(0, (this.buttonLeft.get(button.id) ?? 0) - dt);
+      this.buttonLeft.set(button.id, left);
+      if (left > 0) on.add(button.id);
+    }
+    const lit = new Set<Solid>();
+    for (const cells of this.beamCells) for (const cell of cells) if (cell.hit) lit.add(cell.hit);
+    for (const receiver of this.chamber.receivers) {
+      kinds.set(receiver.id, 'receiver');
+      if (lit.has(receiver.solid)) on.add(receiver.id);
+    }
+    const was = this.pressed;
+    this.pressed = on;
+    for (const [id, kind] of kinds) {
+      const down = on.has(id);
+      if (down === was.has(id)) continue;
+      this.events.push({ type: kind, on: down });
       for (const rotor of this.chamber.rotors)
-        if (rotor.trigger === plate.id && (down || rotor.returns))
+        if (rotor.trigger === id && (down || rotor.returns))
           this.startSwing(rotor, down ? rotor.quarters : -rotor.quarters);
     }
     for (const door of this.chamber.doors) {
-      const open = door.opensWith.every((id) => this.pressed.has(id));
+      const open = door.opensWith.every((id) => this.isOn(id));
       const there = door.invert ? open : !open;
       for (const solid of door.group.solids) solid.enabled = there;
     }
+    const { phaseWith } = this.chamber;
+    const b = phaseWith.length > 0 && phaseWith.every((id) => this.isOn(id));
+    if (b !== this.phaseB) {
+      this.phaseB = b;
+      this.applyPhase();
+      this.events.push({ type: 'phase', b });
+    }
+  }
+
+  /**
+   * Whether a switch is on; `!id` asks whether it is off, so a door can open while a receiver
+   * is dark.
+   */
+  isOn(id: string) {
+    return id.startsWith('!') ? !this.pressed.has(id.slice(1)) : this.pressed.has(id);
+  }
+
+  /** Gives the switched-on set of studs its grip and takes it from the other. */
+  private applyPhase() {
+    for (const solid of this.chamber.world.solids) {
+      if (!solid.phase) continue;
+      solid.studs = (solid.phase === 'b') === this.phaseB ? (solid.studsOn ?? 0) : 0;
+    }
+  }
+
+  isBeamOn(index: number) {
+    const beam = this.chamber.beams[index];
+    return !(beam.offWith.length && beam.offWith.every((id) => this.isOn(id)));
+  }
+
+  /** Runs every emitter's beams out to whatever stops them. */
+  private updateBeams() {
+    const world = this.chamber.world;
+    // A cube in hand blocks beams too: hold it up as a shield.
+    const held = this.carried();
+    if (held) {
+      const box = boxOf(held.body);
+      held.solid.min = box.min;
+      held.solid.max = box.max;
+    }
+    const ignore = (solid: Solid) => solid === this.playerSolid;
+    this.beamCells = this.chamber.beams.map((beam, index) =>
+      this.isBeamOn(index) ? castBeam(world, beam, ignore, held?.solid) : [],
+    );
   }
 
   isLaserOn(index: number) {
     const laser = this.chamber.lasers[index];
-    return !(laser.offWith.length && laser.offWith.every((id) => this.pressed.has(id)));
+    return !(laser.offWith.length && laser.offWith.every((id) => this.isOn(id)));
   }
 
   /** Whether a door (or bridge) stands solid right now. */
@@ -524,6 +699,11 @@ export class Game {
   }
 
   private updateHazards() {
+    const body = boxOf(this.player);
+    if (this.beamCells.some((cells) => cells.some((cell) => overlaps(body, cell)))) {
+      this.shatter();
+      return;
+    }
     this.chamber.lasers.forEach((laser, index) => {
       if (!this.isLaserOn(index)) return;
       if (overlaps(boxOf(this.player), laser.box)) this.shatter();
@@ -698,7 +878,10 @@ export class Game {
       const hit = this.aimHit;
       const cube = hit && this.cubes.find((entry) => entry.solid === hit.solid);
       const placed = hit && this.placed.find((entry) => entry.solid === hit.solid);
-      if (cube) {
+      if (cube?.follows) {
+        // Too heavy to lift: a gravity cube only goes where gravity takes it.
+        this.events.push({ type: 'deny' });
+      } else if (cube) {
         cube.carried = true;
         cube.solid.enabled = false;
         this.events.push({ type: 'grab' });

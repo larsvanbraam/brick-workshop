@@ -204,6 +204,10 @@ export const REMARKS: Record<string, Line[]> = {
     l('Oof. That landing registered on my clutch-o-meter.', 'shocked'),
     l('Big landing! Everything still attached? Head, hair, hands? Good.', 'worried'),
   ],
+  timeUp: [
+    l('Time is up. The button has popped back. Buttons are like that.', 'worried'),
+    l('Beep. Out of time. I would lend you some, but I need all mine.', 'thinking'),
+  ],
   tumble: [
     l('And down they go. Head, hips, hands. Hold still, they know the way back.', 'worried'),
     l('That is what we call an unplanned disassembly. Very popular this season.', 'smug'),

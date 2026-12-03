@@ -50,10 +50,35 @@ export interface Segment {
   build(c: ChamberBuilder, z0: number, context: Context): void;
 }
 
-export type SegmentKind = 'wall' | 'wallrun' | 'stairs' | 'highrun' | 'leap' | 'climbrun' | 'carry';
+export type SegmentKind =
+  | 'wall'
+  | 'wallrun'
+  | 'stairs'
+  | 'highrun'
+  | 'leap'
+  | 'climbrun'
+  | 'carry'
+  | 'shadow'
+  | 'swap'
+  | 'follow'
+  | 'race';
 
 /** Segments that ask for two moves together, one setting up the other. */
 export const COMBOS: readonly SegmentKind[] = ['highrun', 'leap', 'climbrun', 'carry'];
+
+/**
+ * Segments built round a device (beams, switchable studs, a gravity cube, a timed button), in the
+ * order the run brings them in: one a room from room 3 (`DEBUTS`).
+ */
+export const PUZZLES: readonly SegmentKind[] = ['shadow', 'swap', 'follow', 'race'];
+
+/** The room each puzzle first turns up in, where it comes first. */
+export const DEBUTS: Readonly<Record<number, SegmentKind>> = {
+  3: 'shadow',
+  4: 'swap',
+  5: 'follow',
+  6: 'race',
+};
 
 /** Solid floor from `z0` back to `z1` (z1 < z0), filled down to the pits' depth. */
 function floor(c: ChamberBuilder, z0: number, z1: number) {
@@ -293,6 +318,229 @@ export function carry(height: number): Segment {
   };
 }
 
+/** Which way x points for a side: -1 west, +1 east. */
+const signOfSide = (side: 'west' | 'east') => (side === 'west' ? -1 : 1);
+const otherSide = (side: 'west' | 'east') => (side === 'west' ? 'east' : 'west');
+
+/**
+ * Beams and a shadow: an emitter on a side wall fires two rows of beams across the corridor at
+ * head height, too high to walk under and too low to jump over, and below it stands a shelf too
+ * high to jump onto, its top level with the lower row. A cube set on the shelf stops the beams
+ * there and shades the whole corridor beyond it: walk through in its shadow (or carry the cube
+ * through held up against the beams, as a shield). `high` lifts the shelf from 2.8 to 4, so the
+ * cube has to be dropped looking up; with two `bands`, the second fires from the other wall, and
+ * the cube has to be taken off the first shelf, from beyond its beams, and brought on.
+ */
+export function shadow(high: boolean, bands: 1 | 2, side: 'west' | 'east'): Segment {
+  const before = 8;
+  const between = 8;
+  const after = 7;
+  // Whole plates: 7 or 10.
+  const height = high ? 4 : 2.8;
+  const length = before + between * (bands - 1) + after;
+  return {
+    kind: 'shadow',
+    length,
+    brackets: 0,
+    build(c, z0) {
+      floor(c, z0, z0 - length);
+      for (let i = 0; i < bands; i++) {
+        const s = signOfSide(i % 2 ? otherSide(side) : side);
+        // The beams cross the corridor one stud deep, from `band` - 1 to `band`.
+        const band = z0 - before - between * i;
+        const [x0, x1] = s > 0 ? [2, W] : [-W, -2];
+        // Smooth on top, so no bracket snaps on to stand in the beams instead of the cube; it
+        // reaches a stud past the beams on the far side, so the cube can sit anywhere on it.
+        c.slab([x0, 0, band - 2], [x1, height, band], '+Y', {
+          material: 'brick',
+          finish: 'smooth',
+          color: PALETTE.accent,
+        });
+        const [e0, e1] = s > 0 ? [W - 1, W] : [-W, -W + 1];
+        c.beam([e0, height, band - 1], [e1, height + 2, band], s > 0 ? '-X' : '+X');
+      }
+      c.cube([-signOfSide(side) * 3, 0, z0 - 3]);
+    },
+  };
+}
+
+/**
+ * Two timed buttons and a gate that opens while both are on: one spans the floor at the start and
+ * holds for a moment, the other is high on a side wall near the gate and holds for long; the way
+ * to it goes up a column of studs by the first and along a band high on the wall. Pressed in the
+ * order you come to them, the first runs out on the way round; press the far one first, then
+ * drop to the floor, run back to the near one and on to the gate. `toGate`, from the near button
+ * to the gate, 14 or more.
+ */
+export function race(toGate: number, side: 'west' | 'east'): Segment {
+  const before = 2;
+  const button = 2;
+  const after = 5;
+  return {
+    kind: 'race',
+    length: before + button + toGate + after,
+    brackets: 0,
+    build(c, z0, context) {
+      const near = z0 - before;
+      const far = near - button;
+      const gate = far - toGate;
+      const id = `race${-z0}`;
+      const seconds = raceSeconds(toGate);
+      floor(c, z0, near);
+      c.slab([-W, -P - 0.4, far], [W, -0.4, near], '+Y', { material: 'brick' });
+      c.button(`${id}a`, [-W, -0.4, far], [W, 0, near], '+Y', seconds.near);
+      floor(c, far, gate - after);
+      // The way up to the high button: a column of studs by the near button, then a band along
+      // the wall 9 up (no jumping at it), the button standing a plate proud of it near the gate.
+      // Off the band's foot you fall to the floor.
+      const s = signOfSide(side);
+      const x = s * W;
+      context[side].push(box([x - 1, 0, far - 4], [x + 1, 12, far - 1]));
+      context[side].push(box([x - 1, 9, gate + 3], [x + 1, 12, far - 1]));
+      c.button(
+        `${id}b`,
+        [s > 0 ? W - 0.4 : -W, 9, gate + 4],
+        [s > 0 ? W : -W + 0.4, 11, gate + 6],
+        s > 0 ? '-X' : '+X',
+        seconds.high,
+      );
+      c.door(id, [`${id}a`, `${id}b`], () => {
+        c.slab([-W, 0, gate], [W, H, gate + 0.4], '+Z', {
+          color: PALETTE.accent,
+          material: 'plate',
+          finish: 'smooth',
+        });
+      });
+    },
+  };
+}
+
+/**
+ * How long a race's buttons hold: the near one long enough to walk straight to the gate, and
+ * well short of going by the high one; the high one long enough to come down, walk back to the
+ * near one and on to the gate (`endless-puzzles.test.ts` times each way).
+ */
+export const raceSeconds = (toGate: number) => ({
+  near: 0.4 + toGate / 6,
+  high: 1.5 + toGate / 3,
+});
+
+/**
+ * Switchable studs and a wait: a pit of beams with a studded run on one side wall in three
+ * parts, too long to jump between. The near part (set B) is dark until you step on the timed
+ * button before the pit; the far part (set A) is lit until then, and goes dark while the button
+ * runs. In between, a patch that always grips. Press the button, run the near part to the patch
+ * before the time is up, wait there for the swap back, and walk the far part. `reach` and `rest`
+ * are the near and far parts' lengths over the pit, 11 or more: a running jump along the wall
+ * carries about 9.
+ */
+export function swap(reach: number, rest: number, side: 'west' | 'east'): Segment {
+  const before = 4;
+  const button = 2;
+  const run = 3;
+  const patch = 3;
+  const after = 6;
+  return {
+    kind: 'swap',
+    length: before + button + run + reach + patch + rest + after,
+    brackets: 0,
+    build(c, z0) {
+      const buttonNear = z0 - before;
+      const buttonFar = buttonNear - button;
+      const near = buttonFar - run;
+      const patchNear = near - reach;
+      const patchFar = patchNear - patch;
+      const far = patchFar - rest;
+      const id = `swap${-z0}`;
+      floor(c, z0, buttonNear);
+      c.slab([-W, -P - 0.4, buttonFar], [W, -0.4, buttonNear], '+Y', { material: 'brick' });
+      c.button(id, [-W, -0.4, buttonFar], [W, 0, buttonNear], '+Y', swapSeconds(reach));
+      floor(c, buttonFar, near);
+      c.laser([-W, -P, far], [W, -P + 0.8, near]);
+      floor(c, far, far - after);
+      // The run stands a plate proud of the wall, from the floor up: the near part from the
+      // button, the far part on two studs past the pit, as a wall run's do.
+      const s = signOfSide(side);
+      const [x0, x1] = s > 0 ? [W - 0.4, W] : [-W, -W + 0.4];
+      const face = s > 0 ? '-X' : '+X';
+      c.phase('b', () => c.slab([x0, 0, patchNear], [x1, H, buttonFar], face, {}));
+      c.slab([x0, 0, patchFar], [x1, H, patchNear], face, {});
+      c.phase('a', () => c.slab([x0, 0, far - 2], [x1, H, patchFar], face, {}));
+      c.phaseWith(id);
+    },
+  };
+}
+
+/** How long a swap's button holds: walking the near part to the patch and a second to spare. */
+export const swapSeconds = (reach: number) => 4.4 + (reach - 11) * 0.25;
+
+/**
+ * A gravity cube, steered: it lies in a trench across the floor, flush with it, and can't be
+ * lifted, but falls whichever way you stand. The plate that opens the gate is on the ceiling over
+ * the trench, on one side. Walk up the studded side wall and the cube falls to that side; walk
+ * onto the ceiling and it falls up. With `far` the plate is on the other side, and the cube has
+ * to be moved across the ceiling: step off it onto the patch of studs high on the other wall
+ * (too high to reach from the floor) and back. Then cross under the gate on the ceiling: back on
+ * the floor, or on a wall, the cube drops off the plate and the gate shuts. The trench keeps the
+ * cube from sliding along the corridor whatever you stand on elsewhere in the room.
+ */
+export function follow(far: boolean, side: 'west' | 'east'): Segment {
+  const climb = 6;
+  const toTrench = 2;
+  const trench = 2;
+  const toGate = 4;
+  const down = 7;
+  const length = climb + toTrench + trench + toGate + down;
+  return {
+    kind: 'follow',
+    length,
+    brackets: 0,
+    build(c, z0, context) {
+      const trenchNear = z0 - climb - toTrench;
+      const trenchFar = trenchNear - trench;
+      const gate = trenchFar - toGate;
+      const end = z0 - length;
+      const id = `follow${-z0}`;
+      floor(c, z0, trenchNear);
+      c.slab([-W, -P - 0.4, trenchFar], [W, -2, trenchNear], '+Y', { material: 'brick' });
+      floor(c, trenchFar, end);
+      const s = signOfSide(side);
+      const x = s * W;
+      // Up the side wall to the ceiling before the trench, and down it again past the gate.
+      context[side].push(box([x - 1, 0, z0 - climb], [x + 1, H, z0 - 1]));
+      context[side].push(box([x - 1, 0, end + 1], [x + 1, H, gate - 1]));
+      // The plate fills half the ceiling over the trench.
+      const plateSide = far ? -s : s;
+      const [p0, p1] = plateSide > 0 ? [0, W] : [-W, 0];
+      const ceiling = (min: Vec3, max: Vec3) => c.slab(min, max, '-Y', {});
+      ceiling([-W, H - 0.4, trenchNear], [W, H, z0 - 1]);
+      ceiling(plateSide > 0 ? [-W, H - 0.4, trenchFar] : [0, H - 0.4, trenchFar], [
+        plateSide > 0 ? 0 : W,
+        H,
+        trenchNear,
+      ]);
+      c.plate(id, [p0, H - 0.4, trenchFar], [p1, H, trenchNear], '-Y');
+      ceiling([-W, H - 0.4, end + 3], [W, H, trenchFar]);
+      if (far) {
+        // High on the plate's wall, beside the trench, reached only from the ceiling.
+        const xp = plateSide * W;
+        context[otherSide(side)].push(
+          box([xp - 1, 8, trenchNear + 1], [xp + 1, H, trenchNear + 5]),
+        );
+      }
+      // The gate stops short of the ceiling's studs: nothing passes the gap over it.
+      c.door(id, [id], () => {
+        c.slab([-W, 0, gate], [W, H - 1, gate + 0.4], '+Z', {
+          color: PALETTE.accent,
+          material: 'plate',
+          finish: 'smooth',
+        });
+      });
+      c.gravityCube([0, -2, trenchFar + 1]);
+    },
+  };
+}
+
 /** A small seeded generator (mulberry32): the same seed always builds the same rooms. */
 export function random(seed: number) {
   let a = seed >>> 0;
@@ -315,24 +563,31 @@ export function roomSegments(seed: number, depth: number): Segment[] {
   const count = Math.min(4, 1 + Math.floor((depth - 1) / 2));
   const hard = depth >= 5;
   // New moves one at a time, then moves together from room 5; from room 9 the plain wall and
-  // wall run, by then easy, give way to combinations.
+  // wall run, by then easy, give way to combinations. The puzzles come in one a room from room 3
+  // (each leading the room it first turns up in) and stay in the mix.
+  const puzzles = PUZZLES.filter((kind) =>
+    Object.entries(DEBUTS).some(([room, debut]) => debut === kind && Number(room) <= depth),
+  );
   const kinds: SegmentKind[] =
     depth === 1
       ? ['wall']
       : depth === 2
         ? ['wall', 'wallrun']
         : depth <= 4
-          ? ['wall', 'wallrun', 'stairs']
+          ? ['wall', 'wallrun', 'stairs', ...puzzles]
           : depth <= 8
-            ? ['wall', 'wallrun', 'stairs', ...COMBOS]
-            : ['stairs', ...COMBOS];
+            ? ['wall', 'wallrun', 'stairs', ...COMBOS, ...puzzles]
+            : ['stairs', ...COMBOS, ...puzzles];
   const side = () => pick(['west', 'east'] as const);
   const segments: Segment[] = [];
   let last: SegmentKind | null = null;
   for (let i = 0; i < count; i++) {
-    // No kind twice in a row while there's another to pick.
-    const options = kinds.filter((kind) => kind !== last);
-    const kind = pick(options.length ? options : kinds);
+    // No kind twice in a row while there's another to pick, and one swap a room at most: the
+    // switchable studs answer to one set of switches per room.
+    const options = kinds.filter(
+      (kind) => kind !== last && !(kind === 'swap' && segments.some((s) => s.kind === 'swap')),
+    );
+    const kind = i === 0 && DEBUTS[depth] ? DEBUTS[depth] : pick(options.length ? options : kinds);
     last = kind;
     if (kind === 'wall') segments.push(wall(pick(hard ? [7, 8, 9] : [5, 6, 7]), pick([2, 3, 4])));
     else if (kind === 'wallrun') segments.push(wallrun(pick(hard ? [14, 16] : [12, 14]), side()));
@@ -340,7 +595,15 @@ export function roomSegments(seed: number, depth: number): Segment[] {
     else if (kind === 'highrun') segments.push(highrun(pick([12, 14, 16]), side()));
     else if (kind === 'leap') segments.push(leap(pick([14, 16])));
     else if (kind === 'carry') segments.push(carry(pick([6, 7, 8])));
-    else segments.push(climbrun(pick([20, 22]), side(), rand() < 0.5));
+    else if (kind === 'climbrun') segments.push(climbrun(pick([20, 22]), side(), rand() < 0.5));
+    else if (kind === 'shadow')
+      segments.push(
+        shadow(depth >= 6 && rand() < 0.5, depth >= 8 ? pick([1, 2] as const) : 1, side()),
+      );
+    else if (kind === 'swap')
+      segments.push(swap(pick(hard ? [12, 13] : [11, 12]), pick(hard ? [12, 13] : [11]), side()));
+    else if (kind === 'follow') segments.push(follow(depth >= 8 && rand() < 0.5, side()));
+    else segments.push(race(pick(depth >= 8 ? [16, 18] : [14, 16]), side()));
   }
   return segments;
 }
@@ -354,6 +617,12 @@ const INTROS: Record<SegmentKind, string> = {
   climbrun: 'Bracket up the block, then walk off its top onto the wall.',
   carry:
     'Right-click the cube, carry it over the wall and drop it on the green plate to open the gate.',
+  shadow:
+    'The black box fires beams that stop at the first brick in their way. Set the cube on the shelf in the beams and walk through in its shadow.',
+  swap: 'Dark studs give no grip. The lime button swaps which studs are lit, but only for a while.',
+  follow:
+    'The magenta cube falls whichever way you stand. Get it onto the green plate on the ceiling and keep it there while you pass the gate.',
+  race: 'Lime buttons stay on for a while after you step off. The gate opens while both are on.',
 };
 
 const PREFIX = 'endless-';

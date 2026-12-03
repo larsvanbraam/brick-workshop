@@ -12,7 +12,7 @@ pnpm dev:shift     # http://localhost:5173, or the next free port
 pnpm build:shift
 ```
 
-`?chamber=<id>` opens a chamber directly (`01`–`10`, `sandbox`), and `?endless=<seed>&room=<n>`
+`?chamber=<id>` opens a chamber directly (`01`–`15`, `sandbox`), and `?endless=<seed>&room=<n>`
 a room of the endless run; in dev, `?debug` plays without
 the pointer lock and puts the game on `window.shift`, for driving it from a headless browser.
 
@@ -23,6 +23,27 @@ bright light yellow, ceilings lavender, east and west walls azure, north and sou
 (the note when gravity turns uses the same colours). Smooth tiles are an icy mosaic of blues, the
 insides of thick slabs sand blue, switches green, things you use orange and your own bricks red.
 Every room has glowing strips along its inside edges.
+
+## Puzzle pieces
+
+Chambers 11 to 15 each bring in one of these, on top of plates, doors, turntables and lasers:
+
+- **Beams** (`c.beam`): a black emitter fires one beam per stud of its face. Each runs on to
+  the first solid in its way, so cubes (carried ones too), your bricks and doors cast shadows
+  to walk through; the minifigure is caught by them like a laser. A **receiver** (`c.receiver`)
+  is a switch that is on while a beam reaches it.
+- **Timed buttons** (`c.button`): lime switches that stay on for a few seconds after you (or a
+  cube) step off, with a tick for each second left.
+- **Switchable studs** (`c.phase('a' | 'b', …)`, `c.phaseWith(…)`): studs in set A grip until
+  every switch named by `phaseWith` is on, then set B's do instead. Switched-off studs are dark
+  grey and give no grip, so you fall off them, and bricks won't snap to them.
+- **Gravity cubes** (`c.gravityCube`): magenta, too heavy to pick up, and always falling the way
+  you stand, so you steer them by choosing your floor.
+
+Plates, buttons and receivers are all switches in one set (`Game.pressed`). Doors, lasers,
+beams, turntables and the switchable studs all take switch ids, and `!id` means "while that
+switch is off", say a gate that opens while a receiver is dark.
+`puzzles.test.ts` plays each puzzle chamber through and checks the shortcut it is built to stop.
 
 ## Falling to pieces
 
@@ -49,16 +70,16 @@ and its player is not the Y-up walker. It reuses the shared packages for the res
 batching and the cinematic look from `brick-render`, the minifigure rig and footsteps from
 `brick-walk`, parts and footprints from `brick-engine`, and the mixer from `brick-audio`.
 
-| Folder         | What it holds                                                                                                                                                                                                                                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core`     | The six gravity directions, exact quarter-turn matrices, the world of solid boxes (each knowing which faces carry studs) and the gravity body: steering, jumping, box collision and the three gravity turns (corner, edge, mid-air capture). |
-| `src/chambers` | The chamber builder (slabs of real plates, bricks and tiles filled in a frame stood on their stud face, panels with inlaid stud strips, plates, doors, rotors, lasers) and the ten chambers plus the sandbox.                                |
-| `src/game`     | One chamber in play: the camera's gravity frame, weighted cubes, the pocket and its ghost, plates, doors and bridges, turntables and hinges, lasers and respawning. Pure logic, tested headless.                                             |
-| `src/view`     | The R3F stage (one LDraw batch per stud direction), the HUD with the note when gravity turns, input and sound.                                                                                                                               |
+| Folder         | What it holds                                                                                                                                                                                                                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core`     | The six gravity directions, exact quarter-turn matrices, the world of solid boxes (each knowing which faces carry studs) and the gravity body: steering, jumping, box collision and the three gravity turns (corner, edge, mid-air capture).                                                   |
+| `src/chambers` | The chamber builder (slabs of real plates, bricks and tiles filled in a frame stood on their stud face, panels with inlaid stud strips, plates, doors, rotors, lasers, beam emitters and receivers, timed buttons, switchable studs, gravity cubes) and the fifteen chambers plus the sandbox. |
+| `src/game`     | One chamber in play: the camera's gravity frame, weighted cubes, the pocket and its ghost, plates, doors and bridges, turntables and hinges, lasers and respawning. Pure logic, tested headless.                                                                                               |
+| `src/view`     | The R3F stage (one LDraw batch per stud direction), the HUD with the note when gravity turns, input and sound.                                                                                                                                                                                 |
 
 ## The endless run
 
-Past the ten chambers, the endless run builds room after room from a seed
+Past the fifteen chambers, the endless run builds room after room from a seed
 ([`endless.ts`](src/chambers/endless.ts)). A room is a corridor of segments laid end to end,
 each a small hand-made puzzle with a few knobs: a wall to walk over (5 to 9 high), a laser pit
 to cross along a studded side wall (12 to 16 long, past a running jump's 9), a smooth block to
@@ -67,12 +88,22 @@ setting up the other: a wall run whose studs start too high to jump at from the 
 by bracketing up the side wall; a wall run that stops short over the pit, so you leap off the
 wall to a stud pillar; a bracket climb whose back drops into a pit, left by walking off its
 top onto the side wall; and a cube to carry over a wall and drop on the plate that holds a gate
-open (the plate is too far from the gate to hold it yourself). From room 9 the run is those and
-the bracket climb only. Rooms get
-longer and the knobs turn up as the run goes on: one segment in room 1, four from room 7. Each segment comes in and leaves on the floor, so any
-chain of them plays through; `endless.test.ts` plays every kind at its hardest settings, a
-whole chained room on the controls alone, and checks the shortcuts (jumping a pit or a block)
-fail. A new kind of segment needs the same: a test that solves it and one that it can't be
+open (the plate is too far from the gate to hold it yourself). From room 3 the device puzzles
+come in, one a room, each leading the room it first turns up in: beams across the corridor at
+head height, crossed in the shadow of a cube set on the shelf under them (later on a higher
+shelf, or two bands from opposite walls, the cube moved from one shelf to the next); a wall run
+of switchable studs, whose near part the timed button lights and whose far part it darkens, so
+you run to the patch between and wait there for the swap back (one a room, as the studs answer
+to one set of switches); a gravity cube in a trench, steered onto a ceiling plate by the wall
+you climb (later the plate is across the ceiling, so you step onto the other wall's high studs
+and back), with the gate it holds crossed upside down; and two timed buttons, a short one at
+the start and a long one high up the wall near the gate, pressed far one first. From room 9 the
+run is the combinations, the puzzles and the bracket climb. Rooms get longer and the knobs turn
+up as the run goes on: one segment in room 1, four from room 7. Each segment comes in and
+leaves on the floor, so any chain of them plays through; `endless.test.ts` plays every kind at
+its hardest settings, a whole chained room on the controls alone, and checks the shortcuts
+(jumping a pit or a block) fail, and `endless-puzzles.test.ts` does the same for the device
+puzzles. A new kind of segment needs the same: a test that solves it and one that it can't be
 skipped. The deepest room reached is kept as the run's best.
 
 ## Rules worth knowing when making a chamber

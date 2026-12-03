@@ -17,6 +17,12 @@ export interface Solid {
   owner: string;
   /** Off for an open door, a cube being carried, or a brick back in the pocket. */
   enabled: boolean;
+  /**
+   * Which set of switchable studs it belongs to: its studs grip only while its set is the one
+   * switched on (`studsOn` holds them while they are off).
+   */
+  phase?: 'a' | 'b';
+  studsOn?: number;
 }
 
 /** Ground grip on a studded face and on a smooth one: 90% less. */

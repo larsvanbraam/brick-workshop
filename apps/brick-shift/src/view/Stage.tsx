@@ -30,6 +30,7 @@ import type { Vec3 } from '../core/dirs.ts';
 import { PALETTE, fillPieces } from '../chambers/builder.ts';
 import { CUBE_SIZE, PLAYER } from '../game/game.ts';
 import type { Game, GameEvent } from '../game/game.ts';
+import { Beams, Buttons, Phases, Receivers } from './Devices.tsx';
 import { FigureBits } from './FigureBits.tsx';
 import { Pieces } from './Pieces.tsx';
 import type { Input } from './input.ts';
@@ -60,6 +61,13 @@ const CUBE_PIECES = fillPieces(
   [CUBE_SIZE / 2, CUBE_SIZE / 2, CUBE_SIZE / 2],
   2,
   { material: 'brick', color: PALETTE.accent },
+);
+
+const FOLLOWER_PIECES = fillPieces(
+  [-CUBE_SIZE / 2, -CUBE_SIZE / 2, -CUBE_SIZE / 2],
+  [CUBE_SIZE / 2, CUBE_SIZE / 2, CUBE_SIZE / 2],
+  2,
+  { material: 'brick', color: PALETTE.follower },
 );
 
 const colorOf = (code: number) =>
@@ -340,7 +348,7 @@ function Cubes({ game, models }: { game: Game; models: Record<string, ThreeGroup
     <>
       {game.cubes.map((cube, index) => (
         <group key={cube.index} ref={(node) => void (refs.current[index] = node)}>
-          <Pieces pieces={CUBE_PIECES} models={models} />
+          <Pieces pieces={cube.follows ? FOLLOWER_PIECES : CUBE_PIECES} models={models} />
         </group>
       ))}
     </>
@@ -454,6 +462,7 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
   }, [models]);
   const motion = useRef({ stride: 0, last: new Vector3() });
   const figureShown = useRef(false);
+  const ticks = useRef(new Map<string, number>());
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 1 / 30);
@@ -501,6 +510,15 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
         case 'plate':
           play(event.on ? 'plateOn' : 'plateOff');
           break;
+        case 'button':
+          play(event.on ? 'plateOn' : 'buzz');
+          break;
+        case 'receiver':
+          play(event.on ? 'chime' : 'plateOff');
+          break;
+        case 'phase':
+          play('phase');
+          break;
         case 'rotor':
           play('rotor');
           break;
@@ -513,6 +531,13 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
       }
     }
     game.events = [];
+    // A tick for each second a timed button has left, quicker and higher near the end.
+    for (const button of game.chamber.buttons) {
+      const left = game.buttonLeft.get(button.id) ?? 0;
+      const before = ticks.current.get(button.id) ?? 0;
+      if (left > 0 && Math.ceil(left) < Math.ceil(before)) play(left < 2 ? 'tock' : 'tick');
+      ticks.current.set(button.id, left);
+    }
     if (game.revision !== revisionRef.current) {
       revisionRef.current = game.revision;
       force();
@@ -577,6 +602,10 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
       <Pieces pieces={chamber.pieces} models={models} />
       <Lights boxes={chamber.lights} />
       <Plates game={game} models={models} />
+      <Buttons game={game} models={models} />
+      <Receivers game={game} models={models} />
+      <Beams game={game} models={models} />
+      <Phases game={game} models={models} />
       <Doors game={game} models={models} />
       {chamber.rotors.map((rotor) => (
         <Rotor key={rotor.id} game={game} id={rotor.id} models={models} revision={game.revision} />

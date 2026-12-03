@@ -104,8 +104,32 @@ const GREETINGS: Record<string, Line[]> = {
   ],
   '10': [
     l(
-      'The last chamber. Everything you have learned, all at once. No pressure. Some pressure.',
+      'Everything you have learned, all at once. I thought this was the last chamber. Then they built more.',
       'smug',
+    ),
+  ],
+  '11': [
+    l(
+      'Beams! They stop at the first brick they touch. Bricks are very brave. Be more like a brick.',
+      'thinking',
+    ),
+  ],
+  '12': [
+    l(
+      'An eye that watches for beams, and a gate that only opens when it sees nothing. I relate to that gate.',
+      'thinking',
+    ),
+  ],
+  '13': [
+    l('Grey studs are switched off. No power, no grip. Like me before my morning oil.', 'worried'),
+  ],
+  '14': [
+    l('Timed buttons. I have set my stopwatch. I have also set my second stopwatch.', 'happy'),
+  ],
+  '15': [
+    l(
+      'The magenta cube falls whichever way you stand. It is very loyal. It is also very heavy.',
+      'happy',
     ),
   ],
 };
@@ -155,6 +179,12 @@ const FIRSTS = {
     'You fell to bits! Minifigures do that from high up. Snapping back together in three, two...',
     'shocked',
   ),
+  button: l(
+    'Tick, tock! That button only stays down for a few seconds. Hurry. Politely.',
+    'shocked',
+  ),
+  receiver: l('The eye sees the beam! Somewhere, a mechanism is very pleased.', 'happy'),
+  phase: l('The studs swapped over. Lit studs grip, grey ones do not. Mind your feet.', 'shocked'),
   shatter: l('Ah. Lasers. Do not worry, you are 100% recyclable. Reassembling now.', 'worried'),
 };
 
@@ -403,6 +433,16 @@ export class StudBot {
       case 'plate':
         if (event.on) this.first('plate');
         else this.remark('plateOff', 90);
+        break;
+      case 'button':
+        if (event.on) this.first('button');
+        else this.remark('timeUp', 60);
+        break;
+      case 'receiver':
+        if (event.on) this.first('receiver');
+        break;
+      case 'phase':
+        this.first('phase');
         break;
       case 'respawn': {
         // A respawn follows every fall, so it is the one to count.
