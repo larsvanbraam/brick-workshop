@@ -56,6 +56,9 @@ export interface MenuShared {
   cleared: string[];
   camera: CameraMode;
   onCamera: (mode: CameraMode) => void;
+  /** Whether S.T.U.D., the robot, talks you through the chambers. */
+  robot: boolean;
+  onRobot: (on: boolean) => void;
   onPick: (spec: ChamberSpec) => void;
   onResetProgress: () => void;
   /** The deepest room of the endless run reached, 0 before any. */
@@ -122,7 +125,9 @@ function Settings({
   onCamera,
   onResetProgress,
   cleared,
-}: Pick<MenuShared, 'camera' | 'onCamera' | 'onResetProgress' | 'cleared'>) {
+  robot,
+  onRobot,
+}: Pick<MenuShared, 'camera' | 'onCamera' | 'onResetProgress' | 'cleared' | 'robot' | 'onRobot'>) {
   const [confirm, setConfirm] = useState(false);
   return (
     <div className="shift-settings">
@@ -138,6 +143,22 @@ function Settings({
               onClick={() => onCamera(mode)}
             >
               {mode === 'first' ? 'First person' : 'Behind'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="shift-setting">
+        <span>S.T.U.D., the robot</span>
+        <div className="shift-choices">
+          {([true, false] as const).map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              className="toggle"
+              aria-pressed={robot === on}
+              onClick={() => onRobot(on)}
+            >
+              {on ? 'Chatty' : 'Quiet'}
             </button>
           ))}
         </div>

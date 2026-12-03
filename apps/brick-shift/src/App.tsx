@@ -9,6 +9,9 @@ import type { ChamberSpec } from './chambers/builder.ts';
 import { CHAMBERS, SANDBOX } from './chambers/chambers.ts';
 import { chamberName, endlessRoom, roomDepth } from './chambers/endless.ts';
 import { Game } from './game/game.ts';
+import { StudBot, newStudBotMemory } from './game/studbot.ts';
+import type { StudBotMemory } from './game/studbot.ts';
+import { StudBotSays } from './view/StudBot.tsx';
 import type { GameEvent } from './game/game.ts';
 import { Stage } from './view/Stage.tsx';
 import type { CameraMode } from './view/Stage.tsx';
@@ -20,6 +23,7 @@ import type { MenuShared } from './view/Menus.tsx';
 const PROGRESS_KEY = 'brick-shift-progress-v1';
 const CAMERA_KEY = 'brick-shift-camera-v1';
 const BEST_KEY = 'brick-shift-endless-best-v1';
+const ROBOT_KEY = 'brick-shift-robot-v1';
 
 function loadBest(): number {
   try {
@@ -92,6 +96,7 @@ function Play({
   next,
   input,
   locked,
+  memory,
 }: {
   spec: ChamberSpec;
   models: Record<string, import('three').Group>;
@@ -101,11 +106,15 @@ function Play({
   next: ChamberSpec | null;
   input: Input;
   locked: boolean;
+  memory: StudBotMemory;
 }) {
   const { camera, onCamera } = shared;
   const [attempt, setAttempt] = useState(0);
   const game = useMemo(() => new Game(buildChamber(spec)), [spec, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Which run of the chamber was cleared: a restart makes a new game, which isn't.
+  const robot = useMemo(
+    () => new StudBot(spec.id, roomDepth(spec), memory, Math.random, game.player.up),
+    [game, spec, memory],
+  ); // Which run of the chamber was cleared: a restart makes a new game, which isn't.
   const [clearedGame, setClearedGame] = useState<Game | null>(null);
   const complete = clearedGame === game;
 
@@ -115,13 +124,14 @@ function Play({
 
   const onEvent = useCallback(
     (event: GameEvent) => {
+      robot.hear(event);
       if (event.type === 'complete') {
         setClearedGame(game);
         onCleared(spec.id);
         if (document.pointerLockElement) document.exitPointerLock();
       }
     },
-    [game, onCleared, spec.id],
+    [game, robot, onCleared, spec.id],
   );
 
   useEffect(() => {
@@ -150,6 +160,7 @@ function Play({
         />
       </Canvas>
       <Hud key={attempt} game={game} title={chamberName(spec)} intro={spec.intro} />
+      {shared.robot && <StudBotSays game={game} robot={robot} paused={paused} />}
       {paused && (
         <PauseMenu
           spec={spec}
@@ -193,6 +204,15 @@ export function App() {
       return 'third';
     }
   });
+  const [robotOn, setRobotOn] = useState(() => {
+    try {
+      return localStorage.getItem(ROBOT_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  // What S.T.U.D. remembers for the visit: falls so far, and the things it has explained.
+  const robotMemory = useMemo(() => newStudBotMemory(), []);
   const ready = library.status !== 'loading';
   useEffect(() => {
     if (ready) dismissSplash();
@@ -247,6 +267,15 @@ export function App() {
     cleared,
     camera,
     onCamera: changeCamera,
+    robot: robotOn,
+    onRobot: (on) => {
+      setRobotOn(on);
+      try {
+        localStorage.setItem(ROBOT_KEY, on ? 'on' : 'off');
+      } catch {
+        // Not kept.
+      }
+    },
     onPick: (spec) => {
       if (!DEBUG) input.lock();
       setCurrent(spec);
@@ -300,6 +329,7 @@ export function App() {
           next={next}
           input={input}
           locked={locked}
+          memory={robotMemory}
         />
       )}
     </div>

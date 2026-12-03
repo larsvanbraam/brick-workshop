@@ -24,6 +24,16 @@ bright light yellow, ceilings lavender, east and west walls azure, north and sou
 insides of thick slabs sand blue, switches green, things you use orange and your own bricks red.
 Every room has glowing strips along its inside edges.
 
+## S.T.U.D.
+
+S.T.U.D., the Structural Testing & Upkeep Droid (an orange 1×2 brick with stud eyes), talks you
+through the game from the lower left: a hello for each chamber and milestone room, a line the
+first time something happens (a gravity turn, the ceiling, a snapped bracket, a fall), a count of
+your falls over the visit, remarks on what is happening (on a wall or the ceiling for a while, sliding on tiles, a long fall, near a laser or the exit, standing on your own bracket or the cube, gravity turning over and over, falling into the same beams again), a nudge when you stand still, a random musing when nothing else is going on and a send-off when you clear a chamber. The remarks and how it reads the moment are in [`remarks.ts`](src/game/remarks.ts). It speaks in the Simlish babble of Brick Island's people (`@brick-workshop/audio/voice`), small, quick and high, shifting with its mood, and its words are typed out as fast as they are said.
+Its lines and timing live in [`studbot.ts`](src/game/studbot.ts), tested headless; chatter never
+queues up behind other lines, so it only comments on what just happened. Settings can make it
+quiet.
+
 ## How it is built
 
 Unlike Brick World and Brick Island this is not a `brick-game` game: it has no endless world
