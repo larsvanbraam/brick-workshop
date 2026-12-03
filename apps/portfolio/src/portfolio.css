@@ -839,15 +839,13 @@ kbd {
   top: 0;
   left: 0;
   display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 3px 8px;
-  border: 1px solid rgb(255 179 71 / 0.55);
-  border-radius: 999px;
-  background: rgb(13 18 27 / 0.82);
-  color: var(--accent);
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
   font: 11px var(--mono);
-  white-space: nowrap;
   opacity: 0;
   transition: opacity 200ms;
   pointer-events: none;
@@ -859,13 +857,57 @@ kbd {
   pointer-events: auto;
 }
 
+/* The mark: a small glowing dot with a ring that breathes, so the desk reads as clickable
+   without a label on everything. */
+.desk-tag-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow:
+    0 0 0 3px rgb(255 179 71 / 0.25),
+    0 0 10px var(--accent);
+  animation: tag-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes tag-breathe {
+  50% {
+    box-shadow:
+      0 0 0 7px rgb(255 179 71 / 0),
+      0 0 14px var(--accent);
+  }
+}
+
+/* The name, under the dot, only for the one pointed at or focused. */
+.desk-tag-label {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  display: none;
+  gap: 2px;
+  justify-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
 .desk-tag:hover,
 .desk-tag:focus-visible {
   z-index: 1;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--bg);
   outline: none;
+}
+
+.desk-tag:hover .desk-tag-label,
+.desk-tag:focus-visible .desk-tag-label {
+  display: grid;
+}
+
+.desk-tag:focus-visible .desk-tag-dot {
+  background: #fff;
 }
 
 .desk-tag code {
@@ -881,5 +923,9 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .desk-tag {
     transition: none;
+  }
+
+  .desk-tag-dot {
+    animation: none;
   }
 }

@@ -48,6 +48,7 @@ export function DeskTags({
           key={hotspot.id}
           type="button"
           className="desk-tag"
+          aria-label={hotspot.label}
           ref={(tag) => {
             if (tag) tags.current.set(hotspot.id, tag);
             else tags.current.delete(hotspot.id);
@@ -61,11 +62,15 @@ export function DeskTags({
             onPick(hotspot);
           }}
         >
-          <span>{hotspot.label}</span>
-          {/* What the inspector would say, shown while it has focus. */}
-          <code aria-hidden>
-            {hotspot.selector} · {piecesIn(hotspot.box)} pieces
-          </code>
+          {/* A dot marks it; its name shows only on the one pointed at or focused. */}
+          <span className="desk-tag-dot" aria-hidden />
+          <span className="desk-tag-label">
+            <span>{hotspot.label}</span>
+            {/* What the inspector would say, shown while it has focus. */}
+            <code aria-hidden>
+              {hotspot.selector} · {piecesIn(hotspot.box)} pieces
+            </code>
+          </span>
         </button>
       ))}
     </div>
