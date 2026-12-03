@@ -1,3 +1,6 @@
+import { occasionOn } from './occasions.ts';
+import type { Occasion } from './occasions.ts';
+
 /**
  * What is outside the window: the sky over Utrecht as it is now. The weather comes from
  * Open-Meteo (free, no key, called from the browser), kept for half an hour; the time of day
@@ -50,6 +53,8 @@ export interface Outside {
   temperature: number | null;
   /** Utrecht's clock, as "21:14". */
   clock: string;
+  /** What the desk dresses up for today, if anything. */
+  occasion: Occasion | null;
 }
 
 /** Open-Meteo's weather codes (WMO), as the window draws them. */
@@ -100,7 +105,9 @@ function utrechtTime(now: number) {
       .map((part) => [part.type, part.value]),
   );
   return {
+    year: Number(parts.year),
     month: Number(parts.month) - 1,
+    day: Number(parts.day),
     clock: `${parts.hour}:${parts.minute}`,
   };
 }
@@ -131,17 +138,21 @@ export function sunTimes(now: number) {
 export function outsideAt(
   now: number,
   weather: Weather | null,
-  overrides: { sky?: Sky; phase?: Phase } = {},
+  overrides: { sky?: Sky; phase?: Phase; occasion?: Occasion } = {},
 ): Outside {
   const { sunrise, sunset } = weather ?? sunTimes(now);
-  const { month, clock } = utrechtTime(now);
+  const { year, month, day, clock } = utrechtTime(now);
   return {
     sky: overrides.sky ?? weather?.sky ?? 'clear',
     phase: overrides.phase ?? phaseAt(now, sunrise, sunset),
     season: seasonOf(month),
-    sun: (now - sunrise) / (sunset - sunrise),
+    // Where the sun stands: from the clock, or where it would at a time of day asked for.
+    sun: overrides.phase
+      ? { night: -1, dawn: 0.04, day: 0.45, golden: 0.88, dusk: 0.99 }[overrides.phase]
+      : (now - sunrise) / (sunset - sunrise),
     temperature: weather ? weather.temperature : null,
     clock,
+    occasion: overrides.occasion ?? occasionOn(year, month, day),
   };
 }
 

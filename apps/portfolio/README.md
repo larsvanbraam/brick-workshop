@@ -21,6 +21,9 @@ always in the page as HTML for screen readers and search engines.
   fog, storms and autumn leaves, and the room takes its light (`src/desk/outside.ts`,
   `src/desk/sky.ts`). Clicking the window looks out of it, and `weather` and `neofetch` say what
   it is like. `?weather=snow` and `?time=dusk` show any of it.
+- **Occasions.** Through December to Boxing Day a tree and presents, over Easter eggs (two
+  hidden), and on 27 May a cake and balloons stand right of the figure, where the succulent makes
+  way, and the terminal says so (`src/desk/occasions.ts`). `?occasion=birthday` shows one any day.
 - **Links.** `/sets/<id>` opens a booklet and `/build` the plate; Back closes them. The build
   writes `sets/<id>/index.html` for each set with its own title and preview picture
   (`setPagesPlugin` in `vite.config.ts`, absolute with `SITE_URL` or Vercel's production URL), and

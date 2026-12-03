@@ -21,6 +21,7 @@ import { SandboxControls } from './view/SandboxLayer.tsx';
 import { SandboxPanel } from './view/SandboxPanel.tsx';
 import { DeskTags } from './view/DeskTags.tsx';
 import { useOutside } from './view/useOutside.ts';
+import { GREETINGS } from './desk/occasions.ts';
 import { DeskRemote, lastPointer } from './view/desk-remote.ts';
 import { Terminal } from './terminal/terminal.ts';
 import type { Effect } from './terminal/terminal.ts';
@@ -181,10 +182,22 @@ export function App() {
   const sandbox = useMemo(() => new SandboxControls(new Sandbox(DESK_ASSEMBLY)), []);
   // The booklets' parts load the first time one opens, and stay.
   const [wantBooklets, setWantBooklets] = useState(false);
-  if (project && !wantBooklets) setWantBooklets(true);
+  if ((project || outside.occasion) && !wantBooklets) setWantBooklets(true);
   const booklets = useLDrawLibrary(wantBooklets ? BOOKLET_PARTS : NO_PARTS, {
     baked: BOOKLET_INDEX,
   });
+  // The occasions' builds draw from the same second bundle; the desk has what has loaded.
+  const deskModels = useMemo(
+    () => ({ ...library.models, ...booklets.models }),
+    [library.models, booklets.models],
+  );
+  // Dressed up for the day: the terminal says so, once.
+  const announced = useRef(false);
+  useEffect(() => {
+    if (!outside.occasion || announced.current) return;
+    announced.current = true;
+    terminal.announce(GREETINGS[outside.occasion]);
+  }, [outside.occasion, terminal]);
   const bookletModels = useMemo(
     () =>
       library.status !== 'loading' && BOOKLET_PARTS.every((partId) => partId in booklets.models)
@@ -412,7 +425,7 @@ export function App() {
             onBuilt={onBuilt}
             booted={booted}
             onFirstFrame={onFirstFrame}
-            models={library.models}
+            models={deskModels}
             terminal={terminal}
             focused={focused}
             view={view}

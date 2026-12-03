@@ -22,7 +22,7 @@ import { assembleMinifig, poseMinifig } from '@brick-workshop/walk/minifig';
 import { PROJECTS } from '../content.ts';
 import { drawBoxArt } from '../desk/box-art.ts';
 import { OUTFIT } from '../desk/parts.ts';
-import { drawSky, moves } from '../desk/sky.ts';
+import { drawGlass, drawSky, moves } from '../desk/sky.ts';
 import type { Outside, Phase } from '../desk/outside.ts';
 import { planBuildSteps } from '../desk/build-order.ts';
 import { ANCHORS, BOARD, DESK_BRICKS, sceneBox, scenePoint } from '../desk/scene-units.ts';
@@ -32,7 +32,10 @@ import { hitAt } from '../terminal/screen.ts';
 import type { ScreenHit } from '../terminal/screen.ts';
 import type { Effect, Terminal } from '../terminal/terminal.ts';
 import type { PerfStats } from './Stats.tsx';
+import { Flight, SCREEN, cameraPose } from './camera.ts';
+import type { View } from './camera.ts';
 import { SandboxLayer } from './SandboxLayer.tsx';
+import { OccasionProps } from './OccasionProps.tsx';
 import { lastPointer } from './desk-remote.ts';
 import type { DeskRemote } from './desk-remote.ts';
 import { sound } from '../audio/sfx.ts';
@@ -164,80 +167,7 @@ export const HOTSPOTS: readonly Hotspot[] = [
 /** The room's bounds, for the stage's lights. */
 const DESK_BOUNDS = new Box3(new Vector3(-BOARD / 2, 0, -2), new Vector3(BOARD / 2, 26, BOARD / 2));
 
-/**
- * The screen: inside the bezel, a little behind its face. The glass bricks sit a stud further
- * back, but a picture that deep shows the hollow underside of the bezel's top bar above it.
- */
-const SCREEN_DEPTH = 0.7;
-const SCREEN = (() => {
-  const box = sceneBox(ANCHORS.screen);
-  const z = box.max.z + SCREEN_DEPTH;
-  const min = new Vector3(box.min.x + 0.02, box.min.y + 0.02, z);
-  const max = new Vector3(box.max.x - 0.02, box.max.y - 0.02, z);
-  return { min, max, center: min.clone().add(max).multiplyScalar(0.5), size: max.clone().sub(min) };
-})();
-
-export type View = 'desk' | 'screen' | 'build' | 'sandbox' | 'window';
-
-/**
- * Where the camera stands for each view, fitted to the viewport's shape. `build` is the overview
- * from further out and swung round to the left, turning toward the usual angle as `swing` goes
- * from 0 to 1 while the desk is built.
- */
-function cameraPose(view: View, aspect: number, fov: number, swing = 1) {
-  const half = (fov * Math.PI) / 360;
-  const across = Math.atan(Math.tan(half) * aspect);
-  if (view === 'screen') {
-    const fit = Math.max(SCREEN.size.x / 2 / Math.tan(across), SCREEN.size.y / 2 / Math.tan(half));
-    const distance = fit * 1.18 + 0.4;
-    return {
-      target: SCREEN.center.clone(),
-      position: SCREEN.center.clone().add(new Vector3(0, 0.3, distance)),
-    };
-  }
-  if (view === 'window') {
-    // From inside the room, a little to the right: out of the window, onto Utrecht's sky.
-    const glass = sceneBox(ANCHORS.window);
-    const target = glass.getCenter(new Vector3());
-    // Close enough to stay clear of the monitor, which stands a few studs in front of it.
-    const fit = Math.min(
-      12,
-      Math.max(
-        (glass.max.z - glass.min.z) / Math.tan(across),
-        (glass.max.y - glass.min.y) / Math.tan(half),
-      ),
-    );
-    const direction = new Vector3(1, 0.08, -0.1).normalize();
-    return { target, position: target.clone().add(direction.multiplyScalar(fit)) };
-  }
-  if (view === 'sandbox') {
-    // Steeply from above and the front: over the pile of boxes, onto the plate.
-    const plate = sceneBox(ANCHORS.sandbox);
-    const target = new Vector3(
-      (plate.min.x + plate.max.x) / 2,
-      plate.max.y + 1.2,
-      (plate.min.z + plate.max.z) / 2 + 0.5,
-    );
-    const fit = Math.max(12 / Math.tan(across), 9 / Math.tan(half));
-    const direction = new Vector3(0.22, 1.45, 1).normalize();
-    return { target, position: target.clone().add(direction.multiplyScalar(fit)) };
-  }
-  // The overview: a little from the right and above, the whole room in frame. A portrait
-  // screen crops the room's ends to keep the monitor big enough to read.
-  const portrait = aspect < 1;
-  const target = portrait ? new Vector3(-3, 9.5, 13) : new Vector3(0, 11, 11);
-  const fit = portrait
-    ? Math.max(12.5 / Math.tan(across), 10 / Math.tan(half))
-    : Math.max(33 / Math.tan(across), 19 / Math.tan(half));
-  const direction = new Vector3(0.28, 0.42, 1).normalize();
-  if (view === 'build') {
-    const eased = 1 - (1 - swing) ** 2;
-    direction.applyAxisAngle(new Vector3(0, 1, 0), -0.75 * (1 - eased));
-    direction.y += 0.12 * (1 - eased);
-    return { target, position: target.clone().add(direction.multiplyScalar(fit * 1.12)) };
-  }
-  return { target, position: target.clone().add(direction.multiplyScalar(fit)) };
-}
+export type { View };
 
 /** How the intro builds the desk: a step lands every so often, each piece dropping into place. */
 const BUILD = { seconds: 2.8, drop: 0.32, dropPlates: 14 };
@@ -248,6 +178,30 @@ export interface BuildProgress {
   /** Set to finish at once: someone clicked or typed. */
   skip: boolean;
 }
+
+/** The succulent right of the figure, which makes way for an occasion's build. */
+const SUCCULENT_PIECES: ReadonlySet<number> = new Set(
+  DESK_BRICKS.flatMap((brick, index) => {
+    const { x, z } = ANCHORS.succulent;
+    return brick.x >= x[0] && brick.x < x[1] && brick.z >= z[0] && brick.z < z[1] && brick.y >= 1
+      ? [index]
+      : [];
+  }),
+);
+/**
+ * The window's panes. Clear plastic reflects the room's lights so brightly that it hid the sky
+ * behind it; left out, the sky shows through the frames, and the sky draws a glint of glass.
+ */
+const GLASS_PIECES: ReadonlySet<number> = new Set(
+  DESK_BRICKS.flatMap((brick, index) => {
+    const { x, y, z } = ANCHORS.window;
+    // The panes, and the length of drainpipe outside that would stand in the view.
+    const pipe =
+      brick.x < x[0] && brick.y >= y[0] && brick.y < y[1] && brick.z >= z[0] && brick.z < z[1];
+    return brick.partId === '86210' || pipe ? [index] : [];
+  }),
+);
+const GLASS_AND_SUCCULENT: ReadonlySet<number> = new Set([...GLASS_PIECES, ...SUCCULENT_PIECES]);
 
 /** Pieces drawn on their own, so they can move: the loose things on the desk. */
 const MOVING_PIECES = new Set(MOVERS.flatMap((mover) => mover.pieces));
@@ -293,8 +247,11 @@ function DeskBricks({
   idle,
   rigs,
   cache,
+  hidden,
 }: {
   models: Record<string, ThreeGroup>;
+  /** Pieces left off: the succulent, while an occasion's build stands in its place. */
+  hidden: ReadonlySet<number>;
   /** How the things you can click move; null when motion is reduced. */
   motion: DeskMotion | null;
   /** Nothing else is going on, so something on the desk may stir now and then. */
@@ -327,7 +284,7 @@ function DeskBricks({
   );
   /** The desk standing: the room in one batch, each loose thing in its own. */
   const stand = useCallback(() => {
-    draw(entries.filter((_, index) => !MOVING_PIECES.has(index)));
+    draw(entries.filter((_, index) => !MOVING_PIECES.has(index) && !hidden.has(index)));
     for (const rig of rigs) {
       rig.batch.update(
         rig.pieces.map((index) => entries[index]),
@@ -335,7 +292,7 @@ function DeskBricks({
       );
       castShadows(rig.group);
     }
-  }, [draw, entries, rigs, castShadows]);
+  }, [draw, entries, rigs, castShadows, hidden]);
   // The whole desk at once, when it isn't being built.
   useLayoutEffect(() => {
     if (building) return;
@@ -363,6 +320,7 @@ function DeskBricks({
       // Falls fast and settles: out of the sky, easing into its studs.
       const lift = BUILD.dropPlates * (1 - landing) ** 3;
       for (const at of step) {
+        if (hidden.has(at)) continue;
         const entry = entries[at];
         shown.push(
           lift > 0.01 ? { ...entry, brick: { ...entry.brick, y: entry.brick.y + lift } } : entry,
@@ -701,6 +659,7 @@ function WindowSky({
     const animated = moves(outside) && !reduced;
     if (drawn.current.outside !== outside || (animated && now - drawn.current.at > 1 / 30)) {
       drawSky(canvas, outside, animated ? now : 0);
+      drawGlass(canvas.getContext('2d')!, outside, animated ? now : 0);
       texture.needsUpdate = true;
       drawn.current = { outside, at: now };
     }
@@ -724,11 +683,11 @@ function WindowSky({
       {/* Daylight or moonlight through the glass. */}
       <pointLight
         ref={light}
-        position={[position.x + 1.5, position.y + 1, position.z]}
+        position={[position.x + 3.5, position.y + 0.5, position.z]}
         color="#9fb8ff"
         intensity={0}
-        distance={16}
-        decay={1.5}
+        distance={22}
+        decay={1.3}
       />
     </group>
   );
@@ -933,9 +892,25 @@ function CameraRig({ view, progress }: { view: View; progress: BuildProgress }) 
   const look = useRef(new Vector3());
   const placed = useRef(false);
   const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  // To and from the window the camera flies over the monitor rather than through it.
+  const flight = useRef<Flight | null>(null);
+  const lastView = useRef(view);
   useFrame(({ pointer }, delta) => {
     const pose = cameraPose(view, size.width / Math.max(size.height, 1), camera.fov, progress.done);
-    const sway = reduced ? 0 : view === 'screen' ? 0.25 : 1.2;
+    if (lastView.current !== view) {
+      if (placed.current && !reduced && Flight.needed(lastView.current, view))
+        flight.current = new Flight(camera.position, look.current, lastView.current, view);
+      lastView.current = view;
+    }
+    if (flight.current) {
+      const at = flight.current.step(Math.min(delta, 1 / 30), pose);
+      camera.position.copy(at.position);
+      look.current.copy(at.target);
+      camera.lookAt(look.current);
+      if (flight.current.done) flight.current = null;
+      return;
+    }
+    const sway = reduced ? 0 : view === 'screen' ? 0.25 : view === 'window' ? 0.3 : 1.2;
     pose.position.x += pointer.x * sway;
     pose.position.y += pointer.y * sway * 0.5;
     const ease = placed.current && !reduced ? 1 - Math.exp(-delta * 2.4) : 1;
@@ -1061,6 +1036,7 @@ export function DeskScene({
           idle={booted && view === 'desk'}
           rigs={rigs}
           cache={cache}
+          hidden={outside.occasion ? GLASS_AND_SUCCULENT : GLASS_PIECES}
         />
         {/* The lights are there from the start, dark until the desk stands: adding a light
             later recompiles every material, a stutter just as the build lands. */}
@@ -1078,6 +1054,9 @@ export function DeskScene({
           <>
             <BoxArt rigs={rigs} />
             <Figure models={models} waving={waving} />
+            {outside.occasion && (
+              <OccasionProps occasion={outside.occasion} models={models} cache={cache} />
+            )}
             <SandboxLayer
               controls={sandbox}
               models={models}

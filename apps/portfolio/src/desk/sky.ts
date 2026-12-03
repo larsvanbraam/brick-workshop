@@ -37,15 +37,12 @@ const CITY: Record<Phase, { body: string; lit: number }> = {
   dusk: { body: '#1f1a33', lit: 0.12 },
 };
 
-/** Whether the sky has anything moving in it, so it is drawn every frame. */
-export function moves(outside: Outside) {
-  return (
-    outside.sky === 'rain' ||
-    outside.sky === 'drizzle' ||
-    outside.sky === 'snow' ||
-    outside.sky === 'storm' ||
-    outside.season === 'autumn'
-  );
+/**
+ * Whether the sky has anything moving in it, so it is drawn every frame. Clouds drift and birds
+ * or a plane pass in any weather, so it always does; the window still draws only a small canvas.
+ */
+export function moves(_outside: Outside) {
+  return true;
 }
 
 function mix(hex: string, toward: string, amount: number) {
@@ -75,6 +72,15 @@ export function drawSky(canvas: HTMLCanvasElement, outside: Outside, time = 0) {
   );
   context.fillStyle = gradient;
   context.fillRect(0, 0, width, height);
+  // The city's glow on the horizon after dark, stronger under cloud, which throws it back.
+  if (night || phase === 'dusk') {
+    const glow = context.createLinearGradient(0, height * 0.45, 0, height);
+    const strength = (night ? 0.28 : 0.15) + grey * 0.3;
+    glow.addColorStop(0, 'rgba(255, 150, 70, 0)');
+    glow.addColorStop(1, `rgba(255, 150, 70, ${strength})`);
+    context.fillStyle = glow;
+    context.fillRect(0, 0, width, height);
+  }
 
   const random = sequence(7);
   const clearish = grey < 0.3;
@@ -100,28 +106,40 @@ export function drawSky(canvas: HTMLCanvasElement, outside: Outside, time = 0) {
     }
   }
 
-  // Clouds, drifting slowly, lit by the time of day.
+  // Clouds, drifting with the wind, lit by the time of day: a darker body, a lighter top (or,
+  // at night, an underside the city lights up).
   const clouds =
-    sky === 'clear' ? 0 : sky === 'cloudy' ? 3 : sky === 'fog' ? 0 : sky === 'storm' ? 8 : 6;
-  const cloudColor = night
-    ? mix('#2a3350', '#000000', grey * 0.5)
-    : mix(phase === 'day' ? '#f4f7fb' : '#f0c4a4', '#59606b', grey);
+    sky === 'clear' ? 1 : sky === 'cloudy' ? 4 : sky === 'fog' ? 0 : sky === 'storm' ? 9 : 7;
+  const lit = night
+    ? mix('#3a3e56', '#000000', grey * 0.3)
+    : mix(phase === 'day' ? '#ffffff' : '#ffd3b0', '#6d7480', grey * 0.8);
+  const shade = night
+    ? mix('#1d2236', '#000000', grey * 0.3)
+    : mix(phase === 'day' ? '#d9e2ee' : '#c79a8a', '#4d535c', grey * 0.8);
   const cloudRandom = sequence(31);
   for (let cloud = 0; cloud < clouds; cloud++) {
-    const size = height * (0.08 + cloudRandom() * 0.1) * (grey > 0.5 ? 1.4 : 1);
-    const speed = 3 + cloudRandom() * 4;
-    const x = ((cloudRandom() * (width + size * 4) + time * speed) % (width + size * 4)) - size * 2;
-    const y = height * (0.08 + cloudRandom() * 0.35);
-    puff(context, x, y, size, cloudColor);
+    const size = height * (0.07 + cloudRandom() * 0.08) * (grey > 0.5 ? 1.5 : 1);
+    const speed = 6 + cloudRandom() * 8 + (sky === 'storm' ? 12 : 0);
+    const span = width + size * 5;
+    const x = ((cloudRandom() * span + time * speed) % span) - size * 2.5;
+    const y = height * (0.06 + cloudRandom() * 0.38);
+    puff(context, x, y + size * 0.12, size, shade);
+    puff(context, x - size * 0.05, y - size * 0.06, size * 0.92, lit);
   }
 
-  // The skyline, its windows lit as it gets dark; snow on its roofs when it snows.
+  // Something crosses now and then: a plane's blinking lights at night, birds by day.
+  passersBy(context, outside, time);
+
+  // The skyline, its windows lit as it gets dark; snow on its roofs when it snows. The Dom
+  // tower stands over it, Utrecht's own.
   const city = CITY[phase];
+  const body = mix(city.body, greyTone, grey * 0.4);
+  domTower(context, width * 0.3, height, height * 0.62, body, night || phase === 'dusk');
   let x = 0;
   while (x < width) {
     const w = width * (0.06 + random() * 0.1);
     const h = height * (0.15 + random() * 0.3);
-    context.fillStyle = mix(city.body, greyTone, grey * 0.4);
+    context.fillStyle = body;
     context.fillRect(x, height - h, w, h);
     context.fillStyle = '#ffcf6e';
     for (let wy = height - h + 6; wy < height - 4; wy += 9)
@@ -197,6 +215,117 @@ export function drawSky(canvas: HTMLCanvasElement, outside: Outside, time = 0) {
       context.fillStyle = frost;
       context.fillRect(0, 0, width, height);
     }
+  }
+}
+
+/**
+ * The Dom tower: a square brick shaft in two stages, then the open octagonal lantern and its
+ * spire, in silhouette; after dark its lantern is lit, as it is.
+ */
+function domTower(
+  context: CanvasRenderingContext2D,
+  middle: number,
+  ground: number,
+  tall: number,
+  color: string,
+  lit: boolean,
+) {
+  const unit = tall / 10;
+  context.fillStyle = color;
+  // The shaft, narrowing at each stage.
+  context.fillRect(middle - unit * 1.1, ground - unit * 5.2, unit * 2.2, unit * 5.2);
+  context.fillRect(middle - unit * 0.9, ground - unit * 6.8, unit * 1.8, unit * 1.6);
+  // The lantern: narrower again, with tall openings.
+  context.fillRect(middle - unit * 0.6, ground - unit * 8.6, unit * 1.2, unit * 1.8);
+  // The spire.
+  context.beginPath();
+  context.moveTo(middle - unit * 0.45, ground - unit * 8.6);
+  context.lineTo(middle, ground - tall);
+  context.lineTo(middle + unit * 0.45, ground - unit * 8.6);
+  context.fill();
+  // Pinnacles at the stages' corners.
+  for (const [dx, top] of [
+    [-1.1, 5.2],
+    [1.1, 5.2],
+    [-0.9, 6.8],
+    [0.9, 6.8],
+  ]) {
+    context.beginPath();
+    context.moveTo(middle + dx * unit - unit * 0.12, ground - top * unit);
+    context.lineTo(middle + dx * unit, ground - (top + 0.5) * unit);
+    context.lineTo(middle + dx * unit + unit * 0.12, ground - top * unit);
+    context.fill();
+  }
+  // The openings: dark by day, warm at night.
+  context.fillStyle = lit ? 'rgba(255, 200, 110, 0.9)' : 'rgba(0, 0, 0, 0.25)';
+  for (const dx of [-0.3, 0.15])
+    context.fillRect(middle + dx * unit, ground - unit * 8.3, unit * 0.15, unit * 1.2);
+  for (const dx of [-0.55, -0.15, 0.25, 0.6])
+    context.fillRect(middle + dx * unit - unit * 0.1, ground - unit * 6.5, unit * 0.15, unit * 1.1);
+}
+
+/** A plane by night, birds by day: each crossing the window every so often. */
+function passersBy(context: CanvasRenderingContext2D, outside: Outside, time: number) {
+  const { width, height } = context.canvas;
+  const night = outside.phase === 'night' || outside.phase === 'dusk';
+  const every = night ? 40 : 28;
+  const crossing = 14;
+  const since = time % every;
+  if (since > crossing || outside.sky === 'fog') return;
+  const along = since / crossing;
+  if (night) {
+    // A plane, high and slow: a red light blinking, a white one steady.
+    const x = width * (1.1 - 1.2 * along);
+    const y = height * (0.18 + 0.06 * along);
+    context.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    context.fillRect(x, y, 1.5, 1.5);
+    if (Math.floor(time * 1.4) % 2 === 0) {
+      context.fillStyle = '#ff4a3a';
+      context.fillRect(x + 3, y + 1, 2, 2);
+    }
+    return;
+  }
+  // Three birds in a loose line, wings beating.
+  context.strokeStyle = 'rgba(30, 34, 44, 0.75)';
+  context.lineWidth = 1.2;
+  for (let bird = 0; bird < 3; bird++) {
+    const x = width * (-0.1 + 1.2 * along) - bird * 10;
+    const y = height * 0.32 + bird * 5 + Math.sin(time * 2 + bird) * 2;
+    const flap = Math.sin(time * 12 + bird * 2) * 2.5;
+    context.beginPath();
+    context.moveTo(x - 4, y - flap);
+    context.lineTo(x, y);
+    context.lineTo(x + 4, y - flap);
+    context.stroke();
+  }
+}
+
+/** The glass itself: a faint glint across it, and drops on it when it rains. */
+export function drawGlass(context: CanvasRenderingContext2D, outside: Outside, time: number) {
+  const { width, height } = context.canvas;
+  const glint = context.createLinearGradient(0, 0, width, height);
+  glint.addColorStop(0.2, 'rgba(255, 255, 255, 0)');
+  glint.addColorStop(0.32, 'rgba(255, 255, 255, 0.09)');
+  glint.addColorStop(0.38, 'rgba(255, 255, 255, 0)');
+  glint.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
+  glint.addColorStop(0.6, 'rgba(255, 255, 255, 0.05)');
+  glint.addColorStop(0.64, 'rgba(255, 255, 255, 0)');
+  context.fillStyle = glint;
+  context.fillRect(0, 0, width, height);
+  if (outside.sky !== 'rain' && outside.sky !== 'storm' && outside.sky !== 'drizzle') return;
+  // Drops on the pane, some running down.
+  const drops = sequence(211);
+  context.fillStyle = 'rgba(230, 240, 255, 0.35)';
+  for (let drop = 0; drop < 40; drop++) {
+    const x = drops() * width;
+    const runs = drops() < 0.3;
+    const speed = 6 + drops() * 10;
+    const y = runs ? (drops() * height + time * speed) % height : drops() * height;
+    const size = 1 + drops() * 1.8;
+    context.beginPath();
+    context.arc(x, y, size, 0, Math.PI * 2);
+    context.fill();
+    if (runs) context.fillRect(x - 0.4, y - size * 5, 0.8, size * 5);
   }
 }
 

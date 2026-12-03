@@ -203,6 +203,11 @@ export class Terminal {
     return this.exec(action.slice(4));
   }
 
+  /** A line from the page, such as the day's greeting, printed above the prompt. */
+  announce(text: string) {
+    this.print(line(text, 'accent'), line());
+  }
+
   /** Puts up the project picker. */
   openMenu() {
     this.menu = { ids: PICKER_ORDER, selected: this.menu?.selected ?? 0 };

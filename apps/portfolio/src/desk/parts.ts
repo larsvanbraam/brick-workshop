@@ -1,6 +1,7 @@
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import { bookletParts } from './booklet-models.ts';
+import { occasionParts } from './occasions.ts';
 import { SANDBOX_PIECES } from './sandbox.ts';
 import { DESK_BRICKS } from './scene-units.ts';
 
@@ -29,9 +30,9 @@ export const PARTS: readonly string[] = [
 ];
 
 /**
- * The parts only the booklets' models use, baked as a second bundle that loads when a booklet
- * opens: the first visit to the desk doesn't wait for them.
+ * The parts only the booklets' models and the occasions' builds use, baked as a second bundle
+ * that loads when a booklet opens or the desk dresses up: the first visit doesn't wait for them.
  */
 export const BOOKLET_PARTS: readonly string[] = [
-  ...new Set(bookletParts().filter((partId) => !PARTS.includes(partId))),
+  ...new Set([...bookletParts(), ...occasionParts()].filter((partId) => !PARTS.includes(partId))),
 ];

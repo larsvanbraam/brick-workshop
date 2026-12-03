@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PHASES, SKIES, fetchWeather, outsideAt } from '../desk/outside.ts';
 import type { Outside, Phase, Sky, Weather } from '../desk/outside.ts';
+import { OCCASIONS } from '../desk/occasions.ts';
+import type { Occasion } from '../desk/occasions.ts';
 
 const PARAMS = new URLSearchParams(location.search);
-/** `?weather=snow` and `?time=dusk` show any sky, for checking each. */
+/** `?weather=snow`, `?time=dusk` and `?occasion=birthday` show any of them, for checking each. */
 const OVERRIDES = {
   sky: SKIES.find((sky) => sky === PARAMS.get('weather')) as Sky | undefined,
   phase: PHASES.find((phase) => phase === PARAMS.get('time')) as Phase | undefined,
+  occasion: OCCASIONS.find((occasion) => occasion === PARAMS.get('occasion')) as
+    | Occasion
+    | undefined,
 };
 
 /**
