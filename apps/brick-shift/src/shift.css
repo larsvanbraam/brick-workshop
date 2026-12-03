@@ -747,6 +747,29 @@ kbd {
   backdrop-filter: none;
 }
 
+/*
+ * The menus fill the left side (their column on wide screens, the bottom on narrow ones), so while
+ * one is up S.T.U.D. moves to the right, facing in: bottom right when wide, top right when narrow.
+ */
+.play:has(.title-screen) .studbot {
+  left: auto;
+  right: 22px;
+  flex-direction: row-reverse;
+}
+
+.play:has(.title-screen) .studbot-bubble::before {
+  left: auto;
+  right: -7px;
+  transform: rotate(-135deg);
+}
+
+@media (max-width: 820px) {
+  .play:has(.title-screen) .studbot {
+    bottom: auto;
+    top: calc(22px + env(safe-area-inset-top, 0px));
+  }
+}
+
 .studbot-name {
   font-size: 12px;
   font-weight: 700;
