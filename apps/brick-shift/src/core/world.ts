@@ -1,4 +1,4 @@
-import { DIRS, axisOf, bit, signOf } from './dirs.ts';
+import { axisOf, bit, signOf } from './dirs.ts';
 import type { Axis, Dir, Vec3 } from './dirs.ts';
 
 /**

@@ -154,8 +154,8 @@ describe('chamber mechanics', () => {
     play(game, {}, 2);
     expect(game.pressed.has('shelf')).toBe(true);
     const bridge = game.chamber.rotors[0].group.solids[0];
-    expect(bridge.min).toEqual([-2, -0.4, -18]);
-    expect(bridge.max).toEqual([2, 0, -6]);
+    expect(bridge.min).toEqual([-7, -0.4, -18]);
+    expect(bridge.max).toEqual([7, 0, -6]);
     expect(bridge.studs).toBe(1 << PY);
     // Walk across it.
     place(game, [0, 0, -4], PY, 5);

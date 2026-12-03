@@ -22,8 +22,15 @@ export const PLAYER = Object.freeze({
 });
 
 export const CUBE_SIZE = 2;
-/** How fast the drawn orientation catches up with gravity: about 0.18 s. */
+/** How fast drawn cubes catch up with their gravity: about 0.18 s. */
 export const ALIGN_RATE = 18;
+/** How long the camera and minifigure take to swing round to a new gravity. */
+export const GRAVITY_TURN_SECONDS = 0.5;
+
+/** Eases in and out, so a gravity turn starts and settles without a jolt. */
+function easeInOutSine(t: number) {
+  return 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, t)));
+}
 const TURN_SECONDS = 1.1;
 const RESPAWN_SECONDS = 0.9;
 const STEP_LENGTH = 1.25;
@@ -189,6 +196,14 @@ export class Game {
   readonly view = new Quaternion();
   /** How far the drawn minifigure trails its feet after a turn, easing to nothing. */
   readonly offset = new Vector3();
+  /** The gravity turn being drawn: where the view and the figure's offset started, and how far along. */
+  private viewTurn: {
+    from: Quaternion;
+    axis: Vector3;
+    angle: number;
+    offset: Vector3;
+    elapsed: number;
+  } | null = null;
   yaw = 0;
   pitch = 0;
   /** Which plates are down. */
@@ -275,8 +290,7 @@ export class Game {
     this.yaw -= controls.yaw;
     this.pitch = Math.max(-1.48, Math.min(1.48, this.pitch - controls.pitch));
     const blend = 1 - Math.exp(-ALIGN_RATE * dt);
-    this.view.slerp(this.frame, blend);
-    this.offset.multiplyScalar(1 - blend);
+    this.updateViewTurn(dt);
     for (const cube of this.cubes)
       cube.view.slerp(frameQuaternion(cube.body.up, cube.spawn.facing), blend);
     if (this.complete) return;
@@ -331,6 +345,7 @@ export class Game {
       this.turnFrame(result.turned);
       // The drawn figure swings round from where it was rather than jumping.
       this.offset.copy(viewBefore).sub(new Vector3(...player.pos));
+      this.startViewTurn();
       this.events.push({ type: 'turn', kind: result.turned.kind });
     } else if (player.grounded) {
       this.stride += before.distanceTo(new Vector3(...player.pos));
@@ -359,6 +374,49 @@ export class Game {
     } else delta = new Quaternion().setFromUnitVectors(from, to);
     this.frame.premultiply(delta);
     snapQuaternion(this.frame);
+  }
+
+  /**
+   * Starts an eased swing of the drawn view from where it is now onto the logical frame, about
+   * the single axis between them (so an end-over-end flip turns the way `turnFrame` chose).
+   */
+  private startViewTurn() {
+    const delta = this.frame.clone().multiply(this.view.clone().invert());
+    if (delta.w < 0) delta.set(-delta.x, -delta.y, -delta.z, -delta.w);
+    const angle = 2 * Math.acos(Math.min(1, delta.w));
+    const axis = new Vector3(delta.x, delta.y, delta.z);
+    if (angle < 1e-4 || axis.lengthSq() < 1e-12) {
+      this.viewTurn = null;
+      this.view.copy(this.frame);
+      return;
+    }
+    this.viewTurn = {
+      from: this.view.clone(),
+      axis: axis.normalize(),
+      angle,
+      offset: this.offset.clone(),
+      elapsed: 0,
+    };
+  }
+
+  private updateViewTurn(dt: number) {
+    const turn = this.viewTurn;
+    if (!turn) {
+      this.view.copy(this.frame);
+      this.offset.set(0, 0, 0);
+      return;
+    }
+    turn.elapsed += dt;
+    const t = turn.elapsed / GRAVITY_TURN_SECONDS;
+    if (t >= 1) {
+      this.viewTurn = null;
+      this.view.copy(this.frame);
+      this.offset.set(0, 0, 0);
+      return;
+    }
+    const eased = easeInOutSine(t);
+    this.view.setFromAxisAngle(turn.axis, turn.angle * eased).multiply(turn.from);
+    this.offset.copy(turn.offset).multiplyScalar(1 - eased);
   }
 
   private syncPlayerSolid() {
@@ -480,6 +538,7 @@ export class Game {
     this.frame.copy(frameQuaternion(spawn.up, spawn.facing));
     this.view.copy(this.frame);
     this.offset.set(0, 0, 0);
+    this.viewTurn = null;
     this.yaw = 0;
     this.pitch = 0;
     this.shattered = 0;
@@ -535,6 +594,7 @@ export class Game {
     if (swing.frameStart) {
       this.frame.copy(swing.frameStart).premultiply(spin);
       this.view.copy(this.frame);
+      this.viewTurn = null;
       this.syncPlayerSolid();
     }
     if (swing.elapsed < TURN_SECONDS) return;

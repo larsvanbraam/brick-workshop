@@ -99,8 +99,9 @@ const C04: ChamberSpec = {
     c.slab([-8, -6.4, -10], [8, 0, 4], '+Y', { material: 'brick' });
     c.panel([-8, 12, -28], [8, 12.4, 4], '-Y', [box([-8, 11, -28], [8, 13, -2])]);
     // A tall smooth block with two inlaid strips, the second higher and to the side.
-    c.slab([-8, 0, -10], [8, 10, -8], '+Y', { material: 'brick' });
-    c.panel([-8, 0, -8], [8, 10, -7.6], '+Z', [
+    // Low enough to walk over upside down (7 + 4.8 ≤ 12), too high to jump on from the top strip.
+    c.slab([-8, 0, -10], [8, 7, -8], '+Y', { material: 'brick' });
+    c.panel([-8, 0, -8], [8, 7, -7.6], '+Z', [
       box([-6, 1, -8], [-4, 2, -7]),
       box([-2, 3, -8], [0, 4, -7]),
     ]);
@@ -192,7 +193,8 @@ const C09: ChamberSpec = {
   spawn: { pos: [2, 0, 2], up: '+Y', facing: '-Z' },
   pocket: { bracket: 2 },
   build(c) {
-    c.room([-7, -6, -26], [7, 14, 4], { studded: [], skip: ['+Y'] });
+    // 13 high: too low to cross the standing bridge's top edge lying flat.
+    c.room([-7, -6, -26], [7, 13, 4], { studded: [], skip: ['+Y'] });
     c.slab([-7, -6.4, -6], [7, 0, 4], '+Y', { material: 'brick' });
     c.slab([-7, -6.4, -26], [7, 0, -18], '+Y', { material: 'brick' });
     // The shelf along the west wall, 6 high, with two strips on its face.
@@ -207,7 +209,8 @@ const C09: ChamberSpec = {
       'bridge',
       { pivot: [0, 0, -6], axis: 0, quarters: -1, trigger: 'shelf', returns: true },
       () => {
-        c.slab([-2, 0, -6.4], [2, 12, -6], '+Z', { color: PALETTE.accent });
+        // Wall to wall, so nobody walks up it and falls round its side.
+        c.slab([-7, 0, -6.4], [7, 12, -6], '+Z', { color: PALETTE.accent });
       },
     );
     pitLasers(c, [-7, -6, -18], [7, -5.2, -6]);
