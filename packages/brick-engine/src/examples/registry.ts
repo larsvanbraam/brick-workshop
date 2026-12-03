@@ -17,6 +17,7 @@ import { trainTrackYard } from './train-track-yard.ts';
 import { westernTown } from './western-town.ts';
 import { domTower } from './dom-tower.ts';
 import { academiegebouw } from './academiegebouw.ts';
+import { retroDesk } from './retro-desk.ts';
 
 /** A piece in words, for error messages: its ID, part, colour and place. */
 function describePiece(brick: Brick): string {
@@ -157,6 +158,7 @@ const registry = createExampleRegistry([
   steamTrain,
   domTower,
   academiegebouw,
+  retroDesk,
 ]);
 export const EXAMPLES = registry.examples;
 export const createExampleAssembly = registry.createAssembly;

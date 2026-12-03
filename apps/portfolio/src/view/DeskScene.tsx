@@ -1,0 +1,1000 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import type { ThreeEvent } from '@react-three/fiber';
+import {
+  Box3,
+  CanvasTexture,
+  Color,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  Object3D,
+  PerspectiveCamera,
+  PointLight,
+  SRGBColorSpace,
+  SpotLight,
+  Vector3,
+} from 'three';
+import type { Group as ThreeGroup } from 'three';
+import { LDrawBatch, LookCache } from '@brick-workshop/render/ldraw-batches';
+import { CinematicStage } from '@brick-workshop/render/cinematic';
+import { assembleMinifig, poseMinifig } from '@brick-workshop/walk/minifig';
+import { PROJECTS } from '../content.ts';
+import { drawBoxArt } from '../desk/box-art.ts';
+import { OUTFIT } from '../desk/parts.ts';
+import { drawNightSky } from '../desk/sky.ts';
+import { planBuildSteps } from '../desk/build-order.ts';
+import { ANCHORS, BOARD, DESK_BRICKS, sceneBox, scenePoint } from '../desk/scene-units.ts';
+import type { DeskBox } from '../desk/scene-units.ts';
+import { drawTerminal } from '../terminal/screen.ts';
+import { hitAt } from '../terminal/screen.ts';
+import type { ScreenHit } from '../terminal/screen.ts';
+import type { Effect, Terminal } from '../terminal/terminal.ts';
+import type { PerfStats } from './Stats.tsx';
+import { SandboxLayer } from './SandboxLayer.tsx';
+import { sound } from '../audio/sfx.ts';
+import type { SandboxControls } from './SandboxLayer.tsx';
+import { BOX_IDS, DeskMotion, MOVERS, REST } from './motion.ts';
+import type { Mover } from './motion.ts';
+
+/** Something on the desk you can point at: what the inspector calls it and what clicking does. */
+export interface Hotspot {
+  id: string;
+  /** Shown like an element in DevTools: tag, class and the rest. */
+  selector: string;
+  box: DeskBox;
+  /** A terminal command, or `focus` for the screen itself. */
+  action: string;
+  /** What it is called on its tag, when the desk shows what can be clicked. */
+  label: string;
+  /** Left off the tags: the keyboard does what the monitor does. */
+  tagless?: true;
+}
+
+export const HOTSPOTS: readonly Hotspot[] = [
+  {
+    id: 'monitor',
+    selector: 'canvas.crt#terminal',
+    box: ANCHORS.monitor,
+    action: 'focus',
+    label: 'terminal',
+  },
+  {
+    id: 'keyboard',
+    selector: 'input.keyboard[wasd]',
+    box: ANCHORS.keyboard,
+    action: 'focus',
+    label: 'keyboard',
+    tagless: true,
+  },
+  {
+    id: 'pc',
+    selector: 'main.pc[turbo]',
+    box: ANCHORS.pc,
+    action: 'neofetch',
+    label: 'system info',
+  },
+  ...PROJECTS.slice(0, ANCHORS.boxes.length).map((project, index) => ({
+    id: `box-${project.id}`,
+    selector: `article.set#${project.setNumber}`,
+    box: ANCHORS.boxes[index],
+    action: `open ${project.id}`,
+    label: project.title,
+  })),
+  {
+    id: 'lamp',
+    selector: 'button.lamp[aria-pressed]',
+    box: {
+      x: [ANCHORS.lampBase.x[0], ANCHORS.lampShade.x[1]],
+      y: [1, ANCHORS.lampShade.y[1]],
+      z: [ANCHORS.lampShade.z[0], ANCHORS.lampBase.z[1]],
+    },
+    action: 'lamp',
+    label: 'lamp',
+  },
+  {
+    id: 'duck',
+    selector: 'aside.rubber-duck',
+    box: ANCHORS.duck,
+    action: 'duck',
+    label: 'rubber duck',
+  },
+  {
+    id: 'phone',
+    selector: 'a.phone[href^="tel:hi"]',
+    box: ANCHORS.phone,
+    action: 'npm run contact',
+    label: 'say hi',
+  },
+  {
+    id: 'mug',
+    selector: 'div.mug.coffee--hot',
+    box: ANCHORS.mug,
+    action: 'coffee',
+    label: 'coffee',
+  },
+  {
+    id: 'cactus',
+    selector: 'div.cactus[needs-water=false]',
+    box: ANCHORS.cactus,
+    action: 'water',
+    label: 'cactus',
+  },
+  {
+    id: 'cube',
+    selector: 'div.cube[solved=false]',
+    box: ANCHORS.cube,
+    action: 'cube',
+    label: 'cube',
+  },
+  {
+    id: 'cassettes',
+    selector: 'audio.mixtape',
+    box: ANCHORS.cassettes,
+    action: 'play',
+    label: 'mixtape',
+  },
+  {
+    id: 'floppies',
+    selector: 'ul.floppies',
+    box: ANCHORS.floppies,
+    action: 'projects',
+    label: 'all projects',
+  },
+  { id: 'cork', selector: 'ol.todo', box: ANCHORS.cork, action: 'todo', label: 'to-do list' },
+  {
+    id: 'window',
+    selector: 'div.window[night]',
+    box: ANCHORS.window,
+    action: 'weather',
+    label: 'window',
+  },
+  {
+    id: 'sandbox',
+    selector: 'section.plate[contenteditable]',
+    box: { ...ANCHORS.sandbox, y: [ANCHORS.sandbox.y[0], ANCHORS.sandbox.y[1] + 3] },
+    action: 'build',
+    label: 'build here',
+  },
+];
+
+/** The room's bounds, for the stage's lights. */
+const DESK_BOUNDS = new Box3(new Vector3(-BOARD / 2, 0, -2), new Vector3(BOARD / 2, 26, BOARD / 2));
+
+/**
+ * The screen: inside the bezel, a little behind its face. The glass bricks sit a stud further
+ * back, but a picture that deep shows the hollow underside of the bezel's top bar above it.
+ */
+const SCREEN_DEPTH = 0.7;
+const SCREEN = (() => {
+  const box = sceneBox(ANCHORS.screen);
+  const z = box.max.z + SCREEN_DEPTH;
+  const min = new Vector3(box.min.x + 0.02, box.min.y + 0.02, z);
+  const max = new Vector3(box.max.x - 0.02, box.max.y - 0.02, z);
+  return { min, max, center: min.clone().add(max).multiplyScalar(0.5), size: max.clone().sub(min) };
+})();
+
+export type View = 'desk' | 'screen' | 'build' | 'sandbox';
+
+/**
+ * Where the camera stands for each view, fitted to the viewport's shape. `build` is the overview
+ * from further out and swung round to the left, turning toward the usual angle as `swing` goes
+ * from 0 to 1 while the desk is built.
+ */
+function cameraPose(view: View, aspect: number, fov: number, swing = 1) {
+  const half = (fov * Math.PI) / 360;
+  const across = Math.atan(Math.tan(half) * aspect);
+  if (view === 'screen') {
+    const fit = Math.max(SCREEN.size.x / 2 / Math.tan(across), SCREEN.size.y / 2 / Math.tan(half));
+    const distance = fit * 1.18 + 0.4;
+    return {
+      target: SCREEN.center.clone(),
+      position: SCREEN.center.clone().add(new Vector3(0, 0.3, distance)),
+    };
+  }
+  if (view === 'sandbox') {
+    // Steeply from above and the front: over the pile of boxes, onto the plate.
+    const plate = sceneBox(ANCHORS.sandbox);
+    const target = new Vector3(
+      (plate.min.x + plate.max.x) / 2,
+      plate.max.y + 1.2,
+      (plate.min.z + plate.max.z) / 2 + 0.5,
+    );
+    const fit = Math.max(12 / Math.tan(across), 9 / Math.tan(half));
+    const direction = new Vector3(0.22, 1.45, 1).normalize();
+    return { target, position: target.clone().add(direction.multiplyScalar(fit)) };
+  }
+  // The overview: a little from the right and above, the whole room in frame. A portrait
+  // screen crops the room's ends to keep the monitor big enough to read.
+  const portrait = aspect < 1;
+  const target = portrait ? new Vector3(-3, 9.5, 13) : new Vector3(0, 11, 11);
+  const fit = portrait
+    ? Math.max(12.5 / Math.tan(across), 10 / Math.tan(half))
+    : Math.max(33 / Math.tan(across), 19 / Math.tan(half));
+  const direction = new Vector3(0.28, 0.42, 1).normalize();
+  if (view === 'build') {
+    const eased = 1 - (1 - swing) ** 2;
+    direction.applyAxisAngle(new Vector3(0, 1, 0), -0.75 * (1 - eased));
+    direction.y += 0.12 * (1 - eased);
+    return { target, position: target.clone().add(direction.multiplyScalar(fit * 1.12)) };
+  }
+  return { target, position: target.clone().add(direction.multiplyScalar(fit)) };
+}
+
+/** How the intro builds the desk: a step lands every so often, each piece dropping into place. */
+const BUILD = { seconds: 2.8, drop: 0.32, dropPlates: 14 };
+
+/** Shared with the camera while the desk builds: how far along it is, from 0 to 1. */
+export interface BuildProgress {
+  done: number;
+  /** Set to finish at once: someone clicked or typed. */
+  skip: boolean;
+}
+
+/** Pieces drawn on their own, so they can move: the loose things on the desk. */
+const MOVING_PIECES = new Set(MOVERS.flatMap((mover) => mover.pieces));
+
+/** A loose thing on the desk, in a group that turns and lifts about its pivot. */
+export interface MoverRig extends Mover {
+  group: Group;
+  batch: LDrawBatch;
+  /** Where the group stands at rest: its base centre, or its middle for things that flip. */
+  pivot: Vector3;
+}
+
+function useMoverRigs(cache: LookCache) {
+  const rigs = useMemo(
+    () =>
+      MOVERS.map((mover): MoverRig => {
+        const box = sceneBox(mover.box);
+        const middle = mover.id === 'cassettes' ? (box.max.y - box.min.y) / 2 : 0;
+        const pivot = new Vector3(
+          (box.min.x + box.max.x) / 2,
+          box.min.y + middle,
+          (box.min.z + box.max.z) / 2,
+        );
+        const group = new Group();
+        group.position.copy(pivot);
+        const batch = new LDrawBatch(undefined, { cullEach: false, cache });
+        batch.object.position.copy(pivot).negate();
+        group.add(batch.object);
+        return { ...mover, group, batch, pivot };
+      }),
+    [cache],
+  );
+  useEffect(() => () => rigs.forEach((rig) => rig.batch.dispose()), [rigs]);
+  return rigs;
+}
+
+function DeskBricks({
+  models,
+  building,
+  progress,
+  onBuilt,
+  motion,
+  idle,
+  rigs,
+  cache,
+}: {
+  models: Record<string, ThreeGroup>;
+  /** How the things you can click move; null when motion is reduced. */
+  motion: DeskMotion | null;
+  /** Nothing else is going on, so something on the desk may stir now and then. */
+  idle: boolean;
+  /** Builds the desk step by step instead of showing it whole. */
+  building: boolean;
+  progress: BuildProgress;
+  onBuilt: () => void;
+  rigs: readonly MoverRig[];
+  cache: LookCache;
+}) {
+  const [batch] = useState(() => new LDrawBatch(undefined, { solidGround: true, cache }));
+  const shadows = useThree((state) => state.gl.shadowMap);
+  const entries = useMemo(
+    () => DESK_BRICKS.map((brick) => ({ brick, model: models[brick.partId] })),
+    [models],
+  );
+  const castShadows = useCallback((object: Object3D) => {
+    object.traverse((child) => {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    });
+  }, []);
+  const draw = useCallback(
+    (shown: typeof entries) => {
+      batch.update(shown, BOARD);
+      castShadows(batch.object);
+    },
+    [batch, castShadows],
+  );
+  /** The desk standing: the room in one batch, each loose thing in its own. */
+  const stand = useCallback(() => {
+    draw(entries.filter((_, index) => !MOVING_PIECES.has(index)));
+    for (const rig of rigs) {
+      rig.batch.update(
+        rig.pieces.map((index) => entries[index]),
+        BOARD,
+      );
+      castShadows(rig.group);
+    }
+  }, [draw, entries, rigs, castShadows]);
+  // The whole desk at once, when it isn't being built.
+  useLayoutEffect(() => {
+    if (building) return;
+    stand();
+    shadows.needsUpdate = true;
+  }, [stand, shadows, building]);
+  const steps = useMemo(() => (building ? planBuildSteps() : []), [building]);
+  // Build time, which counts at most a thirtieth of a second a frame: a slow first frame (shaders
+  // compiling) or a slow machine slows the build down rather than skipping most of it.
+  const time = useRef(0);
+  const finished = useRef(false);
+  const frame = useRef(0);
+  /** How many steps have landed, each with a click of studs. */
+  const landed = useRef(0);
+  useFrame((_, delta) => {
+    if (!building || finished.current) return;
+    if (frame.current > 0) time.current += Math.min(delta, 1 / 30);
+    const elapsed = progress.skip ? Infinity : time.current;
+    const interval = (BUILD.seconds - BUILD.drop) / Math.max(1, steps.length - 1);
+    const shown: typeof entries = [];
+    steps.forEach((step, index) => {
+      const age = elapsed - index * interval;
+      if (age < 0) return;
+      const landing = Math.min(1, age / BUILD.drop);
+      // Falls fast and settles: out of the sky, easing into its studs.
+      const lift = BUILD.dropPlates * (1 - landing) ** 3;
+      for (const at of step) {
+        const entry = entries[at];
+        shown.push(
+          lift > 0.01 ? { ...entry, brick: { ...entry.brick, y: entry.brick.y + lift } } : entry,
+        );
+      }
+    });
+    progress.done = Math.min(1, elapsed / BUILD.seconds);
+    // A step clicks home as it lands; skipping to the end lands the rest in silence.
+    const settled = Math.floor((elapsed - BUILD.drop) / interval) + 1;
+    if (!progress.skip && settled > landed.current && landed.current < steps.length)
+      sound.play('click', { gain: 0.7 });
+    landed.current = Math.max(landed.current, Math.min(settled, steps.length));
+    const done = elapsed >= (steps.length - 1) * interval + BUILD.drop;
+    if (done) stand();
+    else draw(shown);
+    // The shadows are redrawn now and then while it builds, and once it stands.
+    if (done || frame.current++ % 6 === 0) shadows.needsUpdate = true;
+    if (done) {
+      finished.current = true;
+      progress.done = 1;
+      onBuilt();
+    }
+  });
+  // Once it stands: each loose thing to its pose. Only group transforms change, so this is cheap;
+  // the shadows follow every other frame while anything moves, and once more as it settles.
+  const moving = useRef(0);
+  useFrame(({ clock }, delta) => {
+    if (!motion || (building && !finished.current)) return;
+    if (!motion.update(clock.elapsedTime, Math.min(delta, 0.1), idle)) return;
+    for (const rig of rigs) {
+      const pose = motion.poses.get(rig.id) ?? REST;
+      rig.group.position.set(rig.pivot.x + pose.x, rig.pivot.y + pose.y, rig.pivot.z + pose.z);
+      rig.group.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ');
+      // Squashed down, it spreads a little, keeping its volume.
+      const spread = 1 / Math.sqrt(pose.squash);
+      rig.group.scale.set(spread, pose.squash, spread);
+    }
+    if (!motion.moving() || moving.current++ % 2 === 0) shadows.needsUpdate = true;
+  });
+  useEffect(() => () => batch.dispose(), [batch]);
+  return (
+    <group>
+      <primitive object={batch.object} dispose={null} />
+      {rigs.map((rig) => (
+        <primitive key={rig.id} object={rig.group} dispose={null} />
+      ))}
+    </group>
+  );
+}
+
+/** How long the CRT takes to warm up: a bright line that opens into the picture. */
+const POWER_ON_SECONDS = 0.7;
+
+/** How long the figure takes to drop onto the desk, and the box art to fade in, once it stands. */
+const DROP_IN_SECONDS = 0.45;
+
+/** Masks a drawn screen to a band opening from the middle, with a glowing line along it. */
+function drawPowerOn(context: CanvasRenderingContext2D, progress: number) {
+  const { width, height } = context.canvas;
+  // The line holds for a moment, then the picture opens up and down from it.
+  const open = Math.max(0, (progress - 0.25) / 0.75);
+  const band = Math.max(2, height * open * open * (3 - 2 * open));
+  const top = (height - band) / 2;
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, width, top);
+  context.fillRect(0, top + band, width, height - top - band);
+  const glow = 1 - open;
+  const line = context.createLinearGradient(0, 0, width, 0);
+  line.addColorStop(0, 'rgba(255, 220, 150, 0)');
+  line.addColorStop(0.5, `rgba(255, 236, 200, ${0.9 * glow})`);
+  line.addColorStop(1, 'rgba(255, 220, 150, 0)');
+  context.fillStyle = line;
+  context.fillRect(0, height / 2 - 3, width, 6);
+}
+
+function Screen({
+  terminal,
+  focused,
+  booted,
+  shown,
+  motion,
+  onTerminal,
+}: {
+  terminal: Terminal;
+  focused: boolean;
+  booted: boolean;
+  motion: DeskMotion | null;
+  /** What picking a project on the screen asks of the page. */
+  onTerminal: (effects: Effect[]) => void;
+  /** The desk stands; until then the screen is hidden and its glow dark. */
+  shown: boolean;
+}) {
+  const { canvas, texture, material } = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.height = 840;
+    canvas.width = Math.round((840 * SCREEN.size.x) / SCREEN.size.y);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 8;
+    const material = new MeshBasicMaterial({ map: texture, toneMapped: false });
+    return { canvas, texture, material };
+  }, []);
+  const drawn = useRef('');
+  /** The picker's rows as last drawn, for the pointer. */
+  const hits = useRef<ScreenHit[]>([]);
+  const hitUnder = (event: ThreeEvent<PointerEvent | MouseEvent>) =>
+    event.uv
+      ? hitAt(hits.current, event.uv.x * canvas.width, (1 - event.uv.y) * canvas.height)
+      : undefined;
+  const poweredAt = useRef<number | null>(null);
+  useFrame(({ clock }) => {
+    const context = canvas.getContext('2d')!;
+    if (!booted) {
+      if (drawn.current === 'off') return;
+      drawn.current = 'off';
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      texture.needsUpdate = true;
+      return;
+    }
+    if (poweredAt.current === null) {
+      poweredAt.current = clock.elapsedTime;
+      sound.play('crt');
+    }
+    const warming = (clock.elapsedTime - poweredAt.current) / POWER_ON_SECONDS;
+    const blink = Math.floor(clock.elapsedTime * 1.8) % 2 === 0;
+    const key = `${terminal.version}:${blink}:${focused}:${warming < 1 ? warming : 'on'}`;
+    if (key === drawn.current) return;
+    drawn.current = key;
+    hits.current = drawTerminal(context, terminal, { focused, blink });
+    if (warming < 1) drawPowerOn(context, warming);
+    texture.needsUpdate = true;
+  });
+  // The glow it throws on the desk brightens while the monitor is pointed at.
+  const glow = useRef<PointLight>(null);
+  useFrame((_, delta) => {
+    const light = glow.current;
+    if (!light) return;
+    const target = shown ? (focused ? 26 : 18) + (motion?.hovered === 'monitor' ? 14 : 0) : 0;
+    light.intensity += (target - light.intensity) * (1 - Math.exp(-delta * 10));
+  });
+  useEffect(
+    () => () => {
+      texture.dispose();
+      material.dispose();
+    },
+    [texture, material],
+  );
+  return (
+    <group>
+      <mesh
+        position={SCREEN.center}
+        material={material}
+        visible={shown}
+        // The picker's rows, the glowing words and the bar answer the pointer: pointing lights
+        // one up, a click runs it.
+        onPointerMove={(event) => {
+          const hit = hitUnder(event);
+          document.body.style.cursor = hit ? 'pointer' : '';
+          terminal.hover(hit?.action ?? null);
+          if (hit?.index !== undefined) terminal.highlight(hit.index);
+        }}
+        onPointerOut={() => {
+          document.body.style.cursor = '';
+          terminal.hover(null);
+        }}
+        onClick={(event) => {
+          const hit = hitUnder(event);
+          if (!hit) return;
+          event.stopPropagation();
+          if (hit.index !== undefined) onTerminal(terminal.pick(hit.index));
+          else if (hit.action) onTerminal(terminal.act(hit.action));
+        }}
+      >
+        <planeGeometry args={[SCREEN.size.x, SCREEN.size.y]} />
+      </mesh>
+      {/* The amber glow the screen throws onto the keyboard and the desk. */}
+      <pointLight
+        ref={glow}
+        position={[SCREEN.center.x, SCREEN.center.y - 1, SCREEN.center.z + 3]}
+        color="#ffb04a"
+        intensity={0}
+        distance={22}
+        decay={1.6}
+      />
+    </group>
+  );
+}
+
+function BoxArt({ rigs }: { rigs: readonly MoverRig[] }) {
+  const meshes = useRef<(Mesh | null)[]>([]);
+  const faces = useMemo(
+    () =>
+      ANCHORS.boxes.map((slot, index) => {
+        const project = PROJECTS[index];
+        const box = sceneBox(slot);
+        const width = box.max.x - box.min.x - 0.3;
+        const height = box.max.y - box.min.y - 0.25;
+        const canvas = document.createElement('canvas');
+        canvas.height = 256;
+        canvas.width = Math.round((256 * width) / height);
+        if (project) drawBoxArt(canvas, project, ANCHORS.boxColors[index]);
+        const texture = new CanvasTexture(canvas);
+        texture.colorSpace = SRGBColorSpace;
+        texture.anisotropy = 8;
+        return {
+          key: slot.x.join() + slot.y.join(),
+          // Fades in as the build finishes, rather than appearing at once.
+          material: new MeshBasicMaterial({ map: texture, transparent: true, opacity: 0 }),
+          texture,
+          width,
+          height,
+          position: new Vector3(
+            (box.min.x + box.max.x) / 2,
+            (box.min.y + box.max.y) / 2 - 0.04,
+            box.max.z + 0.012,
+          ),
+          show: !!project,
+        };
+      }),
+    [],
+  );
+  // The art rides along with its box: the box's group's move, applied to where it sits at rest.
+  const shownAt = useRef<number | null>(null);
+  const local = useMemo(() => new Vector3(), []);
+  useFrame(({ clock }) => {
+    shownAt.current ??= clock.elapsedTime;
+    const opacity = Math.min(1, (clock.elapsedTime - shownAt.current) / DROP_IN_SECONDS);
+    for (const face of faces) face.material.opacity = opacity;
+    faces.forEach((face, index) => {
+      const rig = rigs.find((entry) => entry.id === BOX_IDS[index]);
+      const mesh = meshes.current[index];
+      if (!rig || !mesh) return;
+      rig.group.updateMatrix();
+      mesh.position.copy(local.copy(face.position).sub(rig.pivot).applyMatrix4(rig.group.matrix));
+      mesh.quaternion.copy(rig.group.quaternion);
+      mesh.scale.copy(rig.group.scale);
+    });
+  });
+  useEffect(
+    () => () =>
+      faces.forEach((face) => {
+        face.texture.dispose();
+        face.material.dispose();
+      }),
+    [faces],
+  );
+  return (
+    <>
+      {faces.map((face, index) =>
+        face.show ? (
+          <mesh
+            key={face.key}
+            ref={(mesh) => {
+              meshes.current[index] = mesh;
+            }}
+            position={face.position}
+            material={face.material}
+          >
+            <planeGeometry args={[face.width, face.height]} />
+          </mesh>
+        ) : null,
+      )}
+    </>
+  );
+}
+
+/** A night sky with a moon and a skyline, outside the window. */
+/** A flash of lightning, `t` seconds after the window is clicked: two strikes, 0 to 1. */
+function lightning(t: number) {
+  if (t < 0 || t > 0.7) return 0;
+  const strike = (at: number, length: number) =>
+    t >= at && t < at + length ? 1 - (t - at) / length : 0;
+  return Math.max(strike(0, 0.12), 0.7 * strike(0.22, 0.08), strike(0.34, 0.3));
+}
+
+function WindowSky({ shown, motion }: { shown: boolean; motion: DeskMotion | null }) {
+  const { material, position, width, height } = useMemo(() => {
+    const box = sceneBox(ANCHORS.window);
+    const width = box.max.z - box.min.z;
+    const height = box.max.y - box.min.y;
+    const canvas = document.createElement('canvas');
+    canvas.height = 256;
+    canvas.width = Math.round((256 * width) / height);
+    drawNightSky(canvas);
+    const texture = new CanvasTexture(canvas);
+    texture.colorSpace = SRGBColorSpace;
+    return {
+      material: new MeshBasicMaterial({ map: texture, toneMapped: false }),
+      position: new Vector3(
+        box.min.x - 0.6,
+        (box.min.y + box.max.y) / 2,
+        (box.min.z + box.max.z) / 2,
+      ),
+      width,
+      height,
+    };
+  }, []);
+  useEffect(() => () => material.dispose(), [material]);
+  // Clicked, it storms for a moment: the sky and its light flash.
+  const moon = useRef<PointLight>(null);
+  useFrame(({ clock }) => {
+    const at = motion?.flashes.get('window');
+    const flash = at === undefined ? 0 : lightning(clock.elapsedTime - at);
+    material.color.setScalar(1 + 2.5 * flash);
+    if (moon.current) moon.current.intensity = shown ? 10 + 140 * flash : 0;
+  });
+  return (
+    <group>
+      <mesh position={position} rotation={[0, Math.PI / 2, 0]} material={material} visible={shown}>
+        <planeGeometry args={[width + 1.5, height + 1.5]} />
+      </mesh>
+      {/* Moonlight through the glass. */}
+      <pointLight
+        ref={moon}
+        position={[position.x + 1.5, position.y + 1, position.z]}
+        color="#9fb8ff"
+        intensity={0}
+        distance={16}
+        decay={1.5}
+      />
+    </group>
+  );
+}
+
+const SHADE = sceneBox(ANCHORS.lampShade);
+/** The bulb hangs under the end of the arm, beneath the dome. */
+const BULB = new Vector3(
+  (SHADE.min.x + SHADE.max.x) / 2,
+  SHADE.min.y - 0.45,
+  (SHADE.min.z + SHADE.max.z) / 2,
+);
+
+function Lamp({ on, shown }: { on: boolean; shown: boolean }) {
+  const { x, z } = BULB;
+  const shade = SHADE;
+  const { light, target } = useMemo(() => {
+    const light = new SpotLight('#ffd7a0', 0, 0, 0.75, 0.6, 1.2);
+    const target = new Object3D();
+    light.castShadow = true;
+    // The lamp's shadows end before the floor past the board's edge. The floor's shadow catcher
+    // darkens wherever any shadowing light is blocked, and the board blocks the lamp from all of
+    // it: without this, a dark smear lies in front of the desk, lamp on or off. (With no
+    // `distance`, the shadow camera keeps this `far`.)
+    const edge = Math.min(
+      BULB.x + BOARD / 2,
+      BOARD / 2 - BULB.x,
+      BULB.z + BOARD / 2,
+      BOARD / 2 - BULB.z,
+    );
+    light.shadow.camera.far = Math.hypot(edge, BULB.y) - 0.3;
+    light.shadow.mapSize.set(1024, 1024);
+    light.shadow.bias = -0.0004;
+    light.target = target;
+    return { light, target };
+  }, []);
+  const glow = useMemo(
+    () => new MeshBasicMaterial({ color: new Color(6, 4.6, 2.8), toneMapped: false }),
+    [],
+  );
+  const shadows = useThree((state) => state.gl.shadowMap);
+  useEffect(() => {
+    glow.color.set(on ? new Color(6, 4.6, 2.8) : new Color(0.08, 0.07, 0.06));
+    shadows.needsUpdate = true;
+  }, [on, glow, shadows]);
+  // The light warms up and dies down rather than snapping, when switched and as the desk lands;
+  // switched on, the bulb flickers before it holds.
+  const switchedOn = useRef<number | null>(null);
+  const wasOn = useRef(on);
+  useFrame(({ clock }, delta) => {
+    if (on && !wasOn.current) switchedOn.current = clock.elapsedTime;
+    wasOn.current = on;
+    const since = switchedOn.current === null ? Infinity : clock.elapsedTime - switchedOn.current;
+    const flicker = since < 0.45 ? [1, 0.1, 0.8, 0.2, 1, 0.5, 1][Math.floor(since / 0.065)] : 1;
+    const target = on && shown ? 90 * flicker : 0;
+    // A flicker is sharp; otherwise it eases.
+    if (since < 0.45) light.intensity = target;
+    else light.intensity += (target - light.intensity) * (1 - Math.exp(-delta * 9));
+    if (Math.abs(target - light.intensity) < 0.05) light.intensity = target;
+  });
+  return (
+    <group>
+      {/* The bulb hangs under the end of the arm, beneath the dome. */}
+      <primitive object={light} position={BULB} />
+      <primitive object={target} position={[x + 6, 0.8, z + 4]} />
+      <mesh
+        position={[x, shade.min.y - 0.42, z]}
+        rotation={[Math.PI / 2, 0, 0]}
+        material={glow}
+        visible={shown}
+      >
+        <circleGeometry args={[0.7, 24]} />
+      </mesh>
+    </group>
+  );
+}
+
+function Figure({ models, waving }: { models: Record<string, ThreeGroup>; waving: boolean }) {
+  const rig = useMemo(() => assembleMinifig(models, OUTFIT), [models]);
+  useEffect(() => {
+    rig.root.visible = true;
+    rig.root.traverse((object) => {
+      object.castShadow = true;
+    });
+  }, [rig]);
+  const { x, y, z } = ANCHORS.figure;
+  // It stands on the desk's veneer, a plate above the studs the anchor names.
+  const at = scenePoint(x + 0.5, y + 1, z + 0.5);
+  // It drops onto the desk as the build finishes, like the last piece.
+  const arrived = useRef<number | null>(null);
+  useFrame(({ clock, pointer }) => {
+    arrived.current ??= clock.elapsedTime;
+    const t = Math.min(1, (clock.elapsedTime - arrived.current) / DROP_IN_SECONDS);
+    rig.root.position.y = at.y + 3 * (1 - t) ** 3;
+    poseMinifig(rig, {
+      stride: 0,
+      moved: 0,
+      grounded: true,
+      time: clock.elapsedTime,
+      waving,
+      // The figure keeps an eye on the pointer.
+      look: Math.max(-0.7, Math.min(0.7, -pointer.x * 0.9)),
+    });
+  });
+  // Facing the camera, a little turned toward the keyboard.
+  return (
+    <primitive
+      object={rig.root}
+      position={[at.x, at.y + 3, at.z]}
+      rotation={[0, Math.PI - 0.35, 0]}
+    />
+  );
+}
+
+/** Invisible boxes over the things on the desk, which catch the pointer. */
+function Hotspots({
+  onHover,
+  onPick,
+}: {
+  onHover: (hotspot: Hotspot | null, event?: ThreeEvent<PointerEvent>) => void;
+  onPick: (hotspot: Hotspot) => void;
+}) {
+  const material = useMemo(
+    () =>
+      new MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        colorWrite: false,
+      }),
+    [],
+  );
+  return (
+    <>
+      {HOTSPOTS.map((hotspot) => {
+        const box = sceneBox(hotspot.box);
+        const size = box.getSize(new Vector3()).addScalar(0.1);
+        return (
+          <mesh
+            key={hotspot.id}
+            position={box.getCenter(new Vector3())}
+            material={material}
+            onPointerOver={(event) => {
+              event.stopPropagation();
+              onHover(hotspot, event);
+            }}
+            onPointerMove={(event) => {
+              event.stopPropagation();
+              onHover(hotspot, event);
+            }}
+            onPointerOut={() => onHover(null)}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPick(hotspot);
+            }}
+          >
+            <boxGeometry args={[size.x, size.y, size.z]} />
+          </mesh>
+        );
+      })}
+    </>
+  );
+}
+
+/** Eases the camera to the view's pose, with a little parallax from the pointer. */
+function CameraRig({ view, progress }: { view: View; progress: BuildProgress }) {
+  const camera = useThree((state) => state.camera) as PerspectiveCamera;
+  const size = useThree((state) => state.size);
+  const look = useRef(new Vector3());
+  const placed = useRef(false);
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  useFrame(({ pointer }, delta) => {
+    const pose = cameraPose(view, size.width / Math.max(size.height, 1), camera.fov, progress.done);
+    const sway = reduced ? 0 : view === 'screen' ? 0.25 : 1.2;
+    pose.position.x += pointer.x * sway;
+    pose.position.y += pointer.y * sway * 0.5;
+    const ease = placed.current && !reduced ? 1 - Math.exp(-delta * 2.4) : 1;
+    placed.current = true;
+    camera.position.lerp(pose.position, ease);
+    look.current.lerp(pose.target, ease);
+    camera.lookAt(look.current);
+  });
+  return null;
+}
+
+/** Counts frames and draw calls for the stats panel. */
+function PerfProbe({ stats }: { stats: PerfStats }) {
+  const gl = useThree((state) => state.gl);
+  const frames = useRef({ count: 0, since: 0 });
+  useFrame(() => {
+    const now = performance.now();
+    if (!frames.current.since) frames.current.since = now;
+    frames.current.count++;
+    if (now - frames.current.since >= 500) {
+      stats.fps = Math.round((frames.current.count * 1000) / (now - frames.current.since));
+      frames.current = { count: 0, since: now };
+    }
+    // The composer draws in several passes; count the whole frame, not its last pass.
+    gl.info.autoReset = false;
+    stats.calls = gl.info.render.calls;
+    stats.triangles = gl.info.render.triangles;
+    gl.info.reset();
+  });
+  return null;
+}
+
+export function DeskScene({
+  building,
+  built,
+  progress,
+  onBuilt,
+  booted,
+  onFirstFrame,
+  models,
+  terminal,
+  focused,
+  view,
+  lamp,
+  waving,
+  stats,
+  onHover,
+  onPick,
+  onTerminal,
+  sandbox,
+}: {
+  models: Record<string, ThreeGroup>;
+  terminal: Terminal;
+  /** The visitor's bricks on the plate, and what they hold. */
+  sandbox: SandboxControls;
+  focused: boolean;
+  view: View;
+  lamp: boolean;
+  waving: boolean;
+  stats: PerfStats;
+  onHover: (hotspot: Hotspot | null, event?: ThreeEvent<PointerEvent>) => void;
+  onPick: (hotspot: Hotspot) => void;
+  /** What the terminal asks of the page when a project is picked on the screen. */
+  onTerminal: (effects: Effect[]) => void;
+  /** The splash is gone: the CRT powers on. */
+  booted: boolean;
+  /** Called once the desk has been drawn for the first time. */
+  onFirstFrame: () => void;
+  /** The intro builds the desk step by step. */
+  building: boolean;
+  /** The desk stands: the screen, box art, sky, lamp and figure appear. */
+  built: boolean;
+  progress: BuildProgress;
+  onBuilt: () => void;
+}) {
+  const root = useRef<Group>(null);
+  const first = useRef(true);
+  const motion = useMemo(
+    () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? null : new DeskMotion()),
+    [],
+  );
+  const clock = useThree((state) => state.clock);
+  // One cache of baked parts for the room's batch and each loose thing's.
+  const cache = useMemo(() => new LookCache(), []);
+  const rigs = useMoverRigs(cache);
+  // Once it stands, every material is compiled in the background. Three compiles a shader the
+  // first time it draws it, and some only show when a thing tips over (the cassettes' hollow
+  // undersides): compiled then, they stall the page for half a second mid-trick.
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    if (built) void gl.compileAsync(scene, camera);
+  }, [built, gl, scene, camera]);
+  // Leaving the desk takes the pointer off whatever it was on.
+  useEffect(() => {
+    if (view !== 'desk') motion?.hover(null, clock.elapsedTime);
+  }, [view, motion, clock]);
+  useFrame(() => {
+    if (!first.current) return;
+    first.current = false;
+    // Wait one more frame, so the bricks are on screen before the splash fades.
+    requestAnimationFrame(() => onFirstFrame());
+  });
+  return (
+    <>
+      <CinematicStage mood={lamp ? 'studio' : 'night'} bounds={DESK_BOUNDS} walking smaa keepDpr />
+      <group ref={root}>
+        <DeskBricks
+          models={models}
+          building={building}
+          progress={progress}
+          onBuilt={onBuilt}
+          motion={motion}
+          idle={booted && view === 'desk'}
+          rigs={rigs}
+          cache={cache}
+        />
+        {/* The lights are there from the start, dark until the desk stands: adding a light
+            later recompiles every material, a stutter just as the build lands. */}
+        <Screen
+          terminal={terminal}
+          focused={focused}
+          booted={booted}
+          shown={built}
+          motion={motion}
+          onTerminal={onTerminal}
+        />
+        <WindowSky shown={built} motion={motion} />
+        <Lamp on={lamp} shown={built} />
+        {built && (
+          <>
+            <BoxArt rigs={rigs} />
+            <Figure models={models} waving={waving} />
+            <SandboxLayer
+              controls={sandbox}
+              models={models}
+              cache={cache}
+              active={view === 'sandbox'}
+            />
+            {/* Only on the desk: zoomed in, the screen is just the terminal. */}
+            {view === 'desk' && (
+              <Hotspots
+                onHover={(hotspot, event) => {
+                  motion?.hover(hotspot?.id ?? null, clock.elapsedTime);
+                  onHover(hotspot, event);
+                }}
+                onPick={(hotspot) => {
+                  motion?.pick(hotspot.id, clock.elapsedTime);
+                  onPick(hotspot);
+                }}
+              />
+            )}
+          </>
+        )}
+      </group>
+      <CameraRig view={view} progress={progress} />
+      <PerfProbe stats={stats} />
+    </>
+  );
+}

@@ -17,6 +17,7 @@ Import by module, e.g. `import { loadLDrawPart } from '@brick-workshop/render/ld
 | `scene-frame`                                    | The scene's coordinates (see below) and how to frame a build.                                                                      |
 | `loader`, `fullscreen`, `scene-debug`            | The loading card, the fullscreen button and the debug overlay.                                                                     |
 | `splash`, `splash-plugin`                        | The boot splash that appears before the app has loaded.                                                                            |
+| `ldraw-bake-plugin`, `ldraw-baked`               | Parses an app's parts at build time and ships them as one gzipped bundle (`useLDrawLibrary`'s `baked` option).                     |
 | `part-thumbnails`                                | `usePartThumbnail`: part pictures for the part pickers.                                                                            |
 | `minifig-parts`, `animal-parts`, `vehicle-parts` | The LDraw parts of the figures, animals and vehicles.                                                                              |
 
@@ -38,7 +39,10 @@ plugins: [
 `ldrawLibraryPlugin` indexes the library and packages only the parts the app can use, with
 their attribution and licences, so a static deploy needs no library at runtime. The figure,
 animal and vehicle parts are not building parts, but they are listed here so the plugin ships them too.
-The page side of the splash is `setSplashMessage` and `dismissSplash` from `splash`.
+The splash drops the app's name in as lettered bricks. `variant: 'minimal'` swaps it for a
+quiet one (a small brick mark, the name, a hairline bar and a status line), with an optional
+`font`, `accent` colour and blinking `cursor`, as the portfolio's terminal-style splash uses. The
+page side is `setSplashMessage` and `dismissSplash` from `splash`.
 
 ## Scene coordinates
 

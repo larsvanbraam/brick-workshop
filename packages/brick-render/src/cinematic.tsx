@@ -36,6 +36,8 @@ export function CinematicStage({
   bounds,
   full = false,
   walking = false,
+  smaa,
+  keepDpr = false,
 }: {
   mood: CinematicMood;
   bounds: Box3 | null;
@@ -46,6 +48,10 @@ export function CinematicStage({
    * occlusion and no SMAA keep it at 60 frames a second. A saved screenshot still renders full.
    */
   walking?: boolean;
+  /** Smooths edges with SMAA; on unless `walking`, which can turn it back on with this. */
+  smaa?: boolean;
+  /** Leaves the pixel ratio to the Canvas's own `dpr` prop, for an app that sets it itself. */
+  keepDpr?: boolean;
 }) {
   const live = walking && !full;
   const settings = MOODS[mood];
@@ -53,6 +59,7 @@ export function CinematicStage({
   const rig = useMemo(() => createCinematicRig(mood, bounds), [mood, bounds]);
   useEffect(() => () => rig.dispose(), [rig]);
   useEffect(() => {
+    if (keepDpr) return;
     const ratio = window.devicePixelRatio || 1;
     setDpr(
       full
@@ -64,9 +71,9 @@ export function CinematicStage({
             live ? CINEMATIC_WALK_MAX_PIXELS : undefined,
           ),
     );
-  }, [full, live, size.width, size.height, setDpr]);
+  }, [keepDpr, full, live, size.width, size.height, setDpr]);
   // The workshop renders at the screen's ratio again once the stage closes.
-  useEffect(() => () => setDpr([1, 2]), [setDpr]);
+  useEffect(() => (keepDpr ? undefined : () => setDpr([1, 2])), [keepDpr, setDpr]);
   useEffect(() => {
     // The lights stand still, even on the turntable, which only moves the camera: the 4096²
     // shadow map is redrawn when the stage or the build changes rather than every frame.
@@ -99,7 +106,7 @@ export function CinematicStage({
         <Bloom mipmapBlur intensity={settings.bloom} {...BLOOM} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <Vignette offset={VIGNETTE_OFFSET} darkness={settings.vignette} />
-        {!live && <SMAA />}
+        {(smaa ?? !live) && <SMAA />}
       </EffectComposer>
     </>
   );

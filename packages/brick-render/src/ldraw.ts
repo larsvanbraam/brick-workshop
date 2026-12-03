@@ -5,6 +5,7 @@ import { LDrawConditionalLineMaterial } from 'three/addons/materials/LDrawCondit
 import { PARTS } from '@brick-workshop/engine';
 import type { LibraryCatalog } from './ldraw-library';
 import { COLOR_CONFIG, cloneLDrawModel } from './ldraw-materials';
+import { decodeBakedParts } from './ldraw-baked';
 import { ANIMAL_PARTS } from './animal-parts';
 import { MINIFIG_PARTS } from './minifig-parts';
 import { VEHICLE_PARTS } from './vehicle-parts';
@@ -114,9 +115,66 @@ async function loadSupportedModels(partIds: readonly string[]): Promise<Record<s
   return Object.fromEntries(entries);
 }
 
-export function loadLDrawModels(
+const pendingBaked = new Map<string, Promise<Record<string, Group>>>();
+
+/**
+ * Parts baked at build time (`ldrawBakePlugin`): an index naming the bundle, and the bundle,
+ * decoded without parsing any LDraw file. Loaded once per index URL.
+ */
+function loadBakedModels(indexUrl: string): Promise<Record<string, Group>> {
+  let pending = pendingBaked.get(indexUrl);
+  if (!pending) {
+    pending = (async () => {
+      const index = await fetch(indexUrl);
+      if (!index.ok || !index.headers.get('content-type')?.includes('application/json'))
+        throw new Error('No baked parts.');
+      const { file } = (await index.json()) as { file: string };
+      const bundle = await fetch(new URL(file, new URL(indexUrl, location.href)));
+      if (!bundle.ok || !bundle.body) throw new Error('The baked parts could not be read.');
+      const [buffer, loader] = await Promise.all([
+        // Shipped gzipped (see ldrawBakePlugin), whatever the host does with binary files.
+        new Response(bundle.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
+        (async () => {
+          const loader = new LDrawLoader();
+          loader.setConditionalLineMaterial(LDrawConditionalLineMaterial);
+          await loader.preloadMaterials(colorConfigUrl);
+          return loader;
+        })(),
+      ]);
+      const models = decodeBakedParts(buffer, loader);
+      for (const model of Object.values(models)) modelLoaders.set(model, loader);
+      return models;
+    })().catch((error: unknown) => {
+      pendingBaked.delete(indexUrl);
+      throw error;
+    });
+    pendingBaked.set(indexUrl, pending);
+  }
+  return pending;
+}
+
+export interface LoadOptions {
+  /**
+   * The index of parts baked at build time (see `ldrawBakePlugin`, usually `/ldraw/baked.json`).
+   * Parts in it load ready-made; any others, or all of them if it can't be read, are parsed.
+   */
+  baked?: string;
+}
+
+export async function loadLDrawModels(
   partIds: readonly string[] = PARTS.map((part) => part.id),
+  { baked }: LoadOptions = {},
 ): Promise<Record<string, Group>> {
+  if (baked) {
+    const models = await loadBakedModels(baked).catch(() => ({}) as Record<string, Group>);
+    for (const id of partIds)
+      if (models[id] && !pendingPartModels.has(id))
+        pendingPartModels.set(id, Promise.resolve(models[id]));
+  }
+  return loadParsedModels(partIds);
+}
+
+function loadParsedModels(partIds: readonly string[]): Promise<Record<string, Group>> {
   const ids = [...new Set(partIds)];
   const missing = ids.filter((id) => !pendingPartModels.has(id));
   const supported = missing.filter(
@@ -156,7 +214,11 @@ export function loadLDrawPart(id: string): Promise<Group> {
   return loadLDrawModels([id]).then((models) => models[id]);
 }
 
-export function useLDrawLibrary(requiredParts: readonly string[]): Library {
+export function useLDrawLibrary(
+  requiredParts: readonly string[],
+  options: LoadOptions = {},
+): Library {
+  const { baked } = options;
   // Keyed by the list's identity, so a caller that memoizes it pays for the sort once per change.
   const requiredKey = useMemo(() => [...new Set(requiredParts)].sort().join('\0'), [requiredParts]);
   const [library, setLibrary] = useState<Omit<Library, 'pending'> & { failed: readonly string[] }>({
@@ -170,7 +232,7 @@ export function useLDrawLibrary(requiredParts: readonly string[]): Library {
   useEffect(() => {
     let cancelled = false;
     const ids = requiredKey ? requiredKey.split('\0') : [];
-    loadLDrawModels(ids)
+    loadLDrawModels(ids, { baked })
       .then((models) => {
         if (cancelled) return;
         setLibrary((current) => ({
@@ -195,7 +257,7 @@ export function useLDrawLibrary(requiredParts: readonly string[]): Library {
     return () => {
       cancelled = true;
     };
-  }, [requiredKey]);
+  }, [requiredKey, baked]);
   const pending = useMemo(() => {
     if (settledKey === requiredKey || !requiredKey) return [];
     const failed = new Set(library.failed);

@@ -1,0 +1,526 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { useLDrawLibrary } from '@brick-workshop/render/ldraw';
+import {
+  CINEMATIC_MAX_PIXELS,
+  CINEMATIC_WALK_MAX_PIXELS,
+  getCinematicDpr,
+} from '@brick-workshop/render/cinematic-look';
+
+/** The parts baked at build time (vite.config.ts): the desk's, and the booklets' models'. */
+const BAKED_INDEX = '/ldraw/baked.json';
+const BOOKLET_INDEX = '/ldraw/booklets.json';
+const NO_PARTS: readonly string[] = [];
+import { dismissSplash, setSplashMessage } from '@brick-workshop/render/splash';
+import { PROJECTS } from './content.ts';
+import { DESK_ASSEMBLY, DESK_BRICKS, piecesIn } from './desk/scene-units.ts';
+import { Sandbox } from './desk/sandbox.ts';
+import { sound } from './audio/sfx.ts';
+import { navigate, parseRoute } from './route.ts';
+import { SandboxControls } from './view/SandboxLayer.tsx';
+import { SandboxPanel } from './view/SandboxPanel.tsx';
+import { Terminal } from './terminal/terminal.ts';
+import type { Effect } from './terminal/terminal.ts';
+import { TapeDeck } from './terminal/tape.ts';
+import { Booklet } from './view/Booklet.tsx';
+import { BOOKLET_PARTS, PARTS } from './desk/parts.ts';
+import { DeskScene } from './view/DeskScene.tsx';
+import type { BuildProgress, Hotspot, View } from './view/DeskScene.tsx';
+import { Plain } from './view/Plain.tsx';
+import { Stats } from './view/Stats.tsx';
+import type { PerfStats } from './view/Stats.tsx';
+
+const PARAMS = new URLSearchParams(location.search);
+/** What the link opened: a set's booklet, the plate to build on, or the desk. */
+const START = parseRoute(location.pathname);
+/** Where the intro settles: a link to the plate lands there. */
+const HOME: View = START.kind === 'build' ? 'sandbox' : 'desk';
+/** The mixtape the terminal's `play` puts in. */
+const tape = new TapeDeck();
+
+/**
+ * Pixel budgets for the desk, sharpest first. Rendering above 1x is what keeps brick edges clean
+ * on a retina screen (SMAA alone leaves them soft), so it starts sharp and steps down a budget
+ * whenever the frame rate stays under 55 for a few seconds.
+ */
+const PIXEL_BUDGETS = [CINEMATIC_MAX_PIXELS, 2_200_000, CINEMATIC_WALK_MAX_PIXELS];
+const SLOW_FPS = 55;
+const SLOW_SECONDS = 3;
+
+const windowSize = () => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio || 1 });
+
+/**
+ * The pixel ratio the desk renders at. It has to be the Canvas's own prop: the Canvas puts its prop
+ * back whenever the app re-renders, so a ratio set from inside the scene doesn't last.
+ */
+function useStageDpr(stats: PerfStats, watching: boolean) {
+  const [size, setSize] = useState(windowSize);
+  const [level, setLevel] = useState(0);
+  useEffect(() => {
+    const update = () => setSize(windowSize());
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+  useEffect(() => {
+    if (!watching || level >= PIXEL_BUDGETS.length - 1) return;
+    let slow = 0;
+    const timer = setInterval(() => {
+      // A hidden tab draws nothing, so its frame rate says nothing.
+      slow = !document.hidden && stats.fps > 0 && stats.fps < SLOW_FPS ? slow + 1 : 0;
+      if (slow >= SLOW_SECONDS) setLevel(level + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [watching, level, stats]);
+  return getCinematicDpr(size.width, size.height, size.ratio, PIXEL_BUDGETS[level]);
+}
+/** The opening move, unless motion is reduced or `?nointro` asks to skip it. */
+const INTRO = !PARAMS.has('nointro') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const BUILT_KEY = 'portfolio-desk-built-v1';
+function hasSeenBuild() {
+  try {
+    return localStorage.getItem(BUILT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+/**
+ * On a first visit the desk builds itself, brick by brick; later visits get the quick intro.
+ * `?build` shows the build again.
+ */
+const BUILD_INTRO = INTRO && (PARAMS.has('build') || !hasSeenBuild());
+
+/** Dark mode is the desk lamp switched off; the system decides until someone clicks it. */
+const prefersDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+
+/** What the pointer is over, shown like DevTools' element tooltip. */
+interface Inspected {
+  hotspot: Hotspot;
+  x: number;
+  y: number;
+}
+
+export function App() {
+  const [plain, setPlain] = useState(() => PARAMS.has('plain'));
+  const library = useLDrawLibrary(plain ? [] : PARTS, { baked: BAKED_INDEX });
+  const ready = plain || library.status !== 'loading';
+  useEffect(() => {
+    if (plain) dismissSplash();
+    else setSplashMessage('loading bricks');
+  }, [plain]);
+
+  const stats = useMemo<PerfStats>(
+    () => ({ fps: 0, calls: 0, triangles: 0, pieces: DESK_BRICKS.length }),
+    [],
+  );
+  const terminal = useMemo(
+    () => new Terminal(() => ({ pieces: stats.pieces, fps: stats.fps })),
+    [stats],
+  );
+  const input = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  // The first visit's intro builds the desk with the camera swinging round it; the quick one
+  // opens on the screen as the CRT warms up and pulls back to the whole desk.
+  const [view, setView] = useState<View>(
+    BUILD_INTRO ? 'build' : INTRO && HOME === 'desk' ? 'screen' : HOME,
+  );
+  const [booted, setBooted] = useState(false);
+  const dpr = useStageDpr(stats, booted);
+  const [built, setBuilt] = useState(!BUILD_INTRO);
+  const progress = useMemo<BuildProgress>(() => ({ done: BUILD_INTRO ? 0 : 1, skip: false }), []);
+  /** Someone typed or clicked during the intro, so it stays where they put it. */
+  const touched = useRef(false);
+  const settle = useCallback((after: number) => {
+    setTimeout(() => {
+      if (!touched.current) setView(HOME);
+    }, after);
+  }, []);
+  const onFirstFrame = useCallback(() => {
+    dismissSplash();
+    if (BUILD_INTRO) return;
+    setBooted(true);
+    if (INTRO) settle(1400);
+  }, [settle]);
+  const onBuilt = useCallback(() => {
+    setBuilt(true);
+    setBooted(true);
+    settle(200);
+    try {
+      localStorage.setItem(BUILT_KEY, '1');
+    } catch {
+      // Not kept: the next visit builds again.
+    }
+  }, [settle]);
+  // A click or a key while the desk builds finishes it at once.
+  useEffect(() => {
+    if (built) return;
+    const skip = () => {
+      progress.skip = true;
+    };
+    window.addEventListener('pointerdown', skip);
+    window.addEventListener('keydown', skip);
+    return () => {
+      window.removeEventListener('pointerdown', skip);
+      window.removeEventListener('keydown', skip);
+    };
+  }, [built, progress]);
+  const [lamp, setLamp] = useState(() => !prefersDark());
+  const [waving, setWaving] = useState(false);
+  const [project, setProject] = useState<string | null>(START.kind === 'set' ? START.id : null);
+  const [inspected, setInspected] = useState<Inspected | null>(null);
+  const sandbox = useMemo(() => new SandboxControls(new Sandbox(DESK_ASSEMBLY)), []);
+  // The booklets' parts load the first time one opens, and stay.
+  const [wantBooklets, setWantBooklets] = useState(false);
+  if (project && !wantBooklets) setWantBooklets(true);
+  const booklets = useLDrawLibrary(wantBooklets ? BOOKLET_PARTS : NO_PARTS, {
+    baked: BOOKLET_INDEX,
+  });
+  const bookletModels = useMemo(
+    () =>
+      library.status !== 'loading' && BOOKLET_PARTS.every((partId) => partId in booklets.models)
+        ? { ...library.models, ...booklets.models }
+        : undefined,
+    [library, booklets],
+  );
+  const soundOn = useSyncExternalStore(
+    (listener) => sound.subscribe(listener),
+    () => sound.enabled,
+  );
+  // A browser only lets sound start from a click or a key: a remembered "on" waits for one.
+  useEffect(() => {
+    if (!soundOn) return;
+    const unlock = () => sound.setEnabled(true);
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [soundOn]);
+  // The lamp's switch clicks, and an opened box thumps; not on the way in.
+  const switched = useRef(lamp);
+  useEffect(() => {
+    if (switched.current !== lamp) sound.play('lamp');
+    switched.current = lamp;
+  }, [lamp]);
+  useEffect(() => {
+    if (project) sound.play('open');
+  }, [project]);
+  // The address bar follows what is open, and Back and Forward move between them.
+  useEffect(() => {
+    // Not while the desk builds itself: the link's own route waits for it.
+    if (view === 'build' && !project) return;
+    navigate(
+      project
+        ? { kind: 'set', id: project }
+        : view === 'sandbox'
+          ? { kind: 'build' }
+          : { kind: 'desk' },
+    );
+  }, [project, view]);
+  useEffect(() => {
+    const pop = () => {
+      const route = parseRoute(location.pathname);
+      touched.current = true;
+      setProject(route.kind === 'set' ? route.id : null);
+      setView((current) =>
+        route.kind === 'build' ? 'sandbox' : current === 'sandbox' ? 'desk' : current,
+      );
+    };
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
+  }, []);
+  const startBuilding = useCallback(() => {
+    touched.current = true;
+    input.current?.blur();
+    setInspected(null);
+    setView('sandbox');
+  }, []);
+
+  const apply = useCallback(
+    (effects: Effect[]) => {
+      for (const effect of effects) {
+        if (effect.type === 'open-project') setTimeout(() => setProject(effect.id), 450);
+        else if (effect.type === 'lamp') setLamp((on) => effect.on ?? !on);
+        else if (effect.type === 'link') window.open(effect.url, '_blank', 'noreferrer');
+        else if (effect.type === 'sandbox') setTimeout(startBuilding, 350);
+        else if (effect.type === 'desk') {
+          touched.current = true;
+          input.current?.blur();
+          setView('desk');
+        } else if (effect.type === 'music') {
+          if (effect.track === null) tape.stop();
+          else tape.play(effect.track);
+        }
+      }
+    },
+    [startBuilding],
+  );
+
+  // The hotspots go when the camera leaves the desk, and with them their pointer cursor.
+  useEffect(() => {
+    if (view !== 'desk') document.body.style.cursor = '';
+  }, [view]);
+
+  const focusTerminal = useCallback(() => {
+    touched.current = true;
+    input.current?.focus({ preventScroll: true });
+    setInspected(null);
+    setView('screen');
+  }, []);
+
+  const onPick = useCallback(
+    (hotspot: Hotspot) => {
+      touched.current = true;
+      if (hotspot.action === 'focus') return focusTerminal();
+      apply(terminal.exec(hotspot.action));
+      // The floppies put up the project picker: zoom in on it.
+      if (terminal.menu) focusTerminal();
+    },
+    [apply, focusTerminal, terminal],
+  );
+
+  // Typing anywhere goes to the terminal; Escape steps back out to the desk.
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (project || plain) return;
+      if (view === 'sandbox') {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const keys: Record<string, () => void> = {
+          Escape: () => setView('desk'),
+          r: () => sandbox.turn(),
+          c: () => sandbox.recolor(event.shiftKey ? -1 : 1),
+          z: () => sandbox.undo(),
+          Backspace: () => sandbox.undo(),
+        };
+        const action = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+        const digit = Number(event.key);
+        if (action) action();
+        else if (Number.isInteger(digit) && digit > 0) sandbox.pick(digit - 1);
+        else return;
+        event.preventDefault();
+        return;
+      }
+      // The picker takes its keys first (the terminal's own input handles them when focused).
+      if (event.defaultPrevented) return;
+      if (terminal.menu && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const picked = terminal.menuKey(event.key);
+        if (picked) {
+          event.preventDefault();
+          focusTerminal();
+          apply(picked);
+          return;
+        }
+      }
+      if (event.key === 'Escape') {
+        touched.current = true;
+        input.current?.blur();
+        setView('desk');
+        return;
+      }
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea')) return;
+      if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        focusTerminal();
+        terminal.type(event.key);
+        sound.play('key');
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [apply, focusTerminal, plain, project, terminal, view, sandbox]);
+
+  if (plain) return <Plain visible onDesk={() => setPlain(false)} />;
+
+  const open = PROJECTS.find((entry) => entry.id === project);
+  return (
+    <div className={`desk ${lamp ? 'lamp-on' : 'lamp-off'} ${booted ? 'booted' : ''}`}>
+      {ready && (
+        <Canvas
+          shadows
+          dpr={dpr}
+          style={{
+            cursor: view === 'screen' ? 'text' : view === 'sandbox' ? 'crosshair' : undefined,
+          }}
+          // On the screen, a click is a click into the terminal: it keeps the typing focus
+          // (a mousedown would take it) or gives it back.
+          onMouseDown={(event) => {
+            if (view === 'screen' && focused) event.preventDefault();
+          }}
+          onClick={() => {
+            if (view === 'screen') focusTerminal();
+          }}
+          camera={{ fov: 34, near: 0.1, far: 400, position: [10, 20, 50] }}
+          gl={{ antialias: false }}
+          aria-label="A desk built from bricks: a monitor running a terminal, a keyboard, a lamp, a rubber duck and a pile of boxed sets, one per project."
+          onPointerMissed={() => setInspected(null)}
+        >
+          <DeskScene
+            building={BUILD_INTRO}
+            built={built}
+            progress={progress}
+            onBuilt={onBuilt}
+            booted={booted}
+            onFirstFrame={onFirstFrame}
+            models={library.models}
+            terminal={terminal}
+            focused={focused}
+            view={view}
+            lamp={lamp}
+            waving={waving}
+            stats={stats}
+            sandbox={sandbox}
+            onHover={(hotspot, event) => {
+              document.body.style.cursor = hotspot ? 'pointer' : '';
+              setInspected(
+                hotspot && event
+                  ? { hotspot, x: event.nativeEvent.clientX, y: event.nativeEvent.clientY }
+                  : null,
+              );
+            }}
+            onTerminal={apply}
+            onPick={(hotspot) => {
+              setWaving(true);
+              setTimeout(() => setWaving(false), 1600);
+              if (hotspot.action === 'build') startBuilding();
+              else onPick(hotspot);
+            }}
+          />
+        </Canvas>
+      )}
+
+      {/* The terminal's real input: it takes the typing (and brings up a phone's keyboard). */}
+      <input
+        ref={input}
+        className="terminal-input"
+        aria-label="Terminal: type a command, such as help"
+        autoCapitalize="off"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onInput={(event) => {
+          const field = event.currentTarget;
+          if (field.value) {
+            terminal.type(field.value);
+            sound.play('key', { detune: Math.random() * 2 - 1 });
+          }
+          field.value = '';
+        }}
+        onKeyDown={(event) => {
+          const picked = terminal.menuKey(event.key);
+          if (picked) {
+            event.preventDefault();
+            sound.play('key');
+            apply(picked);
+            return;
+          }
+          const actions: Partial<Record<string, () => void>> = {
+            Enter: () => apply(terminal.submit()),
+            Backspace: () => terminal.backspace(),
+            ArrowLeft: () => terminal.move(-1),
+            ArrowRight: () => terminal.move(1),
+            ArrowUp: () => terminal.recall(-1),
+            ArrowDown: () => terminal.recall(1),
+            Tab: () => terminal.complete(),
+          };
+          const action = actions[event.key];
+          if (action) sound.play('key', { detune: event.key === 'Enter' ? -5 : 0 });
+          if (event.key === 'l' && event.ctrlKey) {
+            event.preventDefault();
+            apply(terminal.exec('clear'));
+          } else if (action) {
+            event.preventDefault();
+            action();
+          }
+        }}
+      />
+
+      <header className="topbar">
+        <span className="brand">
+          <span className="dot" aria-hidden />
+          lars<span className="muted">.dev</span>
+        </span>
+        <nav aria-label="Views">
+          {view === 'screen' || view === 'sandbox' ? (
+            <button type="button" onClick={() => setView('desk')}>
+              ← desk
+            </button>
+          ) : (
+            <button type="button" onClick={focusTerminal}>
+              {'>_ terminal'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              terminal.openMenu();
+              focusTerminal();
+            }}
+          >
+            projects
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              apply(terminal.exec('npm run contact'));
+              focusTerminal();
+            }}
+          >
+            say hi
+          </button>
+          {view !== 'sandbox' && (
+            <button type="button" onClick={startBuilding}>
+              build
+            </button>
+          )}
+          <button type="button" aria-pressed={!lamp} onClick={() => setLamp((on) => !on)}>
+            {lamp ? 'lamp off' : 'lamp on'}
+          </button>
+          <button
+            type="button"
+            aria-label="Sound"
+            aria-pressed={soundOn}
+            onClick={() => sound.setEnabled(!soundOn)}
+          >
+            {soundOn ? 'sound off' : 'sound on'}
+          </button>
+          <button type="button" onClick={() => setPlain(true)}>
+            reader view
+          </button>
+        </nav>
+      </header>
+
+      {/* Not over the screen while it's being read or typed on. */}
+      {inspected && view === 'desk' && (
+        <div
+          className="inspector"
+          style={{ left: inspected.x + 14, top: inspected.y + 14 }}
+          role="status"
+        >
+          <code>{inspected.hotspot.selector}</code>
+          <span>
+            {piecesIn(inspected.hotspot.box)} pieces ·{' '}
+            {inspected.hotspot.box.x[1] - inspected.hotspot.box.x[0]} ×{' '}
+            {inspected.hotspot.box.z[1] - inspected.hotspot.box.z[0]} studs
+          </span>
+        </div>
+      )}
+
+      {ready && <Stats stats={stats} />}
+      {view === 'sandbox' ? (
+        <SandboxPanel controls={sandbox} />
+      ) : (
+        <p className="hint" aria-hidden>
+          {view === 'screen'
+            ? 'type help · tab completes · esc for the desk'
+            : 'click the monitor, or just start typing'}
+        </p>
+      )}
+
+      <Plain visible={false} />
+      {open && <Booklet project={open} onClose={() => setProject(null)} models={bookletModels} />}
+    </div>
+  );
+}

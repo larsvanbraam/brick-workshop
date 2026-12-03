@@ -19,6 +19,10 @@
     "./examples/steam-train": {
       "types": "./src/examples/steam-train.ts",
       "import": "./src/examples/steam-train.ts"
+    },
+    "./examples/retro-desk": {
+      "types": "./src/examples/retro-desk.ts",
+      "import": "./src/examples/retro-desk.ts"
     }
   },
   "scripts": {

@@ -5,7 +5,7 @@
 
 const splash = () => document.getElementById('app-splash');
 
-/** Changes the line under the bricks. Does nothing once the splash is gone. */
+/** Changes the splash's status line. Does nothing once the splash is gone. */
 export function setSplashMessage(message: string) {
   const label = splash()?.querySelector('[data-splash-message]');
   if (label && label.textContent !== message) label.textContent = message;

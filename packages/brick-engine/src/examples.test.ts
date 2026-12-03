@@ -496,6 +496,7 @@ describe('mixed-part engine builds', () => {
       'steam-train',
       'dom-tower',
       'academiegebouw',
+      'retro-desk',
     ]);
     expect(new Set(EXAMPLES.map((example) => example.id)).size).toBe(EXAMPLES.length);
     for (const example of SMALL_EXAMPLES) {

@@ -1,0 +1,626 @@
+import { LINKS, PERSON, PROJECTS } from '../content.ts';
+import { TRACKS } from './tape.ts';
+
+/** How a line is coloured on the screen. */
+export type Tone = 'plain' | 'muted' | 'accent' | 'ok' | 'error' | 'link' | 'prompt';
+
+/**
+ * What clicking a bit of the screen does: runs a command as if typed (`run:help`), opens a link
+ * (`url:https://…`), or steps back out to the desk (`desk`).
+ */
+export type ScreenAction = `run:${string}` | `url:${string}` | 'desk';
+
+/** A coloured run of text, clickable when it has an action. */
+export interface Span {
+  text: string;
+  tone: Tone;
+  action?: ScreenAction;
+}
+
+/** A line of output: one or more coloured spans. */
+export type Line = readonly Span[];
+
+/** What a command asks of the page around the terminal. */
+export type Effect =
+  | { type: 'open-project'; id: string }
+  | { type: 'lamp'; on?: boolean }
+  | { type: 'link'; url: string }
+  | { type: 'duck' }
+  /** Picks up a brick to build on the plate behind the boxes. */
+  | { type: 'sandbox' }
+  /** Plays a track of the mixtape, from 0, or stops the tape with null. */
+  | { type: 'music'; track: number | null }
+  /** Leaves the screen for the whole desk. */
+  | { type: 'desk' };
+
+export const PROMPT = `${PERSON.handle}@desk:~$ `;
+
+const span = (text: string, tone: Tone = 'plain', action?: ScreenAction): Span =>
+  action ? { text, tone, action } : { text, tone };
+/** A link that opens when clicked. */
+const linkTo = (url: string) => span(url, 'link', `url:${url}`);
+/** A command that runs when clicked. */
+const clickable = (text: string, run = text.trim(), tone: Tone = 'ok') =>
+  span(text, tone, `run:${run}`);
+
+/**
+ * The bar along the bottom of the screen: the places to go, for whoever would rather click than
+ * type. `desk` steps back out.
+ */
+export const SCREEN_BAR: readonly { label: string; action: ScreenAction }[] = [
+  { label: 'projects', action: 'run:projects' },
+  { label: 'about', action: 'run:cat about.md' },
+  { label: 'links', action: 'run:links' },
+  { label: 'say hi', action: 'run:npm run contact' },
+  { label: 'build', action: 'run:build' },
+  { label: 'help', action: 'run:help' },
+  { label: '← desk', action: 'desk' },
+];
+
+/** The command `help` runs for each entry, where the entry itself takes an argument. */
+const HELP_RUNS: Record<string, string> = {
+  'open <project>': 'projects',
+  'play [1-3]': 'play',
+};
+const line = (text = '', tone: Tone = 'plain'): Line => [span(text, tone)];
+
+const FILES = ['about.md', 'links.txt', 'projects/', '.duckrc'];
+
+/** The picker's order: side projects, then work. */
+export const PICKER_ORDER = [
+  ...PROJECTS.filter((project) => project.kind === 'side'),
+  ...PROJECTS.filter((project) => project.kind === 'work'),
+].map((project) => project.id);
+
+const COMMANDS: Record<string, string> = {
+  help: 'this list',
+  whoami: 'who sits at this desk',
+  'cat about.md': 'the short version',
+  projects: 'pick one to open',
+  'open <project>': 'open a box',
+  links: 'where else to find me',
+  'npm run contact': 'say hi',
+  lamp: 'switch the desk lamp',
+  build: 'build on the green plate',
+  todo: "what's on the cork board",
+  'play [1-3]': 'put a tape in; stop ends it',
+  neofetch: 'system info',
+  clear: 'clear the screen',
+};
+
+const DUCK_TIPS = [
+  'Have you tried explaining it to me, line by line?',
+  'Is it cached? It is always cached.',
+  'Did you check the network tab?',
+  'console.log is a valid debugger. I do not judge.',
+  'Read the error message. The whole thing. Out loud. To me.',
+  'It works on your machine, so ship your machine.',
+  'Try turning the z-index off and on again.',
+];
+
+const BRICK_LOGO = [
+  '   ┌─┐ ┌─┐ ┌─┐ ┌─┐  ',
+  ' ┌─┴─┴─┴─┴─┴─┴─┴─┴─┐',
+  ' │                 │',
+  ' │   BRICK  OS     │',
+  ' └─────────────────┘',
+];
+
+function projectLines(id: string): Line[] {
+  const project = PROJECTS.find((entry) => entry.id === id)!;
+  return [
+    [
+      span(`SET ${project.setNumber}`, 'accent'),
+      span(`  ${project.title}`),
+      span(`  ${project.year}`, 'muted'),
+    ],
+    ...(project.kind === 'work'
+      ? [
+          [
+            span('kind: ', 'muted'),
+            span(`work${project.client ? ` for ${project.client}` : ''}`),
+            ...(project.confidential ? [span(' (private)', 'muted')] : []),
+          ] as Line,
+        ]
+      : []),
+    line(project.tagline),
+    [span('deps: ', 'muted'), span(project.stack.join(', '))],
+    ...(project.url && !project.confidential
+      ? [[span('url:  ', 'muted'), linkTo(project.url)] as Line]
+      : []),
+    line('Opening the box…', 'muted'),
+  ];
+}
+
+/** The terminal on the monitor: what is on screen, what is typed, and the commands it knows. */
+export class Terminal {
+  lines: Line[] = [];
+  input = '';
+  /** Where the cursor stands in `input`. */
+  cursor = 0;
+  readonly history: string[] = [];
+  private historyIndex = 0;
+  private duckTip = 0;
+  /** The mixtape track playing, from 0, or null. */
+  private tape: number | null = null;
+  /**
+   * The project picker, while it is up: the projects in the order it lists them (side projects,
+   * then work) and the one highlighted. Arrows, Enter, a number or a click pick one.
+   */
+  menu: { ids: readonly string[]; selected: number } | null = null;
+  /** Bumped on every change, so a view knows to redraw. */
+  version = 0;
+  private readonly started = Date.now();
+  private readonly stats: () => { pieces: number; fps: number };
+
+  constructor(stats: () => { pieces: number; fps: number } = () => ({ pieces: 0, fps: 0 })) {
+    this.stats = stats;
+    this.print(
+      line(`Brick OS 1.0 (tty1) · last login: ${new Date().toDateString()}`, 'muted'),
+      line(),
+      [span('Hi, I am '), span(PERSON.name, 'accent'), span(`, ${PERSON.role.toLowerCase()}.`)],
+      [span('Type '), clickable('help'), span(', click a glowing word, or click the desk.')],
+      line(),
+    );
+  }
+
+  private print(...lines: Line[]) {
+    this.lines.push(...lines);
+    // Keep scrollback bounded; the screen only shows the bottom.
+    if (this.lines.length > 400) this.lines.splice(0, this.lines.length - 400);
+    this.version++;
+  }
+
+  /** The clickable bit of the screen the pointer is over, drawn lit. */
+  hovered: ScreenAction | null = null;
+
+  hover(action: ScreenAction | null) {
+    if (action === this.hovered) return;
+    this.hovered = action;
+    this.version++;
+  }
+
+  /** What clicking a word or a bar button on the screen does. */
+  act(action: ScreenAction): Effect[] {
+    this.hover(null);
+    if (action === 'desk') return [{ type: 'desk' }];
+    if (action.startsWith('url:')) return [{ type: 'link', url: action.slice(4) }];
+    this.closeMenu();
+    return this.exec(action.slice(4));
+  }
+
+  /** Puts up the project picker. */
+  openMenu() {
+    this.menu = { ids: PICKER_ORDER, selected: this.menu?.selected ?? 0 };
+    this.version++;
+  }
+
+  closeMenu() {
+    if (!this.menu) return;
+    this.menu = null;
+    this.version++;
+  }
+
+  /** Highlights a project in the picker, by its place in the list. */
+  highlight(index: number) {
+    if (!this.menu || index < 0 || index >= this.menu.ids.length || index === this.menu.selected)
+      return;
+    this.menu = { ...this.menu, selected: index };
+    this.version++;
+  }
+
+  /** Opens a project from the picker (the highlighted one by default), as if typed. */
+  pick(index = this.menu?.selected ?? 0): Effect[] {
+    const id = this.menu?.ids[index];
+    if (!id) return [];
+    this.menu = null;
+    return this.exec(`open ${id}`);
+  }
+
+  /**
+   * A key while the picker is up: arrows move, Enter or a number opens, Escape closes. Returns
+   * what it asks of the page, or null for a key it leaves alone (typing closes the picker).
+   */
+  menuKey(key: string): Effect[] | null {
+    if (!this.menu) return null;
+    const { ids, selected } = this.menu;
+    const number = Number(key);
+    if (key === 'ArrowDown') this.highlight((selected + 1) % ids.length);
+    else if (key === 'ArrowUp') this.highlight((selected - 1 + ids.length) % ids.length);
+    else if (key === 'Home') this.highlight(0);
+    else if (key === 'End') this.highlight(ids.length - 1);
+    else if (key === 'Enter') return this.pick();
+    else if (key === 'Escape') this.closeMenu();
+    else if (Number.isInteger(number) && number >= 1 && number <= ids.length)
+      return this.pick(number - 1);
+    else return null;
+    return [];
+  }
+
+  type(text: string) {
+    this.closeMenu();
+    this.input = this.input.slice(0, this.cursor) + text + this.input.slice(this.cursor);
+    this.cursor += text.length;
+    this.version++;
+  }
+
+  backspace() {
+    this.closeMenu();
+    if (!this.cursor) return;
+    this.input = this.input.slice(0, this.cursor - 1) + this.input.slice(this.cursor);
+    this.cursor--;
+    this.version++;
+  }
+
+  move(by: number) {
+    this.cursor = Math.max(0, Math.min(this.input.length, this.cursor + by));
+    this.version++;
+  }
+
+  /** Steps through earlier commands, -1 for older and 1 for newer. */
+  recall(step: number) {
+    if (!this.history.length) return;
+    this.historyIndex = Math.max(0, Math.min(this.history.length, this.historyIndex + step));
+    this.input = this.history[this.historyIndex] ?? '';
+    this.cursor = this.input.length;
+    this.version++;
+  }
+
+  /** Completes the word being typed from the commands, files and projects it could be. */
+  complete() {
+    const words = this.input.slice(0, this.cursor).split(' ');
+    const last = words.at(-1) ?? '';
+    const pool =
+      words.length === 1
+        ? [
+            'help',
+            'whoami',
+            'cat',
+            'ls',
+            'projects',
+            'open',
+            'links',
+            'npm',
+            'lamp',
+            'build',
+            'neofetch',
+            'clear',
+            'history',
+            'sudo',
+            'duck',
+            'todo',
+            'play',
+            'stop',
+            'cube',
+            'weather',
+          ]
+        : words[0] === 'open'
+          ? PROJECTS.map((project) => project.id)
+          : words[0] === 'npm'
+            ? ['run', 'contact']
+            : [...FILES, ...PROJECTS.map((project) => `projects/${project.id}`)];
+    const matches = pool.filter((option) => option.startsWith(last));
+    if (matches.length === 1) {
+      const rest = matches[0].slice(last.length) + (matches[0].endsWith('/') ? '' : ' ');
+      this.type(rest);
+    } else if (matches.length > 1) {
+      this.print([span(PROMPT, 'prompt'), span(this.input)], line(matches.join('  '), 'muted'));
+    }
+  }
+
+  /** Runs what is typed and returns what it asks of the page. */
+  submit(): Effect[] {
+    const command = this.input.trim();
+    this.print([span(PROMPT, 'prompt'), span(this.input)]);
+    this.input = '';
+    this.cursor = 0;
+    if (command) this.history.push(command);
+    this.historyIndex = this.history.length;
+    return command ? this.run(command) : [];
+  }
+
+  /** Types a command out and runs it, as clicking a thing on the desk does. */
+  exec(command: string): Effect[] {
+    this.input = command;
+    this.cursor = command.length;
+    return this.submit();
+  }
+
+  private run(command: string): Effect[] {
+    const [name, ...args] = command.split(/\s+/);
+    const arg = args.join(' ');
+    switch (name) {
+      case 'help':
+        this.print(
+          line('Commands:', 'muted'),
+          ...Object.entries(COMMANDS).map(([cmd, what]): Line => [
+            span('  '),
+            clickable(cmd, HELP_RUNS[cmd] ?? cmd),
+            span(' '.repeat(Math.max(1, 18 - cmd.length))),
+            span(what, 'muted'),
+          ]),
+          line('Click one to run it. Tab completes, ↑ and ↓ go through history.', 'muted'),
+        );
+        return [];
+      case 'whoami':
+        this.print(line(`${PERSON.name} · ${PERSON.role} · ${PERSON.location}`));
+        return [];
+      case 'projects':
+        this.openMenu();
+        return [];
+      case 'ls': {
+        const dir = arg.replace(/\/$/, '');
+        if (dir === 'projects') {
+          this.openMenu();
+        } else if (!dir || dir === '.' || dir === '~' || dir === '-a' || dir === '-la')
+          this.print(
+            line(
+              FILES.filter((file) => dir.startsWith('-') || !file.startsWith('.')).join('  '),
+              'accent',
+            ),
+          );
+        else this.print(line(`ls: ${arg}: No such file or directory`, 'error'));
+        return [];
+      }
+      case 'cat':
+        return this.cat(arg);
+      case 'open':
+      case 'cd': {
+        const id = arg.replace(/^projects\//, '').replace(/\/$/, '');
+        if (name === 'cd' && (id === 'projects' || !id)) return this.run('ls projects');
+        if (!PROJECTS.some((project) => project.id === id)) {
+          this.print(line(`${name}: ${arg || '<project>'}: no such box. Try 'projects'.`, 'error'));
+          return [];
+        }
+        this.print(...projectLines(id));
+        return [{ type: 'open-project', id }];
+      }
+      case 'links':
+        this.print(
+          ...LINKS.map((link): Line => [
+            span(`  ${link.label.padEnd(10)}`, 'muted'),
+            linkTo(link.url),
+          ]),
+        );
+        return [];
+      case 'npm':
+        if (arg === 'run contact' || arg === 'run hi') {
+          this.print(
+            line('> contact@1.0.0 start', 'muted'),
+            line('> say-hi --no-recruiters', 'muted'),
+            line(),
+            line('Happy to talk shop, side projects, or how this was built.'),
+            ...LINKS.map((link): Line => [
+              span(`  ${link.label.padEnd(10)}`, 'muted'),
+              linkTo(link.url),
+            ]),
+          );
+          return [];
+        }
+        if (arg === 'install' || arg === 'i' || arg.startsWith('install '))
+          this.print(
+            line(
+              `added ${this.stats().pieces} bricks, and audited 0 vulnerabilities in 0.4s`,
+              'ok',
+            ),
+          );
+        else
+          this.print(
+            line(`npm ERR! missing script: ${arg.replace(/^run /, '') || '(none)'}`, 'error'),
+          );
+        return [];
+      case 'sudo':
+        if (/hire/.test(arg))
+          this.print(
+            line('[sudo] password for recruiter: ********', 'muted'),
+            line('Permission denied: user is happily employed.', 'error'),
+            line("Try 'projects' instead.", 'muted'),
+          );
+        else
+          this.print(
+            line(
+              `${PERSON.handle} is not in the sudoers file. This incident will be reported.`,
+              'error',
+            ),
+          );
+        return [];
+      case 'lamp':
+        this.print(
+          line(arg === 'off' ? 'Lamp off.' : arg === 'on' ? 'Lamp on.' : 'Click.', 'muted'),
+        );
+        return [{ type: 'lamp', on: arg === 'on' ? true : arg === 'off' ? false : undefined }];
+      case 'duck':
+        this.print([
+          span('🦆 ', 'plain'),
+          span(DUCK_TIPS[this.duckTip++ % DUCK_TIPS.length], 'accent'),
+        ]);
+        return [{ type: 'duck' }];
+      case 'build':
+        this.print(
+          line('Picked up a brick. The green plate behind the boxes is yours.', 'ok'),
+          [
+            span('  click ', 'muted'),
+            span('place  ', 'accent'),
+            span('R ', 'muted'),
+            span('turn  ', 'accent'),
+            span('C ', 'muted'),
+            span('colour  ', 'accent'),
+            span('1-8 ', 'muted'),
+            span('piece', 'accent'),
+          ],
+          [
+            span('  shift-click ', 'muted'),
+            span('take off  ', 'accent'),
+            span('esc ', 'muted'),
+            span('done', 'accent'),
+          ],
+          line('Every brick goes through the engine: it says no if nothing holds it up.', 'muted'),
+        );
+        return [{ type: 'sandbox' }];
+      case 'coffee':
+        this.print(line('Brewing… ☕ done. Focus +10, patience +5.', 'ok'));
+        return [];
+      case 'cube':
+      case 'solve':
+        this.print(
+          line('Solving… found a 20-move solution.', 'ok'),
+          line('Left it scrambled. It is more fun that way.', 'muted'),
+        );
+        return [];
+      case 'play':
+        return this.play(arg);
+      case 'stop':
+      case 'pause':
+        if (this.tape === null) {
+          this.print(line('Nothing is playing.', 'muted'));
+          return [];
+        }
+        this.tape = null;
+        this.print(line('■ Stopped. The tape clicks out.', 'muted'));
+        return [{ type: 'music', track: null }];
+      case 'todo':
+        this.print(
+          line('TODO (from the cork board):', 'muted'),
+          [span('  [x] ', 'ok'), span('build a desk out of bricks')],
+          [span('  [x] ', 'ok'), span('make the terminal work')],
+          [span('  [ ] ', 'accent'), span('fix that one flaky test')],
+          [span('  [ ] ', 'accent'), span('water the cactus (it never needs it)')],
+        );
+        return [];
+      case 'weather':
+        this.print(line('Clear night, a few stars, 14°C. Perfect weather for side projects.'));
+        return [];
+      case 'water':
+        this.print(line('You water the cactus. It did not need it. It never does.', 'muted'));
+        return [];
+      case 'neofetch':
+        this.neofetch();
+        return [];
+      case 'history':
+        this.print(
+          ...this.history.map((entry, index) =>
+            line(`${String(index + 1).padStart(4)}  ${entry}`, 'muted'),
+          ),
+        );
+        return [];
+      case 'clear':
+        this.lines = [];
+        this.version++;
+        return [];
+      case 'echo':
+        this.print(line(arg));
+        return [];
+      case 'date':
+        this.print(line(new Date().toString()));
+        return [];
+      case 'pwd':
+        this.print(line(`/home/${PERSON.handle}/desk`));
+        return [];
+      case 'exit':
+      case 'logout':
+        this.print(line('There is no escape. Only more bricks.', 'muted'));
+        return [];
+      case 'vim':
+      case 'vi':
+      case 'nano':
+      case 'emacs':
+        this.print(
+          line(
+            `${name}: not installed. This desk is a ${name === 'emacs' ? 'vim' : 'emacs'} household. (Kidding.)`,
+            'muted',
+          ),
+        );
+        return [];
+      case 'rm':
+        this.print(
+          line('rm: refusing to take the desk apart. Each brick is load-bearing.', 'error'),
+        );
+        return [];
+      case 'git':
+        this.print(
+          line('* c17c440 (HEAD -> main) fix: S.T.U.D. moves to the right', 'muted'),
+          line('* 01c2710 feat: the minifigure falls to pieces in lasers', 'muted'),
+          line('* e96bf95 feat: S.T.U.D., the robot, talks you through', 'muted'),
+          line('(the real log lives on GitHub: try links)', 'muted'),
+        );
+        return [];
+      default:
+        this.print(line(`command not found: ${name}. Try 'help'.`, 'error'));
+        return [];
+    }
+  }
+
+  /** `play` starts the tape, or skips to the next track; `play 2` picks one. */
+  private play(arg: string): Effect[] {
+    const number = arg
+      ? Number(arg)
+      : this.tape === null
+        ? 1
+        : ((this.tape + 1) % TRACKS.length) + 1;
+    if (!Number.isInteger(number) || number < 1 || number > TRACKS.length) {
+      this.print(line(`play: no track ${arg}. Try 1 to ${TRACKS.length}.`, 'error'));
+      return [];
+    }
+    this.tape = number - 1;
+    this.print(
+      [span('▶ ', 'accent'), span('Mixtape side A, "Songs for Stack Traces"')],
+      ...TRACKS.map((track, index): Line => [
+        span(index === this.tape ? '  ▶ ' : '    ', 'accent'),
+        span(
+          `${String(index + 1).padStart(2, '0')} ${track.title}`,
+          index === this.tape ? 'plain' : 'muted',
+        ),
+      ]),
+      [
+        span('play 2', 'ok'),
+        span(' picks a track, ', 'muted'),
+        span('stop', 'ok'),
+        span(' stops it.', 'muted'),
+      ],
+    );
+    return [{ type: 'music', track: this.tape }];
+  }
+
+  private cat(file: string): Effect[] {
+    if (file === 'about.md') {
+      this.print(line(`# ${PERSON.name}`, 'accent'), ...PERSON.about.map((text) => line(text)));
+      return [];
+    }
+    if (file === 'links.txt') return this.run('links');
+    if (file === '.duckrc') {
+      this.print(
+        line('mode = "listening"', 'muted'),
+        line('judgement = false', 'muted'),
+        line('squeak_on_click = true', 'muted'),
+      );
+      return [];
+    }
+    const id = file.replace(/^projects\//, '').replace(/\.md$/, '');
+    if (file.startsWith('projects/') && PROJECTS.some((project) => project.id === id))
+      return this.run(`open ${id}`);
+    this.print(line(`cat: ${file || '<file>'}: No such file or directory`, 'error'));
+    return [];
+  }
+
+  private neofetch() {
+    const { pieces, fps } = this.stats();
+    const uptime = Math.round((Date.now() - this.started) / 1000);
+    const info: Line[] = [
+      [span(`${PERSON.handle}@desk`, 'accent')],
+      line('─────────', 'muted'),
+      [span('OS: ', 'ok'), span('Brick OS 1.0 (studs up)')],
+      [span('Host: ', 'ok'), span('Beige PC + CRT, turbo on')],
+      [span('Pieces: ', 'ok'), span(String(pieces))],
+      [span('Renderer: ', 'ok'), span(`three.js · ${fps} fps`)],
+      [span('Shell: ', 'ok'), span('brsh 0.1')],
+      [span('Uptime: ', 'ok'), span(`${uptime}s`)],
+    ];
+    const rows = Math.max(BRICK_LOGO.length, info.length);
+    this.print(
+      ...Array.from({ length: rows }, (_, index): Line => [
+        span((BRICK_LOGO[index] ?? '').padEnd(24), 'accent'),
+        ...(info[index] ?? []),
+      ]),
+    );
+  }
+}

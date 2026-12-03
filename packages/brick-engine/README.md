@@ -249,6 +249,7 @@ lettered moulds (`3665a`, `3665`) as one design; it never writes part or colour 
 | Nordiska Museet     | 11,506 | The Stockholm museum with its towers, gables, dormers and windows.                                                     |
 | Castle              | 7,951  | Walled castle: round towers, gatehouse, moat and drawbridge, keep, well.                                               |
 | Hill Valley (1955)  | 11,864 | The courthouse square: portico and clock tower, the Essex theatre, shops, filling station, fifties cars and townsfolk. |
+| Retro Desk          | 2,054  | An 80s bedroom office in a cut-away corner: beige PC and CRT, keyboard, lamp, shelf, poster, garden outside.           |
 
 Each example is a module in
 [packages/brick-engine/src/examples](src/examples)
