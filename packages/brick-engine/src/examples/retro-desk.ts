@@ -121,9 +121,9 @@ const SANDBOX = box([34, 40], [1, 2], [19, 25]);
 
 /** The project boxes, piled on the right of the desk, bottom first. */
 const BOXES: readonly DeskBox[] = [
-  box([37, 45], [1, 7], [9, 15]),
-  box([38, 45], [7, 13], [10, 15]),
-  box([37, 44], [13, 16], [9, 14]),
+  box([37, 45], [2, 8], [9, 15]),
+  box([38, 45], [8, 14], [10, 15]),
+  box([37, 44], [14, 17], [9, 14]),
 ];
 const BOX_COLORS: readonly number[] = [RED, AZURE, YELLOW];
 
@@ -1188,6 +1188,15 @@ function addPalm(add: ExampleBrickAdder) {
 
 /** The project boxes: solid blocks, tiled on top except where the next box stands. */
 function addBoxes(add: ExampleBrickAdder) {
+  // A plate of veneer under the pile, so the bottom box stands on the desk's surface rather than
+  // a plate down in it, its whole face showing.
+  const [bottom] = BOXES;
+  addAreaMap(
+    shifted(add, bottom.x[0], bottom.z[0]),
+    rect(bottom.x[1] - bottom.x[0], bottom.z[1] - bottom.z[0]),
+    1,
+    { a: ['plate', MEDIUM_NOUGAT] },
+  );
   BOXES.forEach((slot, index) => {
     const above = BOXES[index + 1];
     const width = slot.x[1] - slot.x[0];
@@ -1238,7 +1247,7 @@ export const retroDesk: ExampleDefinition = {
   id: 'retro-desk',
   name: 'Retro Desk',
   tags: ['interior', 'props', 'portfolio'],
-  expectedPieceCount: 2056,
+  expectedPieceCount: 2058,
   buildArea: RETRO_DESK_BOARD,
   brickIdPrefix: 'retro-desk',
   build(drawn) {
