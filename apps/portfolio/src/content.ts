@@ -8,9 +8,9 @@ export const PERSON = {
   handle: 'lars',
   role: 'Frontend developer',
   about: [
-    'I studied Communication and Multimedia Design at the Amsterdam University of Applied Sciences, where I graduated in 2012.',
-    'After that I started working at Media.Monks, where I got to work on a lot of awesome projects. 🤘',
-    'In my own time I build things out of bricks in TypeScript, like this desk.',
+    'Frontend developer from the Netherlands. I studied Communication and Multimedia Design at the Amsterdam University of Applied Sciences and graduated in 2012.',
+    "Right after, I joined .monks (then still MediaMonks), and I've been building awesome things for the web there ever since. 🤘",
+    'After hours I build with bricks in TypeScript: a whole engine, a few games and this desk.',
   ],
   location: 'The Netherlands',
 };
