@@ -109,7 +109,7 @@ export function Lights({ boxes }: { boxes: readonly Box[] }) {
   const mesh = useMemo(() => {
     const instanced = new InstancedMesh(
       new BoxGeometry(),
-      new MeshBasicMaterial({ color: new Color(2.6, 2.3, 1.9) }),
+      new MeshBasicMaterial({ color: new Color(1.7, 1.55, 1.3) }),
       Math.max(1, boxes.length),
     );
     const matrix = new Matrix4();
@@ -393,7 +393,7 @@ export function Environment() {
   useEffect(() => {
     const environment = createStudioEnvironment(gl, 'studio');
     scene.environment = environment;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.4;
     scene.background = new Color('#1d222b');
     return () => {
       scene.environment = null;
@@ -423,7 +423,7 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
   const sink = useMemo(() => ({ push: (_event: GameEvent) => {} }), []);
   const sounds = useMemo(() => new WalkSounds(), []);
   useEffect(() => () => sounds.dispose(), [sounds]);
-  const lamp = useMemo(() => new PointLight('#fff4e0', 9, 16, 1.4), []);
+  const lamp = useMemo(() => new PointLight('#fff4e0', 2, 12, 1.6), []);
 
   const figure = useMemo(() => {
     try {
@@ -548,9 +548,9 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
   return (
     <>
       <Environment />
-      <hemisphereLight args={['#f4f6ff', '#a49a8e', 1.35]} />
-      <directionalLight position={[8, 20, 12]} intensity={1.1} />
-      <directionalLight position={[-10, -6, -8]} intensity={0.35} color="#c7d8ff" />
+      <hemisphereLight args={['#f4f6ff', '#8a8178', 0.85]} />
+      <directionalLight position={[8, 20, 12]} intensity={0.95} />
+      <directionalLight position={[-10, -6, -8]} intensity={0.25} color="#c7d8ff" />
       <primitive object={lamp} />
       <Pieces pieces={chamber.pieces} models={models} />
       <Lights boxes={chamber.lights} />
@@ -570,7 +570,7 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
       {figure && <primitive object={figure.root} />}
       <EffectComposer multisampling={0}>
         <N8AO {...AMBIENT_OCCLUSION} quality="medium" halfRes />
-        <Bloom intensity={0.7} luminanceThreshold={1} luminanceSmoothing={0.2} mipmapBlur />
+        <Bloom intensity={0.4} luminanceThreshold={1} luminanceSmoothing={0.2} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <Vignette offset={0.3} darkness={0.45} />
       </EffectComposer>

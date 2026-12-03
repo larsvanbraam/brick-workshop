@@ -388,13 +388,13 @@ export function Backdrop({ models }: { models: Record<string, Group> }) {
   return (
     <>
       <Environment />
-      <hemisphereLight args={['#f4f6ff', '#a49a8e', 1.35]} />
-      <directionalLight position={[8, 20, 12]} intensity={1.1} />
+      <hemisphereLight args={['#f4f6ff', '#8a8178', 0.85]} />
+      <directionalLight position={[8, 20, 12]} intensity={0.95} />
       <Pieces pieces={BACKDROP.pieces} models={models} />
       <Lights boxes={BACKDROP.lights} />
       <EffectComposer multisampling={0}>
         <N8AO {...AMBIENT_OCCLUSION} quality="low" halfRes />
-        <Bloom intensity={0.7} luminanceThreshold={1} luminanceSmoothing={0.2} mipmapBlur />
+        <Bloom intensity={0.4} luminanceThreshold={1} luminanceSmoothing={0.2} mipmapBlur />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <Vignette offset={0.3} darkness={0.5} />
       </EffectComposer>
