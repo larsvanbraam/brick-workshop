@@ -50,7 +50,10 @@ export interface Segment {
   build(c: ChamberBuilder, z0: number, context: Context): void;
 }
 
-export type SegmentKind = 'wall' | 'wallrun' | 'stairs';
+export type SegmentKind = 'wall' | 'wallrun' | 'stairs' | 'highrun' | 'leap' | 'climbrun';
+
+/** Segments that ask for two moves together, one setting up the other. */
+export const COMBOS: readonly SegmentKind[] = ['highrun', 'leap', 'climbrun'];
 
 /** Solid floor from `z0` back to `z1` (z1 < z0), filled down to the pits' depth. */
 function floor(c: ChamberBuilder, z0: number, z1: number) {
@@ -140,6 +143,105 @@ export function stairs(strips: number, flip: boolean): Segment {
   };
 }
 
+/**
+ * Brackets and a wall run together: the side wall's studs over the pit start 7 up. A jump at a
+ * wall holds only if it leaves your middle on its studs: from the floor your middle gets to 5,
+ * from a bracket 2 up about 6, from one 4 up about 8. So bracket up the two strips on the side
+ * wall below the studs, jump at them from the top bracket, and run the wall as before.
+ */
+export function highrun(span: number, side: 'west' | 'east'): Segment {
+  const before = 8;
+  const after = 6;
+  const from = 7;
+  return {
+    kind: 'highrun',
+    length: before + span + after,
+    brackets: 2,
+    build(c, z0, context) {
+      const near = z0 - before;
+      const far = near - span;
+      floor(c, z0, near);
+      floor(c, far, far - after);
+      c.laser([-W, -P, far], [W, -P + 0.8, near]);
+      const x = side === 'west' ? -W : W;
+      // Two strips for brackets stepping up towards the pit, and the studs above them, on over
+      // the pit.
+      context[side].push(box([x - 1, 1, near + 3], [x + 1, 2, near + 5]));
+      context[side].push(box([x - 1, 3, near], [x + 1, 4, near + 2]));
+      context[side].push(box([x - 1, from, far - 2], [x + 1, H, near + 3]));
+    },
+  };
+}
+
+/**
+ * A wall run and a leap: the west wall's studs stop short over the pit, where a pillar of studs
+ * stands 8 out in the beams. Jump off the wall at it (a wall jump carries about 8.9), climb its
+ * face, cross its top and walk down its back to the floor.
+ */
+export function leap(span: number): Segment {
+  const before = 5;
+  const after = 6;
+  const pillar = 6;
+  const top = 8;
+  return {
+    kind: 'leap',
+    length: before + span + after,
+    brackets: 0,
+    build(c, z0, context) {
+      const near = z0 - before;
+      const far = near - span;
+      floor(c, z0, near);
+      floor(c, far, far - after);
+      c.laser([-W, -P, far], [W, -P + 0.8, near]);
+      // The pillar stands at the far end of the pit, its back to the floor beyond.
+      c.slab([2, -P, far], [W, top, far + pillar], '+Y', {
+        material: 'brick',
+        color: PALETTE.accent,
+        sideStuds: ['-X', '-Z'],
+      });
+      // The wall's studs run from the floor before the pit to halfway along the pillar: past
+      // that, a fall lands in the beams.
+      context.west.push(box([-W - 1, -P, far + pillar / 2], [-W + 1, H, near + 3]));
+    },
+  };
+}
+
+/**
+ * Stairs into a wall run: bracket up a block whose back drops into a long pit, then walk off its
+ * top onto the side wall, whose studs start level with it, and run the wall over the beams. The
+ * pit is long enough that a running jump off the top doesn't clear it.
+ */
+export function climbrun(span: number, side: 'west' | 'east', flip: boolean): Segment {
+  const before = 6;
+  const depth = 3;
+  const after = 6;
+  const strips = 3;
+  const height = strips * 2 + 2;
+  return {
+    kind: 'climbrun',
+    length: before + depth + span + after,
+    brackets: strips,
+    build(c, z0, context) {
+      const front = z0 - before;
+      const back = front - depth;
+      const far = back - span;
+      floor(c, z0, back);
+      c.slab([-W, 0, back], [W, height, front], '+Y', { material: 'brick' });
+      const patches = [];
+      for (let i = 0; i < strips; i++) {
+        const x = -5 + i * 3;
+        const [x0, x1] = flip ? [-x - 2, -x] : [x, x + 2];
+        patches.push(box([x0, 2 * i + 1, front - 1], [x1, 2 * i + 2, front + 1]));
+      }
+      c.panel([-W, 0, front], [W, height, front + 0.4], '+Z', patches);
+      c.laser([-W, -P, far], [W, -P + 0.8, back]);
+      floor(c, far, far - after);
+      const x = side === 'west' ? -W : W;
+      context[side].push(box([x - 1, height, far - 2], [x + 1, H, front]));
+    },
+  };
+}
+
 /** A small seeded generator (mulberry32): the same seed always builds the same rooms. */
 export function random(seed: number) {
   let a = seed >>> 0;
@@ -161,8 +263,19 @@ export function roomSegments(seed: number, depth: number): Segment[] {
   const pick = <T>(list: readonly T[]) => list[Math.floor(rand() * list.length)];
   const count = Math.min(4, 1 + Math.floor((depth - 1) / 2));
   const hard = depth >= 5;
+  // New moves one at a time, then moves together from room 5; from room 9 the plain wall and
+  // wall run, by then easy, give way to combinations.
   const kinds: SegmentKind[] =
-    depth === 1 ? ['wall'] : depth === 2 ? ['wall', 'wallrun'] : ['wall', 'wallrun', 'stairs'];
+    depth === 1
+      ? ['wall']
+      : depth === 2
+        ? ['wall', 'wallrun']
+        : depth <= 4
+          ? ['wall', 'wallrun', 'stairs']
+          : depth <= 8
+            ? ['wall', 'wallrun', 'stairs', ...COMBOS]
+            : ['stairs', ...COMBOS];
+  const side = () => pick(['west', 'east'] as const);
   const segments: Segment[] = [];
   let last: SegmentKind | null = null;
   for (let i = 0; i < count; i++) {
@@ -171,9 +284,11 @@ export function roomSegments(seed: number, depth: number): Segment[] {
     const kind = pick(options.length ? options : kinds);
     last = kind;
     if (kind === 'wall') segments.push(wall(pick(hard ? [7, 8, 9] : [5, 6, 7]), pick([2, 3, 4])));
-    else if (kind === 'wallrun')
-      segments.push(wallrun(pick(hard ? [14, 16] : [12, 14]), pick(['west', 'east'] as const)));
-    else segments.push(stairs(hard ? pick([2, 3]) : 2, rand() < 0.5));
+    else if (kind === 'wallrun') segments.push(wallrun(pick(hard ? [14, 16] : [12, 14]), side()));
+    else if (kind === 'stairs') segments.push(stairs(hard ? pick([2, 3]) : 2, rand() < 0.5));
+    else if (kind === 'highrun') segments.push(highrun(pick([12, 14, 16]), side()));
+    else if (kind === 'leap') segments.push(leap(pick([14, 16])));
+    else segments.push(climbrun(pick([20, 22]), side(), rand() < 0.5));
   }
   return segments;
 }
@@ -182,6 +297,9 @@ const INTROS: Record<SegmentKind, string> = {
   wall: 'Walk up the orange wall and over it.',
   wallrun: 'Too far to jump: run along the studded wall instead.',
   stairs: 'Bracket up the strips, then hop onto the top.',
+  highrun: 'The wall studs start high: bracket up the strips below them and jump.',
+  leap: 'Run the west wall and leap off it to the pillar.',
+  climbrun: 'Bracket up the block, then walk off its top onto the wall.',
 };
 
 const PREFIX = 'endless-';

@@ -1,9 +1,20 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { Vector3 } from 'three';
-import { PX, PY } from '../core/dirs.ts';
+import { NX, PX, PY } from '../core/dirs.ts';
 import type { Dir, Vec3 } from '../core/dirs.ts';
 import { buildChamber } from './builder.ts';
-import { endlessRoom, roomSegments, roomSpec, stairs, wall, wallrun } from './endless.ts';
+import {
+  COMBOS,
+  climbrun,
+  endlessRoom,
+  highrun,
+  leap,
+  roomSegments,
+  roomSpec,
+  stairs,
+  wall,
+  wallrun,
+} from './endless.ts';
 import type { Segment } from './endless.ts';
 import { Game, NO_CONTROLS, frameQuaternion } from '../game/game.ts';
 import type { Controls } from '../game/game.ts';
@@ -152,6 +163,175 @@ describe('endless segments', () => {
   });
 });
 
+const at = (game: Game) => `at ${game.player.pos.map((v) => v.toFixed(1))} up ${game.player.up}`;
+
+/** Snaps a bracket from where the player stands onto `target`; returns its solid. */
+function snap(game: Game, target: Vec3) {
+  aimAt(game, target);
+  play(game, {}, DT);
+  expect(game.ghost?.valid, `ghost at ${target}`).toBe(true);
+  play(game, { place: true }, DT);
+  return game.placed[game.placed.length - 1].solid;
+}
+
+describe('endless combinations', () => {
+  for (const [span, side] of [
+    [12, 'west'],
+    [16, 'east'],
+  ] as const)
+    it(`highrun ${span} ${side}: bracket up the side wall, jump at the high studs, run`, () => {
+      const segment = highrun(span, side);
+      const game = single(segment);
+      const near = START - 8;
+      const sign = side === 'west' ? -1 : 1;
+      const wallX = sign * 6;
+      // Bracket one from the floor, bracket two from bracket one.
+      place(game, [sign * 3, 0, near + 4], PY, 5);
+      const one = snap(game, [wallX, 1.5, near + 4]);
+      expect(one.max[1]).toBeCloseTo(2);
+      place(game, [wallX - sign * 1.2, 2.1, near + 4], PY, 5);
+      expect(game.player.ground).toBe(one);
+      const two = snap(game, [wallX, 3.5, near + 1]);
+      expect(two.max[1]).toBeCloseTo(4);
+      place(game, [wallX - sign * 1.2, 4.1, near + 1], PY, 5);
+      expect(game.player.ground).toBe(two);
+      face(game, [sign, 0, 0]);
+      play(game, { jump: true, forward: 1 }, DT);
+      const up = side === 'west' ? PX : NX;
+      expect(
+        playUntil(game, { forward: 1 }, 1.5, () => game.player.up === up),
+        at(game),
+      ).toBe(true);
+      play(game, {}, 0.6);
+      expect(game.player.up, `held on the wall ${at(game)}`).toBe(up);
+      face(game, [0, 0, -1]);
+      expect(
+        playUntil(game, { forward: 1 }, 10, () => onFloorPast(game, near - span)),
+        at(game),
+      ).toBe(true);
+      expect(game.shattered).toBe(0);
+    });
+
+  it('highrun: from the first bracket alone, the wall lets go', () => {
+    const game = single(highrun(12, 'west'));
+    const near = START - 8;
+    place(game, [-3, 0, near + 4], PY, 5);
+    const one = snap(game, [-6, 1.5, near + 4]);
+    place(game, [-4.8, 2.1, near + 4], PY, 5);
+    expect(game.player.ground).toBe(one);
+    face(game, [-1, 0, 0]);
+    play(game, { jump: true, forward: 1 }, DT);
+    play(game, { forward: 1 }, 1.5);
+    expect(game.player.up).toBe(PY);
+  });
+
+  it('highrun: a jump from the floor does not reach the studs', () => {
+    const game = single(highrun(12, 'west'));
+    const near = START - 8;
+    // At the pit's edge, beside the studs, jump at the wall.
+    place(game, [-5, 0, near + 0.8], PY, 5);
+    face(game, [-1, 0, 0]);
+    play(game, { jump: true, forward: 1 }, DT);
+    play(game, { forward: 1 }, 1.5);
+    expect(game.player.up).toBe(PY);
+  });
+
+  for (const span of [14, 16])
+    it(`leap ${span}: run the west wall, leap to the pillar, over it and down`, () => {
+      const segment = leap(span);
+      const game = single(segment);
+      const near = START - 5;
+      const far = near - span;
+      play(game, { forward: 1 }, 0.8);
+      face(game, [-1, 0, 0]);
+      expect(
+        playUntil(game, { forward: 1 }, 3, () => game.player.up === PX),
+        at(game),
+      ).toBe(true);
+      play(game, {}, 0.6);
+      face(game, [0, 0, -1]);
+      // Along the wall till beside the pillar, then off it.
+      expect(
+        playUntil(game, { forward: 1 }, 6, () => game.player.pos[2] < far + 5),
+        at(game),
+      ).toBe(true);
+      play(game, { jump: true }, DT);
+      expect(
+        playUntil(game, {}, 1.5, () => game.player.up === NX),
+        at(game),
+      ).toBe(true);
+      play(game, {}, 0.6);
+      face(game, [0, 1, 0]);
+      expect(
+        playUntil(game, { forward: 1 }, 4, () => game.player.up === PY),
+        at(game),
+      ).toBe(true);
+      face(game, [0, 0, -1]);
+      expect(
+        playUntil(game, { forward: 1 }, 8, () => onFloorPast(game, far)),
+        at(game),
+      ).toBe(true);
+      expect(game.shattered).toBe(0);
+    });
+
+  it('leap: running on along the wall drops you in the beams', () => {
+    const game = single(leap(14));
+    play(game, { forward: 1 }, 0.8);
+    face(game, [-1, 0, 0]);
+    playUntil(game, { forward: 1 }, 3, () => game.player.up === PX);
+    play(game, {}, 0.6);
+    face(game, [0, 0, -1]);
+    play(game, { forward: 1 }, 6);
+    expect(onFloorPast(game, START - 5 - 14)).toBe(false);
+  });
+
+  for (const side of ['west', 'east'] as const)
+    it(`climbrun ${side}: bracket up the block, onto the wall from its top, over the pit`, () => {
+      const segment = climbrun(20, side, false);
+      const game = single(segment);
+      const face0 = START - 6 + 0.4;
+      place(game, [-4, 0, face0 + 3.5], PY, 5);
+      for (let i = 0; i < 3; i++) {
+        const x = -4 + i * 3;
+        const bracket = snap(game, [x, 2 * i + 1.5, face0]);
+        place(game, [x, 2 * i + 2.1, face0 + 1], PY, 5);
+        expect(game.player.ground).toBe(bracket);
+      }
+      game.yaw = 0;
+      play(game, { forward: 1, jump: true }, DT);
+      expect(
+        playUntil(game, { forward: 1 }, 2, () => game.player.grounded && game.player.pos[1] > 7.9),
+        at(game),
+      ).toBe(true);
+      // Across the top to the side wall, and onto it.
+      play(game, {}, 0.3);
+      face(game, [side === 'west' ? -1 : 1, 0, 0]);
+      const up = side === 'west' ? PX : NX;
+      expect(
+        playUntil(game, { forward: 1 }, 3, () => game.player.up === up),
+        at(game),
+      ).toBe(true);
+      play(game, {}, 0.6);
+      face(game, [0, 0, -1]);
+      const far = START - 6 - 3 - 20;
+      expect(
+        playUntil(game, { forward: 1 }, 10, () => onFloorPast(game, far)),
+        at(game),
+      ).toBe(true);
+      expect(game.shattered).toBe(0);
+    });
+
+  it('climbrun: a running jump off the top does not clear the pit', () => {
+    const game = single(climbrun(20, 'west', false));
+    const back = START - 6 - 3;
+    place(game, [0, 8, back + 2.5], PY, 5);
+    play(game, { forward: 1, run: true }, 0.25);
+    play(game, { forward: 1, run: true, jump: true }, DT);
+    play(game, { forward: 1, run: true }, 3);
+    expect(onFloorPast(game, back - 20)).toBe(false);
+  });
+});
+
 describe('endless rooms', () => {
   it('chain: a room of wall, wall run and wall plays through to the exit on the controls alone', () => {
     const segments = [wall(7, 3), wallrun(14, 'east'), wall(9, 2)];
@@ -195,10 +375,23 @@ describe('endless rooms', () => {
 
   it('all build, for many seeds and depths', () => {
     for (let seed = 1; seed <= 40; seed++)
-      for (let depth = 1; depth <= 12; depth++) {
+      for (let depth = 1; depth <= 16; depth++) {
         const chamber = buildChamber(endlessRoom(seed, depth));
         expect(chamber.pieces.length).toBeGreaterThan(0);
       }
+  });
+
+  it('bring in combinations from room 5, and only them and stairs from room 9', () => {
+    const kinds = (from: number, to: number) => {
+      const seen = new Set<string>();
+      for (let seed = 1; seed <= 60; seed++)
+        for (let depth = from; depth <= to; depth++)
+          for (const segment of roomSegments(seed, depth)) seen.add(segment.kind);
+      return seen;
+    };
+    expect([...kinds(1, 4)].some((kind) => COMBOS.includes(kind as never))).toBe(false);
+    for (const kind of COMBOS) expect(kinds(5, 8).has(kind)).toBe(true);
+    expect([...kinds(9, 14)].sort()).toEqual(['climbrun', 'highrun', 'leap', 'stairs']);
   });
 
   it('stairs: needs as many brackets as strips', () => {

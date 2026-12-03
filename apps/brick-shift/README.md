@@ -44,8 +44,12 @@ Past the ten chambers, the endless run builds room after room from a seed
 ([`endless.ts`](src/chambers/endless.ts)). A room is a corridor of segments laid end to end,
 each a small hand-made puzzle with a few knobs: a wall to walk over (5 to 9 high), a laser pit
 to cross along a studded side wall (12 to 16 long, past a running jump's 9), a smooth block to
-bracket up (2 or 3 strips). Rooms get longer and the knobs turn up as the run goes on: one
-segment in room 1, four from room 7. Each segment comes in and leaves on the floor, so any
+bracket up (2 or 3 strips). From room 5 come segments that need two moves together, one
+setting up the other: a wall run whose studs start too high to jump at from the floor, reached
+by bracketing up the side wall; a wall run that stops short over the pit, so you leap off the
+wall to a stud pillar; and a bracket climb whose back drops into a pit, left by walking off its
+top onto the side wall. From room 9 the run is those and the bracket climb only. Rooms get
+longer and the knobs turn up as the run goes on: one segment in room 1, four from room 7. Each segment comes in and leaves on the floor, so any
 chain of them plays through; `endless.test.ts` plays every kind at its hardest settings, a
 whole chained room on the controls alone, and checks the shortcuts (jumping a pit or a block)
 fail. A new kind of segment needs the same: a test that solves it and one that it can't be
@@ -56,7 +60,9 @@ skipped. The deepest room reached is kept as the run's best.
 - Scene units: a stud is 1, a plate 0.4, y up. Slab sides land on whole studs and their depth on
   whole plates, so every piece fills its box exactly and never overlaps its neighbour: the builder
   throws on a slab that is not whole studs across its face (a stud strip is 1 stud, not 0.8).
-- The minifigure is 4.8 tall and 1.4 wide and jumps 2.6. A gravity turn needs room for it to
+- The minifigure is 4.8 tall and 1.4 wide and jumps 2.6. A jump at studs holds only if it leaves
+  the minifigure's middle on them: from the floor the middle reaches 5, so studs from 6 up can't
+  be jumped onto from the floor. A jump off a wall carries about 8.9 across. A gravity turn needs room for it to
   stand out from the new ground, so a stud face with less than about 5 studs of space in front
   of it can't be turned onto.
 - A corner turn needs studs reaching down to the feet; a band of studs overhead has to be jumped
