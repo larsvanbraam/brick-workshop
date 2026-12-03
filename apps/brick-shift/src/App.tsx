@@ -4,9 +4,10 @@ import { useLDrawLibrary } from '@brick-workshop/render/ldraw';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import { Loader } from '@brick-workshop/render/loader';
 import { dismissSplash } from '@brick-workshop/render/splash';
-import { buildChamber } from './chambers/builder.ts';
+import { SLAB_PART_IDS, buildChamber } from './chambers/builder.ts';
 import type { ChamberSpec } from './chambers/builder.ts';
 import { CHAMBERS, SANDBOX } from './chambers/chambers.ts';
+import { chamberName, endlessRoom, roomDepth } from './chambers/endless.ts';
 import { Game } from './game/game.ts';
 import type { GameEvent } from './game/game.ts';
 import { Stage } from './view/Stage.tsx';
@@ -18,6 +19,26 @@ import type { MenuShared } from './view/Menus.tsx';
 
 const PROGRESS_KEY = 'brick-shift-progress-v1';
 const CAMERA_KEY = 'brick-shift-camera-v1';
+const BEST_KEY = 'brick-shift-endless-best-v1';
+
+function loadBest(): number {
+  try {
+    const value = Number(localStorage.getItem(BEST_KEY));
+    return Number.isInteger(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function saveBest(best: number) {
+  try {
+    localStorage.setItem(BEST_KEY, String(best));
+  } catch {
+    // Not kept.
+  }
+}
+
+const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 function loadCleared(): string[] {
   try {
@@ -45,7 +66,8 @@ const PARTS = (() => {
     for (const group of chamber.groups) for (const piece of group.pieces) ids.add(piece.partId);
     for (const plate of chamber.plates) for (const piece of plate.pieces) ids.add(piece.partId);
   }
-  for (const id of ['3022', '3020', '87079', '3003']) ids.add(id);
+  // Generated rooms fill their slabs from the same lists, with any of the sizes.
+  for (const id of [...SLAB_PART_IDS, '3022', '3020', '87079', '3003']) ids.add(id);
   return [...ids];
 })();
 
@@ -54,7 +76,12 @@ const ALL = [...CHAMBERS, SANDBOX];
 /** `?debug` plays without the pointer lock and puts the game on `window.shift`, for tests. */
 const PARAMS = new URLSearchParams(location.search);
 const DEBUG = import.meta.env.DEV && PARAMS.has('debug');
-const START = ALL.find((spec) => spec.id === PARAMS.get('chamber')) ?? null;
+/** `?endless=<seed>&room=<n>` opens a room of the endless run directly. */
+const START_SEED = PARAMS.has('endless') ? Number(PARAMS.get('endless')) || 1 : null;
+const START =
+  START_SEED !== null
+    ? endlessRoom(START_SEED, Math.max(1, Number(PARAMS.get('room')) || 1))
+    : (ALL.find((spec) => spec.id === PARAMS.get('chamber')) ?? null);
 
 function Play({
   spec,
@@ -122,12 +149,7 @@ function Play({
           paused={paused}
         />
       </Canvas>
-      <Hud
-        key={attempt}
-        game={game}
-        title={`${spec.id === 'sandbox' ? '' : `${spec.id} · `}${spec.title}`}
-        intro={spec.intro}
-      />
+      <Hud key={attempt} game={game} title={chamberName(spec)} intro={spec.intro} />
       {paused && (
         <PauseMenu
           spec={spec}
@@ -162,6 +184,8 @@ export function App() {
   const library = useLDrawLibrary(PARTS);
   const [cleared, setCleared] = useState(loadCleared);
   const [current, setCurrent] = useState<ChamberSpec | null>(START);
+  const [best, setBest] = useState(loadBest);
+  const [seed, setSeed] = useState(() => START_SEED ?? newSeed());
   const [camera, setCamera] = useState<CameraMode>(() => {
     try {
       return localStorage.getItem(CAMERA_KEY) === 'first' ? 'first' : 'third';
@@ -202,6 +226,15 @@ export function App() {
   }, []);
 
   const onCleared = useCallback((id: string) => {
+    const depth = Number(id.startsWith('endless-') ? id.slice('endless-'.length) : 0);
+    if (depth) {
+      setBest((most) => {
+        if (depth <= most) return most;
+        saveBest(depth);
+        return depth;
+      });
+      return;
+    }
     setCleared((list) => {
       if (list.includes(id)) return list;
       const next = [...list, id];
@@ -221,11 +254,25 @@ export function App() {
     onResetProgress: () => {
       setCleared([]);
       saveCleared([]);
+      setBest(0);
+      saveBest(0);
+    },
+    best,
+    onEndless: () => {
+      const run = newSeed();
+      setSeed(run);
+      if (!DEBUG) input.lock();
+      setCurrent(endlessRoom(run, 1));
     },
   };
 
   const index = current ? ALL.indexOf(current) : -1;
-  const next = index >= 0 && index < CHAMBERS.length - 1 ? CHAMBERS[index + 1] : null;
+  const depth = current ? roomDepth(current) : 0;
+  const next = depth
+    ? endlessRoom(seed, depth + 1)
+    : index >= 0 && index < CHAMBERS.length - 1
+      ? CHAMBERS[index + 1]
+      : null;
   return (
     <div className="play" ref={host}>
       {!ready ? (

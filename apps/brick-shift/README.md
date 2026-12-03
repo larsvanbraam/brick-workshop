@@ -12,7 +12,8 @@ pnpm dev:shift     # http://localhost:5173, or the next free port
 pnpm build:shift
 ```
 
-`?chamber=<id>` opens a chamber directly (`01`–`10`, `sandbox`); in dev, `?debug` plays without
+`?chamber=<id>` opens a chamber directly (`01`–`10`, `sandbox`), and `?endless=<seed>&room=<n>`
+a room of the endless run; in dev, `?debug` plays without
 the pointer lock and puts the game on `window.shift`, for driving it from a headless browser.
 
 ## The look
@@ -36,6 +37,19 @@ batching and the cinematic look from `brick-render`, the minifigure rig and foot
 | `src/chambers` | The chamber builder (slabs of real plates, bricks and tiles filled in a frame stood on their stud face, panels with inlaid stud strips, plates, doors, rotors, lasers) and the ten chambers plus the sandbox.                                |
 | `src/game`     | One chamber in play: the camera's gravity frame, weighted cubes, the pocket and its ghost, plates, doors and bridges, turntables and hinges, lasers and respawning. Pure logic, tested headless.                                             |
 | `src/view`     | The R3F stage (one LDraw batch per stud direction), the HUD with the note when gravity turns, input and sound.                                                                                                                               |
+
+## The endless run
+
+Past the ten chambers, the endless run builds room after room from a seed
+([`endless.ts`](src/chambers/endless.ts)). A room is a corridor of segments laid end to end,
+each a small hand-made puzzle with a few knobs: a wall to walk over (5 to 9 high), a laser pit
+to cross along a studded side wall (12 to 16 long, past a running jump's 9), a smooth block to
+bracket up (2 or 3 strips). Rooms get longer and the knobs turn up as the run goes on: one
+segment in room 1, four from room 7. Each segment comes in and leaves on the floor, so any
+chain of them plays through; `endless.test.ts` plays every kind at its hardest settings, a
+whole chained room on the controls alone, and checks the shortcuts (jumping a pit or a block)
+fail. A new kind of segment needs the same: a test that solves it and one that it can't be
+skipped. The deepest room reached is kept as the run's best.
 
 ## Rules worth knowing when making a chamber
 

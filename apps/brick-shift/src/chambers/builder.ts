@@ -158,6 +158,11 @@ const BRICKS = sizes(
 // Small tiles only, so a smooth face reads as a mosaic.
 const TILES = sizes('3070b:1x1 3069b:1x2 2431:1x4 3068b:2x2 87079:2x4 1751:4x4');
 
+/** Every part a slab can be filled with, for loading up front (generated rooms use any). */
+export const SLAB_PART_IDS: readonly string[] = [...PLATES, ...BRICKS, ...TILES].map(
+  (size) => size.id,
+);
+
 /** Covers a w × d grid with as few pieces as greed finds, biggest first. */
 function tile(w: number, d: number, list: readonly Size[]) {
   const used = new Uint8Array(w * d);

@@ -12,6 +12,7 @@ import { useArrowNav } from '@brick-workshop/game/arrow-nav.ts';
 import { buildChamber } from '../chambers/builder.ts';
 import type { ChamberSpec } from '../chambers/builder.ts';
 import { CHAMBERS, SANDBOX } from '../chambers/chambers.ts';
+import { chamberName, roomDepth } from '../chambers/endless.ts';
 import { Pieces } from './Pieces.tsx';
 import { Environment, Lights } from './Stage.tsx';
 import type { CameraMode } from './Stage.tsx';
@@ -57,6 +58,10 @@ export interface MenuShared {
   onCamera: (mode: CameraMode) => void;
   onPick: (spec: ChamberSpec) => void;
   onResetProgress: () => void;
+  /** The deepest room of the endless run reached, 0 before any. */
+  best: number;
+  /** Starts a new endless run. */
+  onEndless: () => void;
 }
 
 function Chambers({ cleared, onPick }: Pick<MenuShared, 'cleared' | 'onPick'>) {
@@ -303,6 +308,12 @@ export function TitleMenu({ shared }: { shared: MenuShared }) {
       primary={started ? 'Continue' : 'Play'}
       primaryKey={{ k: 'Enter', pad: 'A' }}
       onPrimary={() => shared.onPick(next)}
+      extra={[
+        {
+          label: shared.best ? `Endless run · best room ${shared.best}` : 'Endless run',
+          onClick: shared.onEndless,
+        },
+      ]}
       pages={['chambers', 'controls', 'settings']}
       shared={shared}
     />
@@ -329,7 +340,7 @@ export function PauseMenu({
     <MenuScreen
       kind="pause"
       tagline={started ? 'Paused' : spec.intro}
-      subtitle={`${spec.id === 'sandbox' ? '' : `Chamber ${spec.id} · `}${spec.title}`}
+      subtitle={chamberName(spec)}
       primary={started ? 'Resume' : 'Play'}
       primaryKey={{ k: 'Enter', pad: 'A' }}
       onPrimary={onResume}
@@ -358,19 +369,24 @@ export function ClearMenu({
   onExit: () => void;
   shared: MenuShared;
 }) {
+  const depth = roomDepth(spec);
   return (
     <MenuScreen
       kind="clear"
       tagline={
         <>
           <span className="clear-badge">
-            <span aria-hidden>✓</span> Chamber {spec.id} cleared
+            <span aria-hidden>✓</span> {depth ? spec.title : `Chamber ${spec.id}`} cleared
           </span>
-          <span className="clear-title">{spec.title}</span>
+          <span className="clear-title">{depth ? 'Endless run' : spec.title}</span>
         </>
       }
-      subtitle={next ? `Next: ${next.id} · ${next.title}` : 'Every chamber cleared. Well built!'}
-      primary={next ? 'Next chamber' : 'Title screen'}
+      subtitle={
+        next
+          ? `Next: ${depth ? `${next.title}, a little harder` : `${next.id} · ${next.title}`}`
+          : 'Every chamber cleared. Well built!'
+      }
+      primary={next ? (depth ? 'Next room' : 'Next chamber') : 'Title screen'}
       primaryKey={{ k: 'Enter', pad: 'A' }}
       onPrimary={next ? onNext : onExit}
       extra={[
