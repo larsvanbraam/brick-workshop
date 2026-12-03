@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { EffectComposer, N8AO, ToneMapping, Vignette, Bloom } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
@@ -200,7 +200,7 @@ function MenuScreen({
   shared,
 }: {
   kind: 'title' | 'pause' | 'clear';
-  tagline: string;
+  tagline: ReactNode;
   subtitle?: string;
   primary: string;
   primaryKey: { k: string; pad: string };
@@ -361,7 +361,14 @@ export function ClearMenu({
   return (
     <MenuScreen
       kind="clear"
-      tagline={`Chamber ${spec.id} clear: ${spec.title}`}
+      tagline={
+        <>
+          <span className="clear-badge">
+            <span aria-hidden>✓</span> Chamber {spec.id} cleared
+          </span>
+          <span className="clear-title">{spec.title}</span>
+        </>
+      }
       subtitle={next ? `Next: ${next.id} · ${next.title}` : 'Every chamber cleared. Well built!'}
       primary={next ? 'Next chamber' : 'Title screen'}
       primaryKey={{ k: 'Enter', pad: 'A' }}

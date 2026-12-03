@@ -421,10 +421,40 @@ kbd {
   color: var(--bad);
 }
 
-/* A cleared chamber says so in green. */
+/* A cleared chamber says so on a green brick, the chamber's name standing under it. */
 .clear .title-tagline {
-  color: var(--ok);
-  font-weight: 600;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.clear-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 7px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.3);
+  background: linear-gradient(
+    #3a9a5c 0 2px,
+    #237841 2px calc(100% - 4px),
+    #17552d calc(100% - 4px)
+  );
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
+}
+
+.clear-title {
+  font-size: clamp(28px, 3.2vw, 40px);
+  font-weight: 800;
+  line-height: 1.1;
+  color: #fff;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.6);
 }
 
 /* The HUD steps aside while a menu is up. */
