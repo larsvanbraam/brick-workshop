@@ -57,6 +57,22 @@ describe('the terminal', () => {
     expect(terminal.lines.flat().some((span) => span.action?.startsWith('url:'))).toBe(true);
   });
 
+  it('puts the mixtape up to choose from with the arrows', () => {
+    const terminal = new Terminal();
+    expect(terminal.exec('play')).toEqual([{ type: 'music', track: 0 }]);
+    expect(terminal.menu?.kind).toBe('tracks');
+    terminal.menuKey('ArrowDown');
+    expect(terminal.menuKey('Enter')).toEqual([{ type: 'music', track: 1 }]);
+    // It stays up to pick another, or to stop.
+    expect(terminal.playing).toBe(1);
+    expect(terminal.menuKey('s')).toEqual([{ type: 'music', track: null }]);
+    terminal.menuKey('Escape');
+    expect(terminal.menu).toBeNull();
+    // Typed with a number, it just plays.
+    expect(terminal.exec('play 3')).toEqual([{ type: 'music', track: 2 }]);
+    expect(terminal.menu).toBeNull();
+  });
+
   it('knows when a command does not exist', () => {
     const terminal = new Terminal();
     terminal.exec('make coffee');

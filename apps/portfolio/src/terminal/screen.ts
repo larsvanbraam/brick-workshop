@@ -141,30 +141,49 @@ export function drawTerminal(
   if (menu) {
     const fit = (text: string, length: number) =>
       text.length > length ? `${text.slice(0, length - 1)}…` : text.padEnd(length);
-    rows.push([{ text: 'projects', color: COLORS.accent }]);
+    if (menu.kind === 'tracks') {
+      // The mixtape: a row a track, the one playing marked, and the keys.
+      rows.push([{ text: 'mixtape · side A', color: COLORS.accent }]);
+      menu.ids.forEach((title, index) => {
+        const chosen = index === menu.selected;
+        const playing = index === terminal.playing;
+        pickerRows.set(rows.length, index);
+        rows.push([
+          {
+            text: `${chosen ? '▶' : ' '} ${index + 1}  ${fit(title, 24)} `,
+            color: chosen ? SCREEN_BACKGROUND : COLORS.plain,
+          },
+          { text: playing ? '♪ playing' : '', color: chosen ? SCREEN_BACKGROUND : COLORS.ok },
+        ]);
+      });
+      rows.push([{ text: '↑↓ choose · enter play · s stop · esc close', color: COLORS.muted }]);
+    }
+    if (menu.kind === 'projects') rows.push([{ text: 'projects', color: COLORS.accent }]);
     let group = '';
-    menu.ids.forEach((id, index) => {
-      const project = PROJECTS.find((entry) => entry.id === id)!;
-      if (project.kind !== group) {
-        group = project.kind;
-        rows.push([{ text: group === 'work' ? 'work/' : 'side projects/', color: COLORS.ok }]);
-      }
-      const chosen = index === menu.selected;
-      const number = index < 9 ? String(index + 1) : ' ';
-      const head = `${chosen ? '▶' : ' '} ${number}  ${fit(project.title, 20)} `;
-      pickerRows.set(rows.length, index);
-      rows.push([
-        { text: head, color: chosen ? SCREEN_BACKGROUND : COLORS.plain },
-        {
-          text: fit(
-            project.confidential ? 'private' : project.tagline,
-            Math.max(0, columns - head.length),
-          ),
-          color: chosen ? SCREEN_BACKGROUND : COLORS.muted,
-        },
-      ]);
-    });
-    rows.push([{ text: '↑↓ choose · enter open · 1-9 · esc close', color: COLORS.muted }]);
+    if (menu.kind === 'projects')
+      menu.ids.forEach((id, index) => {
+        const project = PROJECTS.find((entry) => entry.id === id)!;
+        if (project.kind !== group) {
+          group = project.kind;
+          rows.push([{ text: group === 'work' ? 'work/' : 'side projects/', color: COLORS.ok }]);
+        }
+        const chosen = index === menu.selected;
+        const number = index < 9 ? String(index + 1) : ' ';
+        const head = `${chosen ? '▶' : ' '} ${number}  ${fit(project.title, 20)} `;
+        pickerRows.set(rows.length, index);
+        rows.push([
+          { text: head, color: chosen ? SCREEN_BACKGROUND : COLORS.plain },
+          {
+            text: fit(
+              project.confidential ? 'private' : project.tagline,
+              Math.max(0, columns - head.length),
+            ),
+            color: chosen ? SCREEN_BACKGROUND : COLORS.muted,
+          },
+        ]);
+      });
+    if (menu.kind === 'projects')
+      rows.push([{ text: '↑↓ choose · enter open · 1-9 · esc close', color: COLORS.muted }]);
   }
   const cursor = menu
     ? { cursorRow: -1, cursorColumn: 0 }

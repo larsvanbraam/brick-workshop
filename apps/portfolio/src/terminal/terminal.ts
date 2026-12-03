@@ -158,7 +158,7 @@ export class Terminal {
    * The project picker, while it is up: the projects in the order it lists them (side projects,
    * then work) and the one highlighted. Arrows, Enter, a number or a click pick one.
    */
-  menu: { ids: readonly string[]; selected: number } | null = null;
+  menu: { kind: 'projects' | 'tracks'; ids: readonly string[]; selected: number } | null = null;
   /** Bumped on every change, so a view knows to redraw. */
   version = 0;
   private readonly started = Date.now();
@@ -208,9 +208,21 @@ export class Terminal {
     this.print(line(text, 'accent'), line());
   }
 
-  /** Puts up the project picker. */
-  openMenu() {
-    this.menu = { ids: PICKER_ORDER, selected: this.menu?.selected ?? 0 };
+  /** The mixtape track playing, from 0, or null. */
+  get playing() {
+    return this.tape;
+  }
+
+  /** Puts up a picker: the projects, or the mixtape's tracks with the one playing chosen. */
+  openMenu(kind: 'projects' | 'tracks' = 'projects') {
+    const selected =
+      kind === 'tracks'
+        ? (this.tape ?? 0)
+        : this.menu?.kind === 'projects'
+          ? this.menu.selected
+          : 0;
+    const ids = kind === 'tracks' ? TRACKS.map((track) => track.title) : PICKER_ORDER;
+    this.menu = { kind, ids, selected };
     this.version++;
   }
 
@@ -228,10 +240,18 @@ export class Terminal {
     this.version++;
   }
 
-  /** Opens a project from the picker (the highlighted one by default), as if typed. */
+  /**
+   * Picks from the picker (the highlighted one by default): opens a project, as if typed, or
+   * plays a track, leaving the tracks up to pick another.
+   */
   pick(index = this.menu?.selected ?? 0): Effect[] {
-    const id = this.menu?.ids[index];
-    if (!id) return [];
+    const menu = this.menu;
+    const id = menu?.ids[index];
+    if (!menu || !id) return [];
+    if (menu.kind === 'tracks') {
+      this.menu = { ...menu, selected: index };
+      return this.startTrack(index);
+    }
     this.menu = null;
     return this.exec(`open ${id}`);
   }
@@ -248,8 +268,9 @@ export class Terminal {
     else if (key === 'ArrowUp') this.highlight((selected - 1 + ids.length) % ids.length);
     else if (key === 'Home') this.highlight(0);
     else if (key === 'End') this.highlight(ids.length - 1);
-    else if (key === 'Enter') return this.pick();
+    else if (key === 'Enter' || key === ' ') return this.pick();
     else if (key === 'Escape') this.closeMenu();
+    else if (this.menu.kind === 'tracks' && (key === 's' || key === 'S')) return this.stopTape();
     else if (Number.isInteger(number) && number >= 1 && number <= ids.length)
       return this.pick(number - 1);
     else return null;
@@ -490,13 +511,7 @@ export class Terminal {
         return this.play(arg);
       case 'stop':
       case 'pause':
-        if (this.tape === null) {
-          this.print(line('Nothing is playing.', 'muted'));
-          return [];
-        }
-        this.tape = null;
-        this.print(line('■ Stopped. The tape clicks out.', 'muted'));
-        return [{ type: 'music', track: null }];
+        return this.stopTape();
       case 'todo':
         this.print(
           line('TODO (from the cork board):', 'muted'),
@@ -576,7 +591,10 @@ export class Terminal {
     }
   }
 
-  /** `play` starts the tape, or skips to the next track; `play 2` picks one. */
+  /**
+   * `play` starts the tape (or moves to the next track) and puts its tracks up to choose from with
+   * the arrows or a click; `play 2` picks one straight away.
+   */
   private play(arg: string): Effect[] {
     const number = arg
       ? Number(arg)
@@ -587,24 +605,29 @@ export class Terminal {
       this.print(line(`play: no track ${arg}. Try 1 to ${TRACKS.length}.`, 'error'));
       return [];
     }
-    this.tape = number - 1;
-    this.print(
-      [span('▶ ', 'accent'), span('Mixtape side A, "Songs for Stack Traces"')],
-      ...TRACKS.map((track, index): Line => [
-        span(index === this.tape ? '  ▶ ' : '    ', 'accent'),
-        span(
-          `${String(index + 1).padStart(2, '0')} ${track.title}`,
-          index === this.tape ? 'plain' : 'muted',
-        ),
-      ]),
-      [
-        span('play 2', 'ok'),
-        span(' picks a track, ', 'muted'),
-        span('stop', 'ok'),
-        span(' stops it.', 'muted'),
-      ],
-    );
-    return [{ type: 'music', track: this.tape }];
+    this.print([span('▶ ', 'accent'), span('Mixtape side A, "Songs for Stack Traces"')]);
+    const effects = this.startTrack(number - 1);
+    if (!arg) this.openMenu('tracks');
+    return effects;
+  }
+
+  private startTrack(index: number): Effect[] {
+    this.tape = index;
+    this.print([
+      span('  ♪ ', 'accent'),
+      span(`${String(index + 1).padStart(2, '0')} ${TRACKS[index].title}`),
+    ]);
+    return [{ type: 'music', track: index }];
+  }
+
+  private stopTape(): Effect[] {
+    if (this.tape === null) {
+      this.print(line('Nothing is playing.', 'muted'));
+      return [];
+    }
+    this.tape = null;
+    this.print(line('■ Stopped. The tape clicks out.', 'muted'));
+    return [{ type: 'music', track: null }];
   }
 
   private cat(file: string): Effect[] {
