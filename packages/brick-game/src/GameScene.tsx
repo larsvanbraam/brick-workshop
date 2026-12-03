@@ -15,6 +15,7 @@ import type { Camera, Color, Group, Object3D } from 'three';
 import { PLATE_HEIGHT, footprint } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { getCinematicDpr } from '@brick-workshop/render/cinematic-look';
+import { POWER_SAVING_MAX_PIXELS, usePowerSaving } from '@brick-workshop/render/power-saving';
 import { FallbackBatch } from '@brick-workshop/render/fallback-batch';
 import { LDrawBatch, LookCache, canBatchLDrawModel } from '@brick-workshop/render/ldraw-batches';
 import type { BatchEntry, BatchLayerStats, BatchStats } from '@brick-workshop/render/ldraw-batches';
@@ -294,28 +295,33 @@ const MAX_PIXELS = 2_000_000;
 /**
  * The canvas's pixel ratio: the screen's, but capped. At a high-density screen's full ratio the
  * canvas holds millions of pixels, each lit, shadowed and shaded for ambient occlusion every
- * frame; capping them keeps walking smooth.
+ * frame; capping them keeps walking smooth. A device saving power (a low battery, a busy CPU)
+ * gets a smaller budget from the start.
  */
 function useCappedDpr() {
+  const saving = usePowerSaving();
   const measure = () =>
     getCinematicDpr(
       window.innerWidth,
       window.innerHeight,
       window.devicePixelRatio || 1,
-      MAX_PIXELS,
+      saving ? POWER_SAVING_MAX_PIXELS : MAX_PIXELS,
     );
   const [dpr, setDpr] = useState(measure);
   // How much of that ratio is kept: it only goes down, when frames run slow, and starts over
-  // when the window is resized.
+  // when the window is resized or the device starts or stops saving power.
   const [kept, setKept] = useState(1);
   useEffect(() => {
     const resize = () => {
       setDpr(measure());
       setKept(1);
     };
+    resize();
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
-  }, []);
+    // `measure` only reads `saving` and the window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saving]);
   const lower = useCallback(() => setKept((was) => Math.max(MIN_KEPT_DPR, was * 0.85)), []);
   return [Math.max(0.5, dpr * kept), lower] as const;
 }

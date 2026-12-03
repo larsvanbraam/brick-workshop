@@ -24,6 +24,10 @@
       "types": "./src/fallback-geometry.ts",
       "import": "./src/fallback-geometry.ts"
     },
+    "./power-saving": {
+      "types": "./src/power-saving.ts",
+      "import": "./src/power-saving.ts"
+    },
     "./fullscreen": {
       "types": "./src/fullscreen.tsx",
       "import": "./src/fullscreen.tsx"

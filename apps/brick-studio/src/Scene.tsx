@@ -8,6 +8,7 @@ import { canBatchLDrawModel } from '@brick-workshop/render/ldraw-batches';
 import type { LDrawBatch } from '@brick-workshop/render/ldraw-batches';
 import { getSceneHeight, worldZ } from '@brick-workshop/render/scene-frame';
 import { CinematicStage } from '@brick-workshop/render/cinematic';
+import { usePowerSaving } from '@brick-workshop/render/power-saving';
 import type { CinematicMood } from '@brick-workshop/render/cinematic';
 import { WalkMode } from '@brick-workshop/walk/walk-view';
 import type { WalkCamera } from '@brick-workshop/walk/walk-view';
@@ -102,6 +103,7 @@ interface SceneProps {
 const noop = () => {};
 
 export const Scene = memo(function Scene(props: SceneProps) {
+  const saving = usePowerSaving();
   const cinematic = props.cinematic ?? null;
   const buildArea = getBuildArea(props.assembly);
   const height = useMemo(
@@ -248,7 +250,8 @@ export const Scene = memo(function Scene(props: SceneProps) {
         // The drawing buffer is not kept between frames (that costs a copy every frame); a
         // screenshot draws its own frame and reads it at once (StillCapture).
         gl={{ antialias: true }}
-        dpr={[1, 2]}
+        // A device saving power (a low battery, a busy CPU) draws at 1x.
+        dpr={saving ? 1 : [1, 2]}
         onPointerMissed={(event) => {
           if (mode === 'select' && event.type === 'click')
             props.onSelect(null, event.shiftKey || event.metaKey || event.ctrlKey);

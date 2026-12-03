@@ -4,6 +4,7 @@ import { useLDrawLibrary } from '@brick-workshop/render/ldraw';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import { Loader } from '@brick-workshop/render/loader';
 import { dismissSplash } from '@brick-workshop/render/splash';
+import { usePowerSaving } from '@brick-workshop/render/power-saving';
 import { SLAB_PART_IDS, buildChamber } from './chambers/builder.ts';
 import type { ChamberSpec } from './chambers/builder.ts';
 import { CHAMBERS, SANDBOX } from './chambers/chambers.ts';
@@ -112,6 +113,8 @@ function Play({
   memory: StudBotMemory;
 }) {
   const { camera, onCamera } = shared;
+  // A device saving power (a low battery, a busy CPU) draws at 1x.
+  const saving = usePowerSaving();
   const [attempt, setAttempt] = useState(0);
   const game = useMemo(() => new Game(buildChamber(spec)), [spec, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
   const robot = useMemo(
@@ -150,7 +153,7 @@ function Play({
       <Canvas
         camera={{ fov: 72, near: 0.05, far: 300 }}
         gl={{ antialias: false }}
-        dpr={[1, 1.5]}
+        dpr={saving ? 1 : [1, 1.5]}
         aria-label={`Brick Shift: ${spec.title}`}
       >
         <Stage
@@ -196,6 +199,7 @@ function Play({
 
 export function App() {
   const library = useLDrawLibrary(PARTS);
+  const saving = usePowerSaving();
   const [cleared, setCleared] = useState(loadCleared);
   const [current, setCurrent] = useState<ChamberSpec | null>(START);
   const [best, setBest] = useState(loadBest);
@@ -314,7 +318,7 @@ export function App() {
           <Canvas
             camera={{ fov: 60, near: 0.05, far: 300 }}
             gl={{ antialias: false }}
-            dpr={[1, 1.5]}
+            dpr={saving ? 1 : [1, 1.5]}
             aria-hidden
           >
             <Backdrop models={library.models} />

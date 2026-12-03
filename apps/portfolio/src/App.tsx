@@ -6,6 +6,7 @@ import {
   CINEMATIC_WALK_MAX_PIXELS,
   getCinematicDpr,
 } from '@brick-workshop/render/cinematic-look';
+import { POWER_SAVING_MAX_PIXELS, usePowerSaving } from '@brick-workshop/render/power-saving';
 
 /** The parts baked at build time (vite.config.ts): the desk's, and the booklets' models'. */
 const BAKED_INDEX = '/ldraw/baked.json';
@@ -59,6 +60,8 @@ const windowSize = () => ({ width: innerWidth, height: innerHeight, ratio: devic
  * back whenever the app re-renders, so a ratio set from inside the scene doesn't last.
  */
 function useStageDpr(stats: PerfStats, watching: boolean) {
+  // A device saving power (a low battery, a busy CPU) starts at a smaller budget.
+  const saving = usePowerSaving();
   const [size, setSize] = useState(windowSize);
   const [level, setLevel] = useState(0);
   useEffect(() => {
@@ -76,7 +79,13 @@ function useStageDpr(stats: PerfStats, watching: boolean) {
     }, 1000);
     return () => clearInterval(timer);
   }, [watching, level, stats]);
-  return getCinematicDpr(size.width, size.height, size.ratio, PIXEL_BUDGETS[level]);
+  const budget = PIXEL_BUDGETS[level] ?? CINEMATIC_WALK_MAX_PIXELS;
+  return getCinematicDpr(
+    size.width,
+    size.height,
+    size.ratio,
+    saving ? Math.min(budget, POWER_SAVING_MAX_PIXELS) : budget,
+  );
 }
 /** The opening move, unless motion is reduced or `?nointro` asks to skip it. */
 const INTRO = !PARAMS.has('nointro') && !matchMedia('(prefers-reduced-motion: reduce)').matches;

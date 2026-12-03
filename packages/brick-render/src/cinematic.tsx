@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
+import { POWER_SAVING_MAX_PIXELS, usePowerSaving } from './power-saving';
 import {
   Bloom,
   EffectComposer,
@@ -54,6 +55,8 @@ export function CinematicStage({
   keepDpr?: boolean;
 }) {
   const live = walking && !full;
+  // A device saving power (a low battery, a busy CPU) gets the smallest budget; screenshots don't.
+  const saving = usePowerSaving();
   const settings = MOODS[mood];
   const { gl, scene, size, setDpr, invalidate } = useThree();
   const rig = useMemo(() => createCinematicRig(mood, bounds), [mood, bounds]);
@@ -68,12 +71,15 @@ export function CinematicStage({
             size.width,
             size.height,
             ratio,
-            live ? CINEMATIC_WALK_MAX_PIXELS : undefined,
+            saving ? POWER_SAVING_MAX_PIXELS : live ? CINEMATIC_WALK_MAX_PIXELS : undefined,
           ),
     );
-  }, [keepDpr, full, live, size.width, size.height, setDpr]);
+  }, [keepDpr, full, live, saving, size.width, size.height, setDpr]);
   // The workshop renders at the screen's ratio again once the stage closes.
-  useEffect(() => (keepDpr ? undefined : () => setDpr([1, 2])), [keepDpr, setDpr]);
+  useEffect(
+    () => (keepDpr ? undefined : () => setDpr(saving ? 1 : [1, 2])),
+    [keepDpr, saving, setDpr],
+  );
   useEffect(() => {
     // The lights stand still, even on the turntable, which only moves the camera: the 4096²
     // shadow map is redrawn when the stage or the build changes rather than every frame.
