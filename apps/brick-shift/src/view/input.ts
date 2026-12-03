@@ -141,11 +141,10 @@ export class Input {
   };
 
   private mouseDown = (event: MouseEvent) => {
-    // Only the game's own canvas: a click on a menu over it must reach the menu, not lock the
-    // mouse again.
-    if (!(event.target instanceof HTMLCanvasElement)) return;
     if (!this.locked) {
-      if (this.enabled) this.lock();
+      // Only a click on the game's own canvas captures the mouse: a click on a menu over it
+      // must reach the menu. (While captured, every click lands on the host element.)
+      if (this.enabled && event.target instanceof HTMLCanvasElement) this.lock();
       return;
     }
     if (event.button === 0) this.presses.place++;

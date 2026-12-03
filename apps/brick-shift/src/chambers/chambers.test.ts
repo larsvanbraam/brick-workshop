@@ -17,7 +17,7 @@ describe('chambers', () => {
     '%s builds and starts on its feet',
     (_, spec) => {
       const chamber = buildChamber(spec);
-      expect(chamber.pieces.length).toBeGreaterThan(10);
+      expect(chamber.pieces.length).toBeGreaterThan(5);
       for (const piece of chamber.pieces) {
         const brick = pieceBrick(piece, 'x');
         const part = getPart(brick.partId);
@@ -54,13 +54,14 @@ describe('chambers', () => {
     play(game, { forward: 1 }, 0.25);
     const strip = game.player.pos;
     expect(strip[2]).toBeGreaterThan(-1);
-    game.pitch = -0.4;
+    // Look at the middle of the strip, a stud high on the pillar's face.
+    game.pitch = Math.atan2(1.5 - game.eye().y, game.player.pos[2] + 4.6);
     play(game, {}, 0.05);
     expect(game.ghost?.valid).toBe(true);
     play(game, { place: true }, DT);
     expect(game.placed.length).toBe(1);
     const ledge = game.placed[0].solid;
-    expect(ledge.max[1]).toBeCloseTo(2.4);
+    expect(ledge.max[1]).toBeCloseTo(2);
     game.pitch = 0;
     // Jump onto it.
     play(game, { forward: 1, jump: true }, 0.4);

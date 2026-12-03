@@ -63,6 +63,8 @@ function Play({
   onCleared,
   onExit,
   next,
+  input,
+  locked,
 }: {
   spec: ChamberSpec;
   models: Record<string, import('three').Group>;
@@ -70,34 +72,15 @@ function Play({
   onCleared: (id: string) => void;
   onExit: () => void;
   next: ChamberSpec | null;
+  input: Input;
+  locked: boolean;
 }) {
   const { camera, onCamera } = shared;
   const [attempt, setAttempt] = useState(0);
   const game = useMemo(() => new Game(buildChamber(spec)), [spec, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-  const input = useMemo(() => new Input(), []);
-  const host = useRef<HTMLDivElement>(null);
-  const [locked, setLocked] = useState(false);
-  const [started, setStarted] = useState(false);
   // Which run of the chamber was cleared: a restart makes a new game, which isn't.
   const [clearedGame, setClearedGame] = useState<Game | null>(null);
   const complete = clearedGame === game;
-
-  useEffect(() => {
-    const element = host.current;
-    if (!element) return;
-    input.attach(element);
-    const change = () => {
-      const now = document.pointerLockElement === element;
-      setLocked(now);
-      if (now) setStarted(true);
-    };
-    document.addEventListener('pointerlockchange', change);
-    return () => {
-      input.detach();
-      document.removeEventListener('pointerlockchange', change);
-      if (document.pointerLockElement === element) document.exitPointerLock();
-    };
-  }, [input]);
 
   const paused = !locked && !complete && !DEBUG;
   input.enabled = (locked || DEBUG) && !complete;
@@ -123,7 +106,7 @@ function Play({
   }, [camera, onCamera]);
 
   return (
-    <div className="play" ref={host}>
+    <>
       <Canvas
         camera={{ fov: 72, near: 0.05, far: 300 }}
         gl={{ antialias: false }}
@@ -148,7 +131,7 @@ function Play({
       {paused && (
         <PauseMenu
           spec={spec}
-          started={started}
+          started={game.time > 0}
           onResume={() => input.lock()}
           onRestart={() => {
             setAttempt((n) => n + 1);
@@ -171,7 +154,7 @@ function Play({
           shared={shared}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -190,6 +173,24 @@ export function App() {
   useEffect(() => {
     if (ready) dismissSplash();
   }, [ready]);
+
+  // One element holds the mouse for the whole visit, title included, so a menu click that
+  // starts a chamber can capture the mouse at once (browsers only allow it during a click).
+  const input = useMemo(() => new Input(), []);
+  const host = useRef<HTMLDivElement>(null);
+  const [locked, setLocked] = useState(false);
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    input.attach(element);
+    const change = () => setLocked(document.pointerLockElement === element);
+    document.addEventListener('pointerlockchange', change);
+    return () => {
+      input.detach();
+      document.removeEventListener('pointerlockchange', change);
+      if (document.pointerLockElement === element) document.exitPointerLock();
+    };
+  }, [input]);
 
   const changeCamera = useCallback((mode: CameraMode) => {
     setCamera(mode);
@@ -213,39 +214,47 @@ export function App() {
     cleared,
     camera,
     onCamera: changeCamera,
-    onPick: setCurrent,
+    onPick: (spec) => {
+      if (!DEBUG) input.lock();
+      setCurrent(spec);
+    },
     onResetProgress: () => {
       setCleared([]);
       saveCleared([]);
     },
   };
 
-  if (!ready) return <Loader label="Loading bricks…" />;
-  if (!current)
-    return (
-      <div className="play">
-        <Canvas
-          camera={{ fov: 60, near: 0.05, far: 300 }}
-          gl={{ antialias: false }}
-          dpr={[1, 1.5]}
-          aria-hidden
-        >
-          <Backdrop models={library.models} />
-        </Canvas>
-        <TitleMenu shared={shared} />
-      </div>
-    );
-  const index = ALL.indexOf(current);
+  const index = current ? ALL.indexOf(current) : -1;
   const next = index >= 0 && index < CHAMBERS.length - 1 ? CHAMBERS[index + 1] : null;
   return (
-    <Play
-      key={current.id}
-      spec={current}
-      models={library.models}
-      shared={shared}
-      onCleared={onCleared}
-      onExit={() => setCurrent(null)}
-      next={next}
-    />
+    <div className="play" ref={host}>
+      {!ready ? (
+        <Loader label="Loading bricks…" />
+      ) : !current ? (
+        <>
+          <Canvas
+            camera={{ fov: 60, near: 0.05, far: 300 }}
+            gl={{ antialias: false }}
+            dpr={[1, 1.5]}
+            aria-hidden
+          >
+            <Backdrop models={library.models} />
+          </Canvas>
+          <TitleMenu shared={shared} />
+        </>
+      ) : (
+        <Play
+          key={current.id}
+          spec={current}
+          models={library.models}
+          shared={shared}
+          onCleared={onCleared}
+          onExit={() => setCurrent(null)}
+          next={next}
+          input={input}
+          locked={locked}
+        />
+      )}
+    </div>
   );
 }

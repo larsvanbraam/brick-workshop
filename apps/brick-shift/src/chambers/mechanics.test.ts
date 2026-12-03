@@ -61,23 +61,23 @@ describe('chamber mechanics', () => {
     play(game, {}, 0.3);
     // Below strip one, aim, place.
     place(game, [-5, 0, -3.5], PY, 5);
-    game.pitch = -0.55;
+    aimAt(game, [-5, 1.5, -7.6]);
     play(game, {}, DT);
     expect(game.ghost?.valid).toBe(true);
     play(game, { place: true }, DT);
     const one = game.placed[0].solid;
-    expect(one.max[1]).toBeCloseTo(2.4);
+    expect(one.max[1]).toBeCloseTo(2);
     // Stand on it and place the second.
-    place(game, [-5, 2.5, -6.2], PY, 5);
+    place(game, [-5, 2.1, -6.6], PY, 5);
     expect(game.player.ground).toBe(one);
-    aimAt(game, [-1, 4.4, -7.2]);
+    aimAt(game, [-1, 3.5, -7.6]);
     play(game, {}, DT);
     expect(game.ghost?.valid).toBe(true);
     play(game, { place: true }, DT);
     const two = game.placed[1].solid;
-    expect(two.max[1]).toBeCloseTo(4.8);
+    expect(two.max[1]).toBeCloseTo(4);
     // Hop across and up to it.
-    place(game, [-1, 4.9, -6.2], PY, 5);
+    place(game, [-1, 4.1, -6.6], PY, 5);
     expect(game.player.ground).toBe(two);
     play(game, { jump: true }, DT);
     play(game, {}, 1);
@@ -148,7 +148,7 @@ describe('chamber mechanics', () => {
   it('09: the cube on the shelf plate swings the bridge down over the chasm', () => {
     const game = chamber('09');
     const cube = game.cubes[0];
-    cube.body.pos = [-5.5, 6, 0.5];
+    cube.body.pos = [-5.5, 7, 0.5];
     play(game, {}, 2);
     expect(game.pressed.has('shelf')).toBe(true);
     const bridge = game.chamber.rotors[0].group.solids[0];
@@ -164,11 +164,11 @@ describe('chamber mechanics', () => {
   it('10: the towers step up by brackets, and the ceiling is in reach from the last', () => {
     const c = buildChamber(CHAMBERS.find((spec) => spec.id === '10')!);
     const strips = c.world.solids
-      .filter((solid) => solid.studs === 1 << 4 && solid.max[1] - solid.min[1] < 1)
+      .filter((solid) => solid.studs === 1 << 4 && solid.max[1] - solid.min[1] < 1.01)
       .map((solid) => solid.max[1])
       .sort((a, b) => a - b);
-    expect(strips).toEqual([2.4, 4.8, 7.2, 12, 14.4]);
+    expect(strips).toEqual([2, 4, 6, 10, 12]);
     // A jump from the top strip's ledge reaches the studded ceiling.
-    expect(14.4 + 4.8 + 2.6).toBeGreaterThan(22 - 1.5);
+    expect(12 + 4.8 + 2.6).toBeGreaterThan(20 - 1.5);
   });
 });

@@ -218,6 +218,12 @@ export function fillPieces(min: Vec3, max: Vec3, face: Dir, options: SlabOptions
   const lmax = [0, 1, 2].map((i) => round(Math.max(a[i], b[i])));
   const w = Math.round(lmax[0] - lmin[0]);
   const d = Math.round(lmax[2] - lmin[2]);
+  // Across its face a slab must be whole studs: rounded, its pieces would overlap the next
+  // slab's and the two would fight for the same pixels.
+  if (Math.abs(w - (lmax[0] - lmin[0])) > 1e-3 || Math.abs(d - (lmax[2] - lmin[2])) > 1e-3)
+    throw new Error(
+      `A slab facing ${face} must be whole studs across its face: ${[min, max].join(' → ')}`,
+    );
   let plates = Math.round((lmax[1] - lmin[1]) / PLATE_HEIGHT);
   if (w <= 0 || d <= 0 || plates <= 0) return [];
   const smooth = options.finish === 'smooth';
@@ -403,18 +409,8 @@ export class ChamberBuilder {
       if (skip.includes(name)) continue;
       const lo: Vec3 = [...min];
       const hi: Vec3 = [...max];
-      // Floors and ceilings cover the walls' ends; side walls tuck in between.
-      if (axis !== 1) {
-        if (axis === 0) {
-          lo[2] -= t;
-          hi[2] += t;
-        }
-      } else {
-        lo[0] -= t;
-        hi[0] += t;
-        lo[2] -= t;
-        hi[2] += t;
-      }
+      // Each wall covers just its own face of the room, so it stays whole studs across; the
+      // walls meet along the inside edges, where the light strips run.
       if (signOf(inward) > 0) {
         hi[axis] = min[axis];
         lo[axis] = min[axis] - t;

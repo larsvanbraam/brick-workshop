@@ -60,7 +60,7 @@ const C02: ChamberSpec = {
     c.slab([-6, -8.4, -6], [6, 0, 4], '+Y', { material: 'brick' });
     c.slab([-2, -0.4, -20], [2, 0, -6], '+Y', { finish: 'smooth' });
     c.slab([-6, -8.4, -26], [6, 0, -20], '+Y', { material: 'brick' });
-    c.panel([-6.4, -8.4, -26.4], [6.4, 12.4, -26], '+Z', [box([-6, 3.2, -27], [6, 12, -26])]);
+    c.panel([-6, -8, -26.4], [6, 12, -26], '+Z', [box([-6, 3, -27], [6, 12, -26])]);
     pitLasers(c, [-6, -8, -20], [6, -7.2, -6]);
     exitPad(c, [-2, 8, -26], [2, 11, -25.2]);
   },
@@ -75,12 +75,12 @@ const C03: ChamberSpec = {
   pocket: { bracket: 1 },
   build(c) {
     c.room([-6, -6, -24], [6, 10, 4], { studded: [], skip: ['+Y', '-Y'] });
-    c.slab([-6.4, -6.4, -8], [6.4, 0, 4.4], '+Y', { material: 'brick' });
+    c.slab([-6, -6.4, -8], [6, 0, 4], '+Y', { material: 'brick' });
     // The ceiling: smooth over the start, studded beyond.
-    c.panel([-6.4, 10, -24.4], [6.4, 10.4, 4.4], '-Y', [box([-6, 9, -24], [6, 11, -2])]);
+    c.panel([-6, 10, -24], [6, 10.4, 4], '-Y', [box([-6, 9, -24], [6, 11, -2])]);
     // A smooth pillar with a stud strip too narrow to stand on.
-    c.slab([-1, 0, -7], [1, 7.2, -5], '+Y', { material: 'brick' });
-    c.panel([-1, 0, -5], [1, 7.2, -4.6], '+Z', [box([-1, 1.6, -6], [1, 2.4, -4])]);
+    c.slab([-1, 0, -7], [1, 8, -5], '+Y', { material: 'brick' });
+    c.panel([-1, 0, -5], [1, 8, -4.6], '+Z', [box([-1, 1, -6], [1, 2, -4])]);
     pitLasers(c, [-6, -6, -24], [6, -5.2, -8]);
     c.laser([-6, -6, -24], [6, 10, -23.6]);
     exitPad(c, [-2, 9, -21], [2, 10, -17]);
@@ -95,19 +95,19 @@ const C04: ChamberSpec = {
   spawn: { pos: [0, 0, 2], up: '+Y', facing: '-Z' },
   pocket: { bracket: 2 },
   build(c) {
-    c.room([-8, -6, -28], [8, 13, 4], { studded: [], skip: ['+Y', '-Y'] });
-    c.slab([-8.4, -6.4, -10], [8.4, 0, 4.4], '+Y', { material: 'brick' });
-    c.panel([-8.4, 13, -28.4], [8.4, 13.4, 4.4], '-Y', [box([-8, 12, -28], [8, 14, -2])]);
+    c.room([-8, -6, -28], [8, 12, 4], { studded: [], skip: ['+Y', '-Y'] });
+    c.slab([-8, -6.4, -10], [8, 0, 4], '+Y', { material: 'brick' });
+    c.panel([-8, 12, -28], [8, 12.4, 4], '-Y', [box([-8, 11, -28], [8, 13, -2])]);
     // A tall smooth block with two inlaid strips, the second higher and to the side.
-    c.slab([-8, 0, -10], [8, 9.6, -7.6], '+Y', { material: 'brick' });
-    c.panel([-8, 0, -7.6], [8, 9.6, -7.2], '+Z', [
-      box([-6, 1.6, -8], [-4, 2.4, -7]),
-      box([-2, 4.0, -8], [0, 4.8, -7]),
+    c.slab([-8, 0, -10], [8, 10, -8], '+Y', { material: 'brick' });
+    c.panel([-8, 0, -8], [8, 10, -7.6], '+Z', [
+      box([-6, 1, -8], [-4, 2, -7]),
+      box([-2, 3, -8], [0, 4, -7]),
     ]);
     // Beams hanging from the ceiling across the room, open only on the east side.
-    c.laser([-8, 7.2, -17], [3, 13, -16.6]);
+    c.laser([-8, 7, -17], [3, 12, -16.6]);
     pitLasers(c, [-8, -6, -28], [8, -5.2, -10]);
-    exitPad(c, [-2, 12, -27], [2, 13, -23]);
+    exitPad(c, [-2, 11, -27], [2, 12, -23]);
   },
 };
 
@@ -136,8 +136,8 @@ const C06: ChamberSpec = {
   spawn: { pos: [0, 0, 1], up: '+Y', facing: '-Z' },
   build(c) {
     c.room([-6, -6, -26], [6, 12, 4], { studded: [], skip: ['+Y', '-X'] });
-    c.slab([-6.4, -6.4, -2], [6.4, 0, 4.4], '+Y', { material: 'brick' });
-    c.slab([-6.4, -6.4, -26.4], [6.4, 0, -14], '+Y', { material: 'brick' });
+    c.slab([-6, -6.4, -2], [6, 0, 4], '+Y', { material: 'brick' });
+    c.slab([-6, -6.4, -26], [6, 0, -14], '+Y', { material: 'brick' });
     // The east wall: studs over the start, smooth over the chasm, studs again beyond.
     c.panel([6, -6, -26], [6.4, 12, 4], '-X', [
       box([5, 0, -2], [7, 12, 4]),
@@ -205,15 +205,15 @@ const C09: ChamberSpec = {
   pocket: { bracket: 2 },
   build(c) {
     c.room([-7, -6, -26], [7, 14, 4], { studded: [], skip: ['+Y'] });
-    c.slab([-7.4, -6.4, -6], [7.4, 0, 4.4], '+Y', { material: 'brick' });
-    c.slab([-7.4, -6.4, -26.4], [7.4, 0, -18], '+Y', { material: 'brick' });
-    // The shelf along the west wall, 5.2 high, with two strips on its face.
-    c.slab([-7, 0, -4], [-4, 5.2, 4], '+Y', { material: 'brick' });
-    c.panel([-4, 0, -4], [-3.6, 5.2, 4], '+X', [
-      box([-5, 0.8, 1], [-3, 1.6, 3]),
-      box([-5, 3.2, -3], [-3, 4.0, -1]),
+    c.slab([-7, -6.4, -6], [7, 0, 4], '+Y', { material: 'brick' });
+    c.slab([-7, -6.4, -26], [7, 0, -18], '+Y', { material: 'brick' });
+    // The shelf along the west wall, 6 high, with two strips on its face.
+    c.slab([-7, 0, -4], [-4, 6, 4], '+Y', { material: 'brick' });
+    c.panel([-4, 0, -4], [-3.6, 6, 4], '+X', [
+      box([-5, 1, 1], [-3, 2, 3]),
+      box([-5, 3, -3], [-3, 4, -1]),
     ]);
-    c.plate('shelf', [-7, 5.2, -1], [-4, 5.6, 2], '+Y');
+    c.plate('shelf', [-7, 6, -1], [-4, 6.4, 2], '+Y');
     // The bridge stands up over the chasm until weighted.
     c.rotor(
       'bridge',
@@ -236,32 +236,32 @@ const C10: ChamberSpec = {
   spawn: { pos: [0, 0, 3], up: '+Y', facing: '-Z' },
   pocket: { bracket: 3 },
   build(c) {
-    c.room([-9, -6, -40], [9, 22, 6], { studded: [], skip: ['+Y', '-Y', '+Z'] });
-    c.slab([-9.4, -6.4, -8], [9.4, 0, 6.4], '+Y', { material: 'brick' });
-    // Tower one: a block 9.6 high with three strips stepping up and across.
-    c.slab([-9, -6.4, -12], [9, 9.2, -8.4], '+Y', { material: 'brick' });
-    c.slab([-9, 9.2, -12], [9, 9.6, -8.4], '+Y', {});
-    c.panel([-9, -6.4, -8.4], [9, 9.6, -8], '+Z', [
-      box([-7, 1.6, -9], [-5, 2.4, -7]),
-      box([-4, 4.0, -9], [-2, 4.8, -7]),
-      box([-1, 6.4, -9], [1, 7.2, -7]),
+    c.room([-9, -6, -40], [9, 20, 6], { studded: [], skip: ['+Y', '-Y', '+Z'] });
+    c.slab([-9, -6.4, -8], [9, 0, 6], '+Y', { material: 'brick' });
+    // Tower one: a block 8 high with three strips stepping up and across.
+    c.slab([-9, -6.4, -12], [9, 7.6, -8], '+Y', { material: 'brick' });
+    c.slab([-9, 7.6, -12], [9, 8, -8], '+Y', {});
+    c.panel([-9, 0, -8], [9, 8, -7.6], '+Z', [
+      box([-7, 1, -9], [-5, 2, -7]),
+      box([-4, 3, -9], [-2, 4, -7]),
+      box([-1, 5, -9], [1, 6, -7]),
     ]);
-    // Tower two stands on the shelf beyond, 7.2 higher again.
-    c.slab([-9, 9.6, -20], [9, 16.4, -16.4], '+Y', { material: 'brick' });
-    c.panel([-9, 9.6, -16.4], [9, 16.8, -16], '+Z', [
-      box([2, 11.2, -17], [4, 12.0, -15]),
-      box([5, 13.6, -17], [7, 14.4, -15]),
+    // Tower two stands on the shelf beyond, 6 higher again.
+    c.slab([-9, 8, -20], [9, 14, -17], '+Y', { material: 'brick' });
+    c.panel([-9, 8, -17], [9, 14, -16.6], '+Z', [
+      box([2, 9, -17], [4, 10, -15]),
+      box([5, 11, -17], [7, 12, -15]),
     ]);
     // The shelf between the towers, and its pit beyond.
-    c.slab([-9, -6.4, -16], [9, 9.6, -12], '+Y', { material: 'brick' });
+    c.slab([-9, -6.4, -17], [9, 8, -12], '+Y', { material: 'brick' });
     // The ceiling: smooth over the towers, studded past them.
-    c.panel([-9.4, 22, -40.4], [9.4, 22.4, 6.4], '-Y', [box([-9, 21, -40], [9, 23, -14])]);
+    c.panel([-9, 20, -40], [9, 20.4, 6], '-Y', [box([-9, 19, -40], [9, 21, -14])]);
     // The far wall, studded, and a pit of beams before it.
-    c.slab([-9.4, -6.4, -40.4], [9.4, 22, -40], '+Z', {});
-    c.slab([-9, -6.4, -20], [9, 9.6, -16], '+Y', { material: 'brick' });
+    c.slab([-9, -6, -40.4], [9, 20, -40], '+Z', {});
+    c.slab([-9, -6.4, -20], [9, 8, -17], '+Y', { material: 'brick' });
     pitLasers(c, [-9, -6, -40], [9, -5.2, -20]);
     // Beams hanging from the ceiling, to walk round.
-    c.laser([-9, 16, -30], [2, 22, -29.6]);
+    c.laser([-9, 15, -30], [2, 20, -29.6]);
     exitPad(c, [-2, 4, -40], [2, 7, -39.2]);
   },
 };

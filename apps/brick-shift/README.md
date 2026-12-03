@@ -39,12 +39,13 @@ batching and the cinematic look from `brick-render`, the minifigure rig and foot
 ## Rules worth knowing when making a chamber
 
 - Scene units: a stud is 1, a plate 0.4, y up. Slab sides land on whole studs and their depth on
-  whole plates, so every piece fills its box exactly (`chambers.test.ts` checks it).
+  whole plates, so every piece fills its box exactly and never overlaps its neighbour: the builder
+  throws on a slab that is not whole studs across its face (a stud strip is 1 stud, not 0.8).
 - The minifigure is 4.8 tall and 1.4 wide and jumps 2.6. A gravity turn needs room for it to
   stand out from the new ground, so a stud face with less than about 5 studs of space in front
   of it can't be turned onto.
 - A corner turn needs studs reaching down to the feet; a band of studs overhead has to be jumped
   at. Faces narrower than the minifigure (stud strips) can't be stood on, only built on.
-- A bracket on a narrow strip sits flush with the strip's top edge, so strips 2.4 apart make a
+- A bracket on a narrow strip sits flush with the strip's top edge, so strips 2 apart make a
   staircase of jumps.
 - `mechanics.test.ts` plays the key move of each chamber; add one for a new chamber.
