@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { useFrame, useStore, useThree } from '@react-three/fiber';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
   Box3,
@@ -944,19 +944,25 @@ function CameraRig({ view, progress }: { view: View; progress: BuildProgress }) 
   return null;
 }
 
-/** Asks for a frame every animation frame while running; paused, the desk draws on demand. */
-function FrameDriver({ running }: { running: boolean }) {
-  const invalidate = useThree((state) => state.invalidate);
+/**
+ * Keeps the scene's clock running through a change of frameloop. R3F restarts its clock at zero
+ * whenever the frameloop changes (the desk pauses behind an open booklet), and everything that
+ * animates from a moment on that clock would play again: the figure dropping onto the desk, the
+ * box art fading in. This puts the time back after each change.
+ */
+function KeepClock() {
+  const store = useStore();
   useEffect(() => {
-    if (!running) return;
-    let frame = 0;
-    const tick = () => {
-      invalidate();
-      frame = requestAnimationFrame(tick);
-    };
-    tick();
-    return () => cancelAnimationFrame(frame);
-  }, [running, invalidate]);
+    const { setFrameloop, clock } = store.getState();
+    store.setState({
+      setFrameloop: (frameloop) => {
+        const elapsed = clock.elapsedTime;
+        setFrameloop(frameloop);
+        clock.elapsedTime = elapsed;
+      },
+    });
+    return () => store.setState({ setFrameloop });
+  }, [store]);
   return null;
 }
 
@@ -1000,7 +1006,6 @@ export function DeskScene({
   onTerminal,
   sandbox,
   remote,
-  paused,
   outside,
   poster,
   levels,
@@ -1012,11 +1017,6 @@ export function DeskScene({
   outside: Outside;
   /** For the page outside the canvas: the tags, and picking from them. */
   remote: DeskRemote;
-  /**
-   * Behind an open booklet nothing needs to move: the desk draws only when it must (a resize),
-   * which saves the battery and keeps its resolution steady behind the backdrop.
-   */
-  paused: boolean;
   models: Record<string, ThreeGroup>;
   terminal: Terminal;
   /** The visitor's bricks on the plate, and what they hold. */
@@ -1140,7 +1140,7 @@ export function DeskScene({
       </group>
       <CameraRig view={view} progress={progress} />
       <PerfProbe stats={stats} />
-      <FrameDriver running={!paused} />
+      <KeepClock />
       <TagProjector remote={remote} />
     </>
   );

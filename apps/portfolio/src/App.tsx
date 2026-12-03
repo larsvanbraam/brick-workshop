@@ -431,10 +431,9 @@ export function App() {
         <Canvas
           shadows
           dpr={dpr}
-          // Frames are asked for by the scene's own driver, which pauses behind an open booklet.
-          // (Switching `frameloop` instead resets the clock every animation runs on: the figure
-          // would drop onto the desk again, and the box art fade in, each time.)
-          frameloop="demand"
+          // Behind an open booklet nothing needs to move: the desk draws only when it must (a
+          // resize), which saves the battery and keeps its resolution steady behind the backdrop.
+          frameloop={open ? 'demand' : 'always'}
           style={{
             cursor: view === 'screen' ? 'text' : view === 'sandbox' ? 'crosshair' : undefined,
           }}
@@ -482,7 +481,6 @@ export function App() {
             onTerminal={apply}
             onPick={pickHotspot}
             remote={remote}
-            paused={!!open}
             outside={outside}
             poster={poster}
             levels={levels}
