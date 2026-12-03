@@ -263,8 +263,11 @@ function DeskBricks({
   rigs,
   cache,
   hidden,
+  buildColors,
 }: {
   models: Record<string, ThreeGroup>;
+  /** Pieces left out once the desk stands but built with it, in these colours: the poster's. */
+  buildColors: ReadonlyMap<number, number>;
   /** Pieces left off: the succulent, while an occasion's build stands in its place. */
   hidden: ReadonlySet<number>;
   /** How the things you can click move; null when motion is reduced. */
@@ -335,8 +338,12 @@ function DeskBricks({
       // Falls fast and settles: out of the sky, easing into its studs.
       const lift = BUILD.dropPlates * (1 - landing) ** 3;
       for (const at of step) {
-        if (hidden.has(at)) continue;
-        const entry = entries[at];
+        // The poster's bricks build with the rest, in the picture it will show.
+        const painted = buildColors.get(at);
+        if (hidden.has(at) && painted === undefined) continue;
+        const base = entries[at];
+        const entry =
+          painted === undefined ? base : { ...base, brick: { ...base.brick, color: painted } };
         shown.push(
           lift > 0.01 ? { ...entry, brick: { ...entry.brick, y: entry.brick.y + lift } } : entry,
         );
@@ -1043,6 +1050,14 @@ export function DeskScene({
     // Wait one more frame, so the bricks are on screen before the splash fades.
     requestAnimationFrame(() => onFirstFrame());
   });
+  // The poster's picture as the desk builds, so it lands with the wall.
+  const posterColors = useMemo(
+    () =>
+      new Map(
+        POSTER_PIECES.map(({ index, column, row }) => [index, poster.art.pixels[row][column]]),
+      ),
+    [poster],
+  );
   return (
     <>
       <CinematicStage mood={lamp ? 'studio' : 'night'} bounds={DESK_BOUNDS} walking smaa keepDpr />
@@ -1057,6 +1072,7 @@ export function DeskScene({
           rigs={rigs}
           cache={cache}
           hidden={outside.occasion ? HIDDEN_ON_OCCASIONS : ALWAYS_HIDDEN}
+          buildColors={posterColors}
         />
         {/* The lights are there from the start, dark until the desk stands: adding a light
             later recompiles every material, a stutter just as the build lands. */}

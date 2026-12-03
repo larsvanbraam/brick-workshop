@@ -179,7 +179,14 @@ export function SandboxLayer({
     }
     shadows.needsUpdate = true;
   };
-  useEffect(() => () => batch.dispose(), [batch]);
+  // Emptied when let go of, so drawn again if taken back (strict mode does both on mount).
+  useEffect(
+    () => () => {
+      batch.dispose();
+      drawn.current = -1;
+    },
+    [batch],
+  );
 
   // The ghost: one mesh, its geometry swapped as the piece or its turn changes.
   const ghost = useMemo(() => {

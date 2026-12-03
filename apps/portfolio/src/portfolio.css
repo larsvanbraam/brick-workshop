@@ -825,56 +825,6 @@ kbd {
   }
 }
 
-/* The model the booklet builds as it is read: it stays at the top of the instruction pages while
-   they scroll under it, and the steps get room below so the last one can reach the reading line. */
-.build-along {
-  margin-top: 16px;
-  background: var(--instructions);
-}
-
-.build-along .steps {
-  margin-top: 0;
-  padding-bottom: 18vh;
-}
-
-.booklet-build {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  height: clamp(170px, 30vh, 260px);
-  border-bottom: 1px solid rgb(22 26 33 / 0.12);
-  background: radial-gradient(ellipse at 50% 65%, #ffffff 0%, transparent 70%), var(--instructions);
-}
-
-.booklet-build-canvas {
-  position: absolute !important;
-  inset: 0;
-}
-
-.booklet-build-caption {
-  position: absolute;
-  inset: auto 12px 8px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  justify-content: space-between;
-  margin: 0;
-  pointer-events: none;
-}
-
-.booklet-build-caption span {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--box);
-  color: var(--box-ink);
-  font: 700 12px var(--mono);
-}
-
-.booklet-build-caption code {
-  color: rgb(22 26 33 / 0.55);
-  font-size: 11px !important;
-}
-
 /* Tags naming what on the desk does something. Real buttons over the canvas: hidden until the
    desk shows them, or until Tab reaches one, when they all show so the desk reads as a menu. */
 .desk-tags {

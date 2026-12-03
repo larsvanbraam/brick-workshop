@@ -6,9 +6,6 @@ that opens as an instruction-booklet case study, the lamp is the dark-mode switc
 anything shows it like DevTools' element tooltip. `?plain` is the reader view; the same content is
 always in the page as HTML for screen readers and search engines.
 
-- **The booklets build along.** A booklet with a model (`src/desk/booklet-models.ts`) builds it
-  above its pages as they are read: the engine's instruction planner splits it into steps, shared
-  out over the pages, and each page scrolled to drops its share in.
 - **The green plate is for visitors.** `build` (or the plate, or `/build`) hands out a brick; every
   click goes through the engine's `placeBrick`, and its answer shows as a console line, refusals
   with their reason (`src/desk/sandbox.ts`, `src/view/SandboxLayer.tsx`). What was built is kept
@@ -44,6 +41,5 @@ pnpm build:portfolio
 - Loading: the page's LDraw parts are parsed once at build time (`ldrawBakePlugin` in
   `vite.config.ts`, the lists in `src/desk/parts.ts`) and shipped as a gzipped bundle of about
   1 MB, so the browser parses no LDraw files and the build carries no library, only its licence
-  files. The booklets' models' own parts are a second bundle (about 0.5 MB) that loads when a
-  booklet first opens; their big baseplates are laid in the desk's plates so it stays small. The
+  files. The occasions' own parts are a second bundle that loads only on their days. The
   dev server bakes on its first request (a few seconds) and keeps the result.

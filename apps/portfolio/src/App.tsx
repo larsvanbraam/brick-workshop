@@ -8,9 +8,9 @@ import {
 } from '@brick-workshop/render/cinematic-look';
 import { POWER_SAVING_MAX_PIXELS, usePowerSaving } from '@brick-workshop/render/power-saving';
 
-/** The parts baked at build time (vite.config.ts): the desk's, and the booklets' models'. */
+/** The parts baked at build time (vite.config.ts): the desk's, and the occasions' builds'. */
 const BAKED_INDEX = '/ldraw/baked.json';
-const BOOKLET_INDEX = '/ldraw/booklets.json';
+const OCCASION_INDEX = '/ldraw/occasions.json';
 const NO_PARTS: readonly string[] = [];
 import { dismissSplash, setSplashMessage } from '@brick-workshop/render/splash';
 import { PROJECTS } from './content.ts';
@@ -29,7 +29,7 @@ import { Terminal } from './terminal/terminal.ts';
 import type { Effect } from './terminal/terminal.ts';
 import { TapeDeck } from './terminal/tape.ts';
 import { Booklet } from './view/Booklet.tsx';
-import { BOOKLET_PARTS, PARTS } from './desk/parts.ts';
+import { OCCASION_PARTS, PARTS } from './desk/parts.ts';
 import { DeskScene } from './view/DeskScene.tsx';
 import type { BuildProgress, Hotspot, View } from './view/DeskScene.tsx';
 import { Plain } from './view/Plain.tsx';
@@ -134,7 +134,12 @@ export function App() {
   // Utrecht's sky, for the window and for `weather`.
   const outside = useOutside();
   // The poster: its pictures, the day's first; `poster` and a click flip it.
-  const poster = useMemo(() => new Poster(), []);
+  // Dressed for the day from the start, so the desk builds with the day's picture.
+  const [poster] = useState(() => {
+    const first = new Poster();
+    first.setOccasion(outside.occasion);
+    return first;
+  });
   useEffect(() => poster.setOccasion(outside.occasion), [poster, outside.occasion]);
   const levels = useCallback((bands: number) => tape.levels(bands), []);
   const outsideNow = useRef(outside);
@@ -154,7 +159,8 @@ export function App() {
     BUILD_INTRO ? 'build' : INTRO && HOME === 'desk' ? 'screen' : HOME,
   );
   const [booted, setBooted] = useState(false);
-  const dpr = useStageDpr(stats, booted);
+  const [project, setProject] = useState<string | null>(START.kind === 'set' ? START.id : null);
+  const dpr = useStageDpr(stats, booted && !project);
   const [built, setBuilt] = useState(!BUILD_INTRO);
   const progress = useMemo<BuildProgress>(() => ({ done: BUILD_INTRO ? 0 : 1, skip: false }), []);
   /** Someone typed or clicked during the intro, so it stays where they put it. */
@@ -195,19 +201,15 @@ export function App() {
   }, [built, progress]);
   const [lamp, setLamp] = useState(() => !prefersDark());
   const [waving, setWaving] = useState(false);
-  const [project, setProject] = useState<string | null>(START.kind === 'set' ? START.id : null);
   const [inspected, setInspected] = useState<Inspected | null>(null);
   const sandbox = useMemo(() => new SandboxControls(new Sandbox(DESK_ASSEMBLY)), []);
-  // The booklets' parts load the first time one opens, and stay.
-  const [wantBooklets, setWantBooklets] = useState(false);
-  if ((project || outside.occasion) && !wantBooklets) setWantBooklets(true);
-  const booklets = useLDrawLibrary(wantBooklets ? BOOKLET_PARTS : NO_PARTS, {
-    baked: BOOKLET_INDEX,
+  // The occasions' own parts load only on their days.
+  const occasions = useLDrawLibrary(outside.occasion ? OCCASION_PARTS : NO_PARTS, {
+    baked: OCCASION_INDEX,
   });
-  // The occasions' builds draw from the same second bundle; the desk has what has loaded.
   const deskModels = useMemo(
-    () => ({ ...library.models, ...booklets.models }),
-    [library.models, booklets.models],
+    () => ({ ...library.models, ...occasions.models }),
+    [library.models, occasions.models],
   );
   // Dressed up for the day: the terminal says so, once.
   const announced = useRef(false);
@@ -216,13 +218,6 @@ export function App() {
     announced.current = true;
     terminal.announce(GREETINGS[outside.occasion]);
   }, [outside.occasion, terminal]);
-  const bookletModels = useMemo(
-    () =>
-      library.status !== 'loading' && BOOKLET_PARTS.every((partId) => partId in booklets.models)
-        ? { ...library.models, ...booklets.models }
-        : undefined,
-    [library, booklets],
-  );
   const soundOn = useSyncExternalStore(
     (listener) => sound.subscribe(listener),
     () => sound.enabled,
@@ -415,6 +410,9 @@ export function App() {
         <Canvas
           shadows
           dpr={dpr}
+          // Behind an open booklet nothing needs to move: the desk draws only when it must (a
+          // resize), which saves the battery and keeps its resolution steady behind the backdrop.
+          frameloop={open ? 'demand' : 'always'}
           style={{
             cursor: view === 'screen' ? 'text' : view === 'sandbox' ? 'crosshair' : undefined,
           }}
@@ -605,7 +603,7 @@ export function App() {
         <DeskTags remote={remote} shown={tagsShown} onPick={pickHotspot} />
       )}
       <Plain visible={false} />
-      {open && <Booklet project={open} onClose={() => setProject(null)} models={bookletModels} />}
+      {open && <Booklet project={open} onClose={() => setProject(null)} />}
     </div>
   );
 }

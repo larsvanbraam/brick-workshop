@@ -120,11 +120,11 @@ export default defineConfig(({ mode }) => {
         libraryPath,
         async () => (await import(/* @vite-ignore */ PARTS_MODULE)).PARTS,
       ),
-      // The booklets' models' own parts, loaded when a booklet opens.
+      // The occasions' own parts, loaded only on their days.
       ldrawBakePlugin(
         libraryPath,
-        async () => (await import(/* @vite-ignore */ PARTS_MODULE)).BOOKLET_PARTS,
-        { index: '/ldraw/booklets.json', licenses: false },
+        async () => (await import(/* @vite-ignore */ PARTS_MODULE)).OCCASION_PARTS,
+        { index: '/ldraw/occasions.json', licenses: false },
       ),
       // Every part the page draws is baked, so the build ships no library files: the plugin
       // only serves the dev server, in case a part is missing from the bake.

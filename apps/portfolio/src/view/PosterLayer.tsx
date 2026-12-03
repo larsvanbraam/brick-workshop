@@ -32,7 +32,6 @@ export function PosterLayer({
 }) {
   const [batch] = useMemo(() => [new LDrawBatch(undefined, { cache, cullEach: false })], [cache]);
   const shadows = useThree((state) => state.gl.shadowMap);
-  useEffect(() => () => batch.dispose(), [batch]);
   const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 
   /** What each brick shows now, and the flip under way: from what, to what, since when. */
@@ -44,6 +43,16 @@ export function PosterLayer({
     lastEq: -1,
     drawn: false,
   });
+
+  // Emptied when let go of, so drawn again if it is taken back: React's strict mode lets go of
+  // and takes back effects once on mount, which can come after the first frame has drawn it.
+  useEffect(
+    () => () => {
+      batch.dispose();
+      state.current.drawn = false;
+    },
+    [batch],
+  );
 
   useFrame(({ clock }) => {
     const now = clock.elapsedTime;
