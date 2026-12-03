@@ -47,8 +47,10 @@ to cross along a studded side wall (12 to 16 long, past a running jump's 9), a s
 bracket up (2 or 3 strips). From room 5 come segments that need two moves together, one
 setting up the other: a wall run whose studs start too high to jump at from the floor, reached
 by bracketing up the side wall; a wall run that stops short over the pit, so you leap off the
-wall to a stud pillar; and a bracket climb whose back drops into a pit, left by walking off its
-top onto the side wall. From room 9 the run is those and the bracket climb only. Rooms get
+wall to a stud pillar; a bracket climb whose back drops into a pit, left by walking off its
+top onto the side wall; and a cube to carry over a wall and drop on the plate that holds a gate
+open (the plate is too far from the gate to hold it yourself). From room 9 the run is those and
+the bracket climb only. Rooms get
 longer and the knobs turn up as the run goes on: one segment in room 1, four from room 7. Each segment comes in and leaves on the floor, so any
 chain of them plays through; `endless.test.ts` plays every kind at its hardest settings, a
 whole chained room on the controls alone, and checks the shortcuts (jumping a pit or a block)

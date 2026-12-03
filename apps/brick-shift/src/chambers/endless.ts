@@ -50,10 +50,10 @@ export interface Segment {
   build(c: ChamberBuilder, z0: number, context: Context): void;
 }
 
-export type SegmentKind = 'wall' | 'wallrun' | 'stairs' | 'highrun' | 'leap' | 'climbrun';
+export type SegmentKind = 'wall' | 'wallrun' | 'stairs' | 'highrun' | 'leap' | 'climbrun' | 'carry';
 
 /** Segments that ask for two moves together, one setting up the other. */
-export const COMBOS: readonly SegmentKind[] = ['highrun', 'leap', 'climbrun'];
+export const COMBOS: readonly SegmentKind[] = ['highrun', 'leap', 'climbrun', 'carry'];
 
 /** Solid floor from `z0` back to `z1` (z1 < z0), filled down to the pits' depth. */
 function floor(c: ChamberBuilder, z0: number, z1: number) {
@@ -242,6 +242,57 @@ export function climbrun(span: number, side: 'west' | 'east', flip: boolean): Se
   };
 }
 
+/**
+ * A cube carried over a wall: a gate shuts the corridor beyond the wall, and opens only while
+ * the plate before it is held down. Standing on the plate yourself holds it, but the gate is too
+ * far to reach before it shuts again; the cube, waiting on this side of the wall, has to come
+ * up and over and be dropped on the plate.
+ */
+export function carry(height: number): Segment {
+  const before = 9;
+  const depth = 2;
+  // From the wall's back to the plate, the plate's 4 deep, and on to the gate.
+  const toPlate = 4;
+  const plate = 4;
+  const toGate = 6;
+  const after = 4;
+  return {
+    kind: 'carry',
+    length: before + depth + toPlate + plate + toGate + after,
+    brackets: 0,
+    build(c, z0) {
+      const front = z0 - before;
+      const back = front - depth;
+      const plateNear = back - toPlate;
+      const plateFar = plateNear - plate;
+      const gate = plateFar - toGate;
+      const id = `carry${-z0}`;
+      floor(c, z0, back);
+      c.slab([-W, 0, back], [W, height, front], '+Y', {
+        material: 'brick',
+        color: PALETTE.accent,
+        sideStuds: ['+Z', '-Z'],
+      });
+      floor(c, back, plateNear);
+      c.slab([-W, -P - 0.4, plateFar], [W, -0.4, plateNear], '+Y', { material: 'brick' });
+      // Wide, so a cube carried along either side of the corridor still lands on it.
+      c.plate(id, [-4, -0.4, plateFar], [4, 0, plateNear], '+Y');
+      c.slab([-W, -0.4, plateFar], [-4, 0, plateNear], '+Y', {});
+      c.slab([4, -0.4, plateFar], [W, 0, plateNear], '+Y', {});
+      floor(c, plateFar, gate - after);
+      c.door(id, [id], () => {
+        // Smooth, so it can't be walked up.
+        c.slab([-W, 0, gate], [W, H, gate + 0.4], '+Z', {
+          color: PALETTE.accent,
+          material: 'plate',
+          finish: 'smooth',
+        });
+      });
+      c.cube([3, 0, z0 - 3]);
+    },
+  };
+}
+
 /** A small seeded generator (mulberry32): the same seed always builds the same rooms. */
 export function random(seed: number) {
   let a = seed >>> 0;
@@ -288,6 +339,7 @@ export function roomSegments(seed: number, depth: number): Segment[] {
     else if (kind === 'stairs') segments.push(stairs(hard ? pick([2, 3]) : 2, rand() < 0.5));
     else if (kind === 'highrun') segments.push(highrun(pick([12, 14, 16]), side()));
     else if (kind === 'leap') segments.push(leap(pick([14, 16])));
+    else if (kind === 'carry') segments.push(carry(pick([6, 7, 8])));
     else segments.push(climbrun(pick([20, 22]), side(), rand() < 0.5));
   }
   return segments;
@@ -300,6 +352,8 @@ const INTROS: Record<SegmentKind, string> = {
   highrun: 'The wall studs start high: bracket up the strips below them and jump.',
   leap: 'Run the west wall and leap off it to the pillar.',
   climbrun: 'Bracket up the block, then walk off its top onto the wall.',
+  carry:
+    'Right-click the cube, carry it over the wall and drop it on the green plate to open the gate.',
 };
 
 const PREFIX = 'endless-';

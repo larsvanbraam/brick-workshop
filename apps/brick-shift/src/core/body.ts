@@ -387,8 +387,14 @@ function cornerTurn(
       solid.max[upAxis],
       body.halfWidth,
     );
-    const box = bodyBox(pos, face, body.halfWidth, body.height);
-    if (!world.fits(box, ignore)) continue;
+    let box = bodyBox(pos, face, body.halfWidth, body.height);
+    if (!world.fits(box, ignore)) {
+      // Pulled in onto a small face (a plate in the floor) it can land in what it walked down,
+      // a cube resting near the plate's edge: try it where it is, against the plate's edge.
+      pos[upAxis] = floor + sign * body.halfWidth;
+      box = bodyBox(pos, face, body.halfWidth, body.height);
+      if (!world.fits(box, ignore)) continue;
+    }
     // The new box must lie against the wall it turns onto.
     if (!overlapAcross(box, solid, axisOf(face))) continue;
     // Carry the walk into the wall on as a walk up it.

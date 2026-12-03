@@ -5,6 +5,7 @@ import type { Dir, Vec3 } from '../core/dirs.ts';
 import { buildChamber } from './builder.ts';
 import {
   COMBOS,
+  carry,
   climbrun,
   endlessRoom,
   highrun,
@@ -321,6 +322,70 @@ describe('endless combinations', () => {
       expect(game.shattered).toBe(0);
     });
 
+  for (const height of [6, 8])
+    it(`carry ${height}: the cube up and over the wall, onto the plate, and through the gate`, () => {
+      const segment = carry(height);
+      const game = single(segment);
+      const cube = game.cubes[0];
+      const back = START - 9 - 2;
+      const plateNear = back - 4;
+      // Pick it up from behind it, looking at it.
+      place(game, [3, 0, START - 0.5], PY, 5);
+      aimAt(game, [3, 1, START - 3]);
+      play(game, { grab: true }, DT);
+      expect(cube.carried).toBe(true);
+      game.pitch = 0;
+      face(game, [0, 0, -1]);
+      // Over the wall with it, and on to the plate's near edge.
+      expect(
+        playUntil(game, { forward: 1 }, 12, () => onFloorPast(game, back - 0.5)),
+        at(game),
+      ).toBe(true);
+      face(game, [0, 0, -1]);
+      expect(cube.carried, 'still carrying it').toBe(true);
+      playUntil(game, { forward: 1 }, 3, () => game.player.pos[2] < plateNear + 1.5);
+      game.pitch = -0.7;
+      play(game, { place: true }, DT);
+      play(game, {}, 1.5);
+      expect(cube.carried).toBe(false);
+      expect(
+        cube.body.ground?.owner,
+        `cube at ${cube.body.pos.map((v) => v.toFixed(1))}, player ${at(game)}, plate z ${plateNear - 4}..${plateNear}`,
+      ).toBe(`plate:carry${-START}`);
+      expect(game.isDoorThere(`carry${-START}`)).toBe(false);
+      game.pitch = 0;
+      // On along the same side, over the cube on the plate's far edge and down off it.
+      expect(
+        playUntil(game, { forward: 1 }, 6, () => onFloorPast(game, START - segment.length + 1)),
+        at(game),
+      ).toBe(true);
+    });
+
+  it('carry: a cube at the far edge of the plate can be walked over, not stood stuck behind', () => {
+    const game = single(carry(6));
+    const plateFar = START - 9 - 2 - 4 - 4;
+    const cube = game.cubes[0];
+    cube.body.pos = [0, 0, plateFar + 1.1];
+    play(game, {}, 1);
+    expect(cube.body.ground?.owner).toBe(`plate:carry${-START}`);
+    place(game, [0, 0, plateFar + 4], PY, 5);
+    expect(
+      playUntil(game, { forward: 1 }, 4, () => onFloorPast(game, plateFar - 2)),
+      at(game),
+    ).toBe(true);
+  });
+
+  it('carry: standing on the plate opens the gate, but it shuts before you get there', () => {
+    const segment = carry(6);
+    const game = single(segment);
+    const plateNear = START - 9 - 2 - 4;
+    place(game, [0, 0, plateNear - 2], PY, 5);
+    expect(game.isDoorThere(`carry${-START}`)).toBe(false);
+    play(game, { forward: 1, run: true }, 3);
+    expect(game.isDoorThere(`carry${-START}`)).toBe(true);
+    expect(game.player.pos[2]).toBeGreaterThan(plateNear - 4 - 6);
+  });
+
   it('climbrun: a running jump off the top does not clear the pit', () => {
     const game = single(climbrun(20, 'west', false));
     const back = START - 6 - 3;
@@ -391,7 +456,7 @@ describe('endless rooms', () => {
     };
     expect([...kinds(1, 4)].some((kind) => COMBOS.includes(kind as never))).toBe(false);
     for (const kind of COMBOS) expect(kinds(5, 8).has(kind)).toBe(true);
-    expect([...kinds(9, 14)].sort()).toEqual(['climbrun', 'highrun', 'leap', 'stairs']);
+    expect([...kinds(9, 14)].sort()).toEqual(['carry', 'climbrun', 'highrun', 'leap', 'stairs']);
   });
 
   it('stairs: needs as many brackets as strips', () => {
