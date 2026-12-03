@@ -53,7 +53,7 @@ const C02: ChamberSpec = {
   id: '02',
   title: 'Frictionless',
   intro:
-    'Smooth tiles keep the gravity you bring, and hardly grip. Cross the tiles, then jump at the studs above the far tiles.',
+    'Smooth tiles hardly grip, and only studs will hold you on a wall. Cross the tiles, then jump at the studs above the far tiles.',
   spawn: { pos: [0, 0, 1], up: '+Y', facing: '-Z' },
   build(c) {
     c.room([-6, -8, -26], [6, 12, 4], { studded: [], skip: ['+Y', '+Z'] });
@@ -132,31 +132,19 @@ const C06: ChamberSpec = {
   id: '06',
   title: 'Slide & Drop',
   intro:
-    'The beams catch anything as tall as you, but a cube slides under them. Carry it up the stud wall and drop it on the run so it slides across the tiles onto the plate.',
-  spawn: { pos: [0, 0, 1], up: '+Y', facing: '-Z' },
+    'The beams catch anything as tall as you, but a cube slides under them. Pick it up, run at the tiles and drop it looking down, so it slides under the beams onto the plate.',
+  spawn: { pos: [0, 0, 2], up: '+Y', facing: '-Z' },
   build(c) {
-    c.room([-6, -6, -26], [6, 12, 4], { studded: [], skip: ['+Y', '-X'] });
-    c.slab([-6, -6.4, -2], [6, 0, 4], '+Y', { material: 'brick' });
-    c.slab([-6, -6.4, -26], [6, 0, -14], '+Y', { material: 'brick' });
-    // The east wall: studs over the start, smooth over the chasm, studs again beyond.
-    c.panel([6, -6, -26], [6.4, 12, 4], '-X', [
-      box([5, 0, -2], [7, 12, 4]),
-      box([5, 0, -26], [7, 12, -18]),
-    ]);
-    c.plate('far', [5.6, 0, -18], [6, 12, -14], '-X');
-    // A curtain of beams along the wall, 4.2 to 5.8 out: over a cube, through a minifigure.
-    c.laser([0.2, -6, -14], [1.8, 12, -2]);
-    c.door(
-      'bridge',
-      ['far'],
-      () => {
-        c.slab([-2, -0.4, -14], [2, 0, -2], '+Y', { color: PALETTE.accent });
-      },
-      { invert: true },
-    );
-    pitLasers(c, [-6, -6, -14], [6, -5.2, -2]);
+    c.room([-6, 0, -22], [6, 12, 4], { studded: [], skip: ['+Y'] });
+    c.slab([-6, -0.4, -2], [6, 0, 4], '+Y');
+    // A long smooth floor: a cube dropped on the run slides the length of it.
+    c.slab([-6, -0.4, -22], [6, 0, -2], '+Y', { finish: 'smooth' });
+    c.plate('far', [-2, 0, -22], [2, 0.4, -18], '+Y');
+    // A curtain of beams from 2.4 up: through a minifigure, over a cube. Off while the plate
+    // is held down.
+    c.laser([-6, 2.4, -11], [6, 12, -10.6], ['far']);
     c.cube([-2, 0, 1]);
-    exitPad(c, [-2, 0, -26], [2, 3, -23]);
+    exitPad(c, [3, 0, -22], [6, 3, -19]);
   },
 };
 

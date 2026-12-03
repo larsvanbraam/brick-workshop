@@ -2,7 +2,8 @@
 
 A puzzle-platformer where gravity follows the studs under your feet. Walk into a stud wall and
 it becomes the floor; walk off a studded edge and you wrap over it; jump at a stud face and it
-catches you. Smooth tiles keep whatever gravity you arrive with, and hardly grip. A pocketful of
+catches you. Only studs hold you sideways or upside down: step onto smooth tiles on a wall or
+ceiling and you fall to the floor, where tiles hardly grip. A pocketful of
 bricks (brackets, plates and tiles) snaps onto studs within six studs' reach, and <kbd>R</kbd>
 recalls them all, so no puzzle can be left unsolvable.
 

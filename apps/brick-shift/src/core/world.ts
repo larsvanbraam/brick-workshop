@@ -4,8 +4,8 @@ import type { Axis, Dir, Vec3 } from './dirs.ts';
 /**
  * What solid pieces a chamber holds, as axis-aligned boxes in scene units (a stud is 1, a plate
  * 0.4). Each knows which of its six faces carry studs: standing on one of those makes it the
- * ground gravity pulls toward. Studless faces keep whatever gravity you arrived with and are
- * slippery.
+ * ground gravity pulls toward. Studless faces only hold a body on a floor (anywhere else gravity
+ * lets go and it falls to the world's down), and are slippery.
  */
 export interface Solid {
   id: number;
@@ -165,5 +165,3 @@ export function overlapAcross(a: Box, b: Box, axis: Axis, margin = 0) {
   }
   return true;
 }
-
-export { DIRS };

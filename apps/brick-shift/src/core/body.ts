@@ -52,7 +52,7 @@ export interface GravityTurn {
   from: Dir;
   to: Dir;
   turn: Turn;
-  kind: 'corner' | 'edge' | 'capture';
+  kind: 'corner' | 'edge' | 'capture' | 'release';
 }
 
 export interface StepResult {
@@ -188,6 +188,17 @@ export function stepBody(
     body.ground = null;
   }
 
+  // Only studs hold a body sideways or upside down: on a smooth face anywhere but a floor,
+  // gravity lets go and falls back to the world's down.
+  if (body.grounded && body.ground && body.up !== WORLD_UP && !hasStuds(body.ground, body.up)) {
+    const released = releaseTurn(body, world, ignore);
+    if (released) {
+      body.cooldown = PHYSICS.cooldown;
+      result.turned = released;
+      return result;
+    }
+  }
+
   if (body.cooldown > 0) return result;
   const turned =
     cornerTurn(body, world, input, result.blocked, velocityBefore, wasGrounded, ignore) ??
@@ -200,6 +211,35 @@ export function stepBody(
     result.turned = turned;
   }
   return result;
+}
+
+/** The world's own up: what gravity falls back to when nothing holds a body. */
+export const WORLD_UP: Dir = 2;
+
+/**
+ * Lets go of a body standing sideways or upside down on a smooth face: it stands up the
+ * world's way round where it is (about its middle, nudged along to the nearest place it fits)
+ * and falls.
+ */
+function releaseTurn(
+  body: Body,
+  world: World,
+  ignore?: (solid: Solid) => boolean,
+): GravityTurn | null {
+  const centre = boxCenter(boxOf(body));
+  for (const shift of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4]) {
+    const pos: Vec3 = [centre[0], centre[1] - body.height / 2 + shift, centre[2]];
+    if (!world.fits(bodyBox(pos, WORLD_UP, body.halfWidth, body.height), ignore)) continue;
+    const from = body.up;
+    const pivot = across(axisOf(from)).find((axis) => axis !== 1) ?? 0;
+    const turn = turnBetween(from, WORLD_UP, axisOf(from) === 1 ? 0 : (pivot as Axis));
+    body.up = WORLD_UP;
+    body.pos = pos;
+    body.grounded = false;
+    body.ground = null;
+    return { from, to: WORLD_UP, turn, kind: 'release' };
+  }
+  return null;
 }
 
 /** Moves along one axis, stopping flush against the first solid in the way. */

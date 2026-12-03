@@ -105,16 +105,18 @@ describe('chamber mechanics', () => {
     const cube = game.cubes[0];
     cube.carried = true;
     cube.solid.enabled = false;
-    place(game, [6, 6, 2], NX, 5);
-    face(game, [0, 0, -1]);
+    place(game, [0, 0, 3], PY, 5);
     game.pitch = -0.8;
-    play(game, { forward: 1, run: true }, 0.35);
+    play(game, { forward: 1, run: true }, 0.4);
     play(game, { forward: 1, run: true, place: true }, DT);
-    play(game, {}, 0.4);
-    expect(game.shattered).toBe(0);
     play(game, {}, 4);
+    expect(game.shattered).toBe(0);
     expect(cube.body.ground?.owner).toBe('plate:far');
-    expect(game.isDoorThere('bridge')).toBe(true);
+    expect(game.isLaserOn(0)).toBe(false);
+    // The beams are off: walk through to the exit.
+    place(game, [4.5, 0, -8], PY, 5);
+    play(game, { forward: 1 }, 2.5);
+    expect(game.complete).toBe(true);
   });
 
   it('07: the plate turns the monolith, whose face leads to the ceiling', () => {

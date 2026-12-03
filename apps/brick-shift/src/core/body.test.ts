@@ -66,6 +66,23 @@ describe('gravity body', () => {
     expect(body.pos[0]).toBeCloseTo(6 - 0.7, 2);
   });
 
+  it('falls off a smooth wall: only studs hold it sideways', () => {
+    const world = new World();
+    world.add([-20, -1, -20], [20, 0, 20], bit(PY), 'floor');
+    // A wall studded below z = 0 and smooth beyond.
+    world.add([6, 0, 0], [7, 12, 10], 0, 'smooth');
+    world.add([6, 0, -10], [7, 12, 0], bit(NX), 'studs');
+    const body = createBody([6, 6, -3], NX, 0.7, 4.8);
+    run(body, world, { move: [0, 0, 0], jump: false }, 0.3);
+    expect(body.up).toBe(NX);
+    // Walk along the wall onto the smooth part.
+    const turns = run(body, world, { move: [0, 0, 5], jump: false }, 1);
+    expect(turns.at(-1)).toMatchObject({ from: NX, to: PY, kind: 'release' });
+    run(body, world, { move: [0, 0, 0], jump: false }, 2);
+    expect(body.up).toBe(PY);
+    expect(body.pos[1]).toBeCloseTo(0, 2);
+  });
+
   it('slides on a smooth floor', () => {
     const world = new World();
     world.add([-20, -1, -20], [20, 0, 20], 0, 'ice');
