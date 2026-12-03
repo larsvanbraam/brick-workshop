@@ -11,6 +11,13 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The portfolio bakes its LDraw parts at build time, so the build needs the library. It is
+      # Git-ignored; fetched once, then restored from the cache.
+      - uses: actions/cache@v6
+        with:
+          path: data/ldraw
+          key: ldraw-library-v1
+      - run: pnpm ldraw:fetch
       - run: pnpm check
       - run: pnpm test
       - run: pnpm build
