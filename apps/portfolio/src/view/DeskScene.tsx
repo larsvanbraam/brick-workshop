@@ -19,7 +19,7 @@ import type { Group as ThreeGroup } from 'three';
 import { LDrawBatch, LookCache } from '@brick-workshop/render/ldraw-batches';
 import { CinematicStage } from '@brick-workshop/render/cinematic';
 import { assembleMinifig, poseMinifig } from '@brick-workshop/walk/minifig';
-import { PROJECTS } from '../content.ts';
+import { TOP_PROJECTS } from '../content.ts';
 import { drawBoxArt } from '../desk/box-art.ts';
 import { OUTFIT } from '../desk/parts.ts';
 import { drawGlass, drawSky, moves } from '../desk/sky.ts';
@@ -83,7 +83,7 @@ export const HOTSPOTS: readonly Hotspot[] = [
     action: 'neofetch',
     label: 'system info',
   },
-  ...PROJECTS.slice(0, ANCHORS.boxes.length).map((project, index) => ({
+  ...TOP_PROJECTS.slice(0, ANCHORS.boxes.length).map((project, index) => ({
     id: `box-${project.id}`,
     selector: `article.set#${project.setNumber}`,
     box: ANCHORS.boxes[index],
@@ -537,7 +537,7 @@ function BoxArt({ rigs }: { rigs: readonly MoverRig[] }) {
   const faces = useMemo(
     () =>
       ANCHORS.boxes.map((slot, index) => {
-        const project = PROJECTS[index];
+        const project = TOP_PROJECTS[index];
         const box = sceneBox(slot);
         const width = box.max.x - box.min.x - 0.3;
         const height = box.max.y - box.min.y - 0.25;

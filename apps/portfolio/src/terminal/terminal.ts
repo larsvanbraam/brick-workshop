@@ -40,7 +40,7 @@ export const PROMPT = `${PERSON.handle}@desk:~$ `;
 const span = (text: string, tone: Tone = 'plain', action?: ScreenAction): Span =>
   action ? { text, tone, action } : { text, tone };
 /** A link that opens when clicked. */
-const linkTo = (url: string) => span(url, 'link', `url:${url}`);
+const linkTo = (url: string) => span(url.replace(/^mailto:/, ''), 'link', `url:${url}`);
 /** A command that runs when clicked. */
 const clickable = (text: string, run = text.trim(), tone: Tone = 'ok') =>
   span(text, tone, `run:${run}`);
@@ -125,12 +125,20 @@ function projectLines(id: string): Line[] {
           ] as Line,
         ]
       : []),
+    ...(project.series
+      ? [
+          [
+            span('part of: ', 'muted'),
+            span(PROJECTS.find((entry) => entry.id === project.series)!.title),
+          ] as Line,
+        ]
+      : []),
     line(project.tagline),
     [span('deps: ', 'muted'), span(project.stack.join(', '))],
     ...(project.url && !project.confidential
       ? [[span('url:  ', 'muted'), linkTo(project.url)] as Line]
       : []),
-    line('Opening the box…', 'muted'),
+    line(project.series ? 'Opening the box at its chapter…' : 'Opening the box…', 'muted'),
   ];
 }
 

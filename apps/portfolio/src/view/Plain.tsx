@@ -1,4 +1,4 @@
-import { LINKS, PERSON, PROJECTS } from '../content.ts';
+import { LINKS, PERSON, PROJECTS, chaptersOf } from '../content.ts';
 
 const GROUPS = [
   { kind: 'side', title: 'Side projects' },
@@ -21,7 +21,10 @@ export function Plain({ visible, onDesk }: { visible: boolean; onDesk?: () => vo
         <p>{PERSON.about.join(' ')}</p>
       </section>
       {GROUPS.map((group) => {
-        const projects = PROJECTS.filter((project) => project.kind === group.kind);
+        // A series' projects are listed in it, after the one they are built on.
+        const projects = PROJECTS.filter(
+          (project) => project.kind === group.kind && !project.series,
+        );
         if (!projects.length) return null;
         return (
           <section key={group.kind} aria-labelledby={`projects-${group.kind}`}>
@@ -65,6 +68,24 @@ export function Plain({ visible, onDesk }: { visible: boolean; onDesk?: () => vo
                     ))}
                   </ol>
                   <p className="stack">{project.stack.join(', ')}</p>
+                  {chaptersOf(project.id).length > 0 && (
+                    <section aria-label={`Built with ${project.title}`}>
+                      <h4>Built with it</h4>
+                      {chaptersOf(project.id).map((part) => (
+                        <article key={part.id}>
+                          <h5>{part.url ? <a href={part.url}>{part.title}</a> : part.title}</h5>
+                          <p>{part.tagline}</p>
+                          <ul>
+                            {part.steps.map((step) => (
+                              <li key={step.title}>
+                                <strong>{step.title}.</strong> {step.body}
+                              </li>
+                            ))}
+                          </ul>
+                        </article>
+                      ))}
+                    </section>
+                  )}
                 </article>
               );
             })}
@@ -76,7 +97,9 @@ export function Plain({ visible, onDesk }: { visible: boolean; onDesk?: () => vo
         <ul>
           {LINKS.map((link) => (
             <li key={link.url}>
-              <a href={link.url}>{link.label}</a>
+              <a href={link.url}>
+                {link.url.startsWith('mailto:') ? link.url.slice('mailto:'.length) : link.label}
+              </a>
             </li>
           ))}
         </ul>

@@ -1,6 +1,6 @@
 import { ANCHORS, DESK_BRICKS } from '../desk/scene-units.ts';
 import type { DeskBox } from '../desk/scene-units.ts';
-import { PROJECTS } from '../content.ts';
+import { TOP_PROJECTS } from '../content.ts';
 
 /**
  * The little motions of the things on the desk you can click. Each loose thing is drawn on its
@@ -169,7 +169,7 @@ const BOX_STYLE: Style = {
 };
 
 /** The boxed sets, bottom first: a box carries the ones piled on it. */
-export const BOX_IDS = PROJECTS.slice(0, ANCHORS.boxes.length).map(
+export const BOX_IDS = TOP_PROJECTS.slice(0, ANCHORS.boxes.length).map(
   (project) => `box-${project.id}`,
 );
 /** Seconds between boxes in a stack's hop, the top one going first, like a jelly. */

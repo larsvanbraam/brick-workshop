@@ -929,3 +929,91 @@ kbd {
     animation: none;
   }
 }
+
+/* A series' booklet: the projects built on it, a chapter each in its own colour. */
+.chapters {
+  display: grid;
+  gap: 14px;
+  padding: 6px 28px 24px;
+  background: var(--instructions);
+}
+
+.chapters > h3 {
+  margin: 8px 0 0;
+  font: 700 13px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(22 26 33 / 0.6);
+}
+
+.chapter {
+  display: grid;
+  gap: 10px;
+  padding: 0 0 16px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.7);
+  scroll-margin-top: 12px;
+}
+
+.chapter > header {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 16px;
+  background: var(--box);
+  color: var(--box-ink);
+}
+
+.chapter > header .set-number {
+  font: 700 12px var(--mono);
+  opacity: 0.8;
+}
+
+.chapter h4 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.chapter > .tagline,
+.chapter > ol,
+.chapter > .shot,
+.chapter-foot {
+  margin: 0 16px;
+}
+
+.chapter > .tagline {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.chapter > ol {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.chapter-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.chapter-foot .callout {
+  margin: 0;
+}
+
+.chapter .brick-button.small {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.chapter .here {
+  margin: 0;
+  font: 12px var(--mono);
+  color: rgb(22 26 33 / 0.6);
+}

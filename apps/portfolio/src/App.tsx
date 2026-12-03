@@ -13,7 +13,7 @@ const BAKED_INDEX = '/ldraw/baked.json';
 const OCCASION_INDEX = '/ldraw/occasions.json';
 const NO_PARTS: readonly string[] = [];
 import { dismissSplash, setSplashMessage } from '@brick-workshop/render/splash';
-import { PROJECTS } from './content.ts';
+import { PROJECTS, bookletOf } from './content.ts';
 import { DESK_ASSEMBLY, DESK_BRICKS, piecesIn } from './desk/scene-units.ts';
 import { Sandbox } from './desk/sandbox.ts';
 import { sound } from './audio/sfx.ts';
@@ -278,8 +278,11 @@ export function App() {
       for (const effect of effects) {
         if (effect.type === 'open-project') setTimeout(() => setProject(effect.id), 450);
         else if (effect.type === 'lamp') setLamp((on) => effect.on ?? !on);
-        else if (effect.type === 'link') window.open(effect.url, '_blank', 'noreferrer');
-        else if (effect.type === 'sandbox') setTimeout(startBuilding, 350);
+        else if (effect.type === 'link') {
+          // An email address goes to the mail app; anything else opens in a new tab.
+          if (effect.url.startsWith('mailto:')) location.href = effect.url;
+          else window.open(effect.url, '_blank', 'noreferrer');
+        } else if (effect.type === 'sandbox') setTimeout(startBuilding, 350);
         else if (effect.type === 'desk') {
           touched.current = true;
           input.current?.blur();
@@ -603,7 +606,15 @@ export function App() {
         <DeskTags remote={remote} shown={tagsShown} onPick={pickHotspot} />
       )}
       <Plain visible={false} />
-      {open && <Booklet project={open} onClose={() => setProject(null)} />}
+      {/* A game built on the engine opens the engine's booklet, at its chapter. */}
+      {open && (
+        <Booklet
+          key={open.id}
+          project={bookletOf(open)}
+          chapter={open.series ? open.id : undefined}
+          onClose={() => setProject(null)}
+        />
+      )}
     </div>
   );
 }

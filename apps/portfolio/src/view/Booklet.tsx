@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
+import { chaptersOf } from '../content.ts';
 import type { Project, Shot } from '../content.ts';
 import { hexOf } from '../desk/box-art.ts';
 
@@ -46,7 +47,16 @@ function linkOf(url: string) {
  * box's colour, the parts inventory, a page for each step with its parts callout, and the built
  * set at the end.
  */
-export function Booklet({ project, onClose }: { project: Project; onClose: () => void }) {
+export function Booklet({
+  project,
+  chapter,
+  onClose,
+}: {
+  project: Project;
+  /** A project built on this one, to open the booklet at its chapter. */
+  chapter?: string;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Opened as a modal so focus and Escape work; it is closed by unmounting, not by `close()`,
   // which would fire `onClose` again under StrictMode's double effects.
@@ -58,7 +68,11 @@ export function Booklet({ project, onClose }: { project: Project; onClose: () =>
     element.showModal();
     element.focus({ preventScroll: true });
     element.scrollTop = 0;
+    if (chapter) element.querySelector(`#chapter-${chapter}`)?.scrollIntoView({ block: 'start' });
+    // Opened once, at its cover or its chapter; a later link moves it with the effect below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const chapters = chaptersOf(project.id);
   const box = hexOf(project.color);
   const link = project.url && !project.confidential ? linkOf(project.url) : null;
   const shown = (shot?: Shot) => (project.confidential ? undefined : shot);
@@ -146,6 +160,15 @@ export function Booklet({ project, onClose }: { project: Project; onClose: () =>
         ))}
       </ol>
 
+      {chapters.length > 0 && (
+        <section className="chapters" aria-labelledby="chapters-title">
+          <h3 id="chapters-title">Built with it</h3>
+          {chapters.map((part) => (
+            <Chapter key={part.id} project={part} />
+          ))}
+        </section>
+      )}
+
       <footer>
         <p className="complete">
           <span aria-hidden>✓</span> Set complete
@@ -165,5 +188,57 @@ export function Booklet({ project, onClose }: { project: Project; onClose: () =>
         </div>
       </footer>
     </dialog>
+  );
+}
+
+/**
+ * A project built on the booklet's own, as a chapter: its own set number and colour, what it is,
+ * its picture, its steps in short, and a way to open it.
+ */
+function Chapter({ project }: { project: Project }) {
+  const color = hexOf(project.color);
+  const link = project.url ? linkOf(project.url) : null;
+  const colorOf = (part: string) => PART_COLORS[project.stack.indexOf(part) % PART_COLORS.length];
+  return (
+    <article
+      className="chapter"
+      id={`chapter-${project.id}`}
+      aria-labelledby={`chapter-${project.id}-title`}
+      style={{ '--box': color, '--box-ink': inkOn(color) } as CSSProperties}
+    >
+      <header>
+        <span className="set-number">{project.setNumber}</span>
+        <h4 id={`chapter-${project.id}-title`}>{project.title}</h4>
+      </header>
+      <p className="tagline">{project.tagline}</p>
+      {project.shot && <Screenshot shot={project.shot} />}
+      <ol>
+        {project.steps.map((step) => (
+          <li key={step.title}>
+            <strong>{step.title}.</strong> {step.body}
+          </li>
+        ))}
+      </ol>
+      <div className="chapter-foot">
+        <ul className="callout" aria-label="Built with">
+          {project.stack.map((part) => (
+            <li key={part}>
+              <PartBrick color={colorOf(part)} />
+              <code>{part}</code>
+            </li>
+          ))}
+        </ul>
+        {link ? (
+          <a className="brick-button small" href={link.url} target="_blank" rel="noreferrer">
+            <span>
+              {link.label} <span aria-hidden>↗</span>
+            </span>
+            <small>{link.caption}</small>
+          </a>
+        ) : (
+          <p className="here">You're looking at it.</p>
+        )}
+      </div>
+    </article>
   );
 }

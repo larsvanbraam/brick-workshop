@@ -169,7 +169,9 @@ export function drawTerminal(
         }
         const chosen = index === menu.selected;
         const number = index < 9 ? String(index + 1) : ' ';
-        const head = `${chosen ? '▶' : ' '} ${number}  ${fit(project.title, 20)} `;
+        // A project built on another sits under it, as its branch.
+        const title = project.series ? `└ ${fit(project.title, 18)}` : fit(project.title, 20);
+        const head = `${chosen ? '▶' : ' '} ${number}  ${title} `;
         pickerRows.set(rows.length, index);
         rows.push([
           { text: head, color: chosen ? SCREEN_BACKGROUND : COLORS.plain },

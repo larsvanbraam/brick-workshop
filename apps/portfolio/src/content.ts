@@ -7,12 +7,10 @@ export const PERSON = {
   name: 'Lars van Braam',
   handle: 'lars',
   role: 'Frontend developer',
-  // TODO: the real bio.
   about: [
-    'Frontend developer who likes interfaces that feel like toys:',
-    'fast, tactile, and a little bit over-engineered.',
-    'By day I build for the web at a company I am happy at.',
-    'By night I build bricks in TypeScript, like this desk.',
+    'I studied Communication and Multimedia Design at the Amsterdam University of Applied Sciences, where I graduated in 2012.',
+    'After that I started working at Media.Monks, where I got to work on a lot of awesome projects. 🤘',
+    'In my own time I build things out of bricks in TypeScript, like this desk.',
   ],
   location: 'The Netherlands',
 };
@@ -22,8 +20,9 @@ export interface Link {
   url: string;
 }
 
-// TODO: check these and add the rest (LinkedIn, Mastodon, email).
+// TODO: check these and add the rest (LinkedIn, Mastodon).
 export const LINKS: readonly Link[] = [
+  { label: 'email', url: 'mailto:larsvanbraam@gmail.com' },
   { label: 'github', url: 'https://github.com/larsvanbraam' },
   { label: 'source', url: 'https://github.com/larsvanbraam/brick-workshop' },
 ];
@@ -49,6 +48,11 @@ export interface Project {
   /** For work: who it was made for, when that can be said. */
   client?: string;
   confidential?: boolean;
+  /**
+   * The project this one is built on, when it is part of a series: it is then a chapter of that
+   * project's booklet rather than a box of its own.
+   */
+  series?: string;
   /** The box's colour, as a parts-library colour code. The desk's boxes have their own. */
   color: number;
   /** Printed on the box like a set number. */
@@ -68,8 +72,9 @@ export interface Project {
   steps: readonly { title: string; body: string; uses?: readonly string[]; shot?: Shot }[];
 }
 
-// The desk has a box for each of the first three; the rest are in the terminal, the booklets and
-// the reader view. Side projects come first, then work.
+// The desk has a box for each of the first three without a series; the rest are in the terminal,
+// the booklets and the reader view. Side projects come first, then work. A project in a series
+// (`series`) follows the one it is built on, as a chapter of its booklet.
 export const PROJECTS: readonly Project[] = [
   {
     id: 'brick-workshop',
@@ -78,7 +83,8 @@ export const PROJECTS: readonly Project[] = [
     title: 'Brick Workshop',
     setNumber: '10001',
     year: 2026,
-    tagline: 'A brick assembly engine with physics, instructions and a Claude adapter.',
+    tagline:
+      'A brick assembly engine with physics, instructions and a Claude adapter, and the games and this desk built on it.',
     stack: ['typescript', 'react', 'three.js', 'highs'],
     url: 'https://brick-workshop.larsvanbraam.nl',
     shot: {
@@ -87,7 +93,7 @@ export const PROJECTS: readonly Project[] = [
       height: 750,
       alt: 'The workshop editor: a parts palette on the left and a courtyard house built from bricks in the middle.',
     },
-    pieces: '700+ parts',
+    pieces: '1 engine, 4 sets',
     steps: [
       {
         title: 'The rules',
@@ -109,6 +115,7 @@ export const PROJECTS: readonly Project[] = [
   {
     id: 'brick-island',
     kind: 'side',
+    series: 'brick-workshop',
     color: 322,
     title: 'Brick Island',
     setNumber: '10002',
@@ -145,6 +152,7 @@ export const PROJECTS: readonly Project[] = [
   {
     id: 'brick-shift',
     kind: 'side',
+    series: 'brick-workshop',
     color: 14,
     title: 'Brick Shift',
     setNumber: '10003',
@@ -181,6 +189,61 @@ export const PROJECTS: readonly Project[] = [
           height: 750,
           alt: 'A long corridor of the endless run, with stud strips, a timed button and the next door far ahead.',
         },
+      },
+    ],
+  },
+  {
+    id: 'brick-world',
+    kind: 'side',
+    series: 'brick-workshop',
+    color: 2,
+    title: 'Brick World',
+    setNumber: '10006',
+    year: 2026,
+    tagline: 'An endless generated world to wander and build in, with animals to meet.',
+    stack: ['typescript', 'react-three-fiber', 'ldraw'],
+    url: 'https://brick-world.larsvanbraam.nl',
+    shot: {
+      src: '/projects/world-wildlife.jpg',
+      width: 1200,
+      height: 675,
+      alt: 'A minifigure meeting penguins in a snowy pine forest, built from bricks.',
+    },
+    pieces: '∞ chunks',
+    steps: [
+      {
+        title: 'The land',
+        body: 'Pine forests, snowfields, desert and sea, generated as you walk, all real parts.',
+        uses: ['ldraw', 'react-three-fiber'],
+      },
+      {
+        title: 'The brick box',
+        body: 'Pick parts and colours and build as you go; every world keeps its own building.',
+        uses: ['typescript'],
+      },
+    ],
+  },
+  {
+    id: 'this-desk',
+    kind: 'side',
+    series: 'brick-workshop',
+    color: 70,
+    title: 'This desk',
+    setNumber: '10007',
+    year: 2026,
+    tagline: "The homepage you're on: a desk of bricks the engine checks before it renders.",
+    stack: ['typescript', 'react-three-fiber', 'web-audio'],
+    pieces: 'one desk',
+    steps: [
+      {
+        title: 'The room',
+        body: "One of the engine's examples, every piece placed through its rules, with a terminal on the monitor.",
+        uses: ['typescript', 'react-three-fiber'],
+      },
+      {
+        title: 'The details',
+        body: "Utrecht's real sky in the window, a poster that dances to a synthesised mixtape, and a plate to build on.",
+        uses: ['web-audio'],
       },
     ],
   },
@@ -261,3 +324,16 @@ export const PROJECTS: readonly Project[] = [
     ],
   },
 ];
+
+/** The projects with a box and a booklet of their own: the ones not part of a series. */
+export const TOP_PROJECTS: readonly Project[] = PROJECTS.filter((project) => !project.series);
+
+/** The projects built on one, its booklet's chapters. */
+export function chaptersOf(id: string): readonly Project[] {
+  return PROJECTS.filter((project) => project.series === id);
+}
+
+/** The project whose booklet a project is in: its series', or its own. */
+export function bookletOf(project: Project): Project {
+  return (project.series && PROJECTS.find((entry) => entry.id === project.series)) || project;
+}

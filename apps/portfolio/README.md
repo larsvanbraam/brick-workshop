@@ -32,6 +32,9 @@ pnpm build:portfolio
 ```
 
 - `src/content.ts`: everything the site says (bio, links, projects). Placeholders are marked TODO.
+  A project with a `series` (the games and this desk, built on Brick Workshop) is a chapter of
+  that project's booklet, not a box of its own; `/sets/<id>` and `open <id>` open the booklet at
+  its chapter.
 - The desk is the engine's `retro-desk` example
   (`packages/brick-engine/src/examples/retro-desk.ts`), so the example tests check it; its
   `RETRO_DESK_ANCHORS` say where the app paints the terminal, the box art and the sky.

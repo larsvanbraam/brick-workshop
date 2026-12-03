@@ -49,6 +49,7 @@ const PEARL_GOLD = 297;
 const DARK_BROWN = 308;
 const DARK_RED = 320;
 const AZURE = 322;
+const BRIGHT_GREEN = 10;
 const MAGENTA = 26;
 const MEDIUM_LILAC = 85;
 const BRIGHT_LIGHT_ORANGE = 191;
@@ -125,7 +126,8 @@ const BOXES: readonly DeskBox[] = [
   box([38, 45], [8, 14], [10, 15]),
   box([37, 44], [14, 17], [9, 14]),
 ];
-const BOX_COLORS: readonly number[] = [RED, AZURE, YELLOW];
+/** The boxes' colours: each project's own, bottom first (Brick Workshop, Setlist, Roadtrip). */
+const BOX_COLORS: readonly number[] = [RED, BRIGHT_GREEN, ORANGE];
 
 const moved = (area: DeskBox): DeskBox => ({
   ...area,
