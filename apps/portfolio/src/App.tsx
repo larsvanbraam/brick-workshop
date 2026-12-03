@@ -20,6 +20,7 @@ import { navigate, parseRoute } from './route.ts';
 import { SandboxControls } from './view/SandboxLayer.tsx';
 import { SandboxPanel } from './view/SandboxPanel.tsx';
 import { DeskTags } from './view/DeskTags.tsx';
+import { useOutside } from './view/useOutside.ts';
 import { DeskRemote, lastPointer } from './view/desk-remote.ts';
 import { Terminal } from './terminal/terminal.ts';
 import type { Effect } from './terminal/terminal.ts';
@@ -119,6 +120,13 @@ export function App() {
     () => new Terminal(() => ({ pieces: stats.pieces, fps: stats.fps })),
     [stats],
   );
+  // Utrecht's sky, for the window and for `weather`.
+  const outside = useOutside();
+  const outsideNow = useRef(outside);
+  useEffect(() => {
+    outsideNow.current = outside;
+    terminal.outside = () => outsideNow.current;
+  }, [outside, terminal]);
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   // The first visit's intro builds the desk with the camera swinging round it; the quick one
@@ -288,6 +296,8 @@ export function App() {
       setTimeout(() => setWaving(false), 1600);
       if (hotspot.action === 'build') startBuilding();
       else onPick(hotspot);
+      // The window turns the camera to look out of it.
+      if (hotspot.id === 'window') setView('window');
     },
     [onPick, startBuilding],
   );
@@ -390,6 +400,7 @@ export function App() {
           aria-label="A desk built from bricks: a monitor running a terminal, a keyboard, a lamp, a rubber duck and a pile of boxed sets, one per project."
           onPointerMissed={() => {
             setInspected(null);
+            if (view === 'window') setView('desk');
             // A finger tapping the desk's empty space is looking for what to tap.
             if (lastPointer === 'touch') flashTags(3500);
           }}
@@ -420,6 +431,7 @@ export function App() {
             onTerminal={apply}
             onPick={pickHotspot}
             remote={remote}
+            outside={outside}
           />
         </Canvas>
       )}
@@ -480,7 +492,7 @@ export function App() {
           lars<span className="muted">.dev</span>
         </span>
         <nav aria-label="Views">
-          {view === 'screen' || view === 'sandbox' ? (
+          {view === 'screen' || view === 'sandbox' || view === 'window' ? (
             <button type="button" onClick={() => setView('desk')}>
               ← desk
             </button>

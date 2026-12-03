@@ -1,5 +1,7 @@
 import { LINKS, PERSON, PROJECTS } from '../content.ts';
 import { TRACKS } from './tape.ts';
+import { describe } from '../desk/outside.ts';
+import type { Outside } from '../desk/outside.ts';
 
 /** How a line is coloured on the screen. */
 export type Tone = 'plain' | 'muted' | 'accent' | 'ok' | 'error' | 'link' | 'prompt';
@@ -132,6 +134,15 @@ function projectLines(id: string): Line[] {
   ];
 }
 
+/** neofetch's line about outside: Utrecht's temperature and sky, when it is known. */
+function weatherLine(outside: Outside | null): Line[] {
+  if (!outside) return [];
+  const temperature = outside.temperature === null ? '' : `${Math.round(outside.temperature)}°C, `;
+  return [
+    [span('Outside: ', 'ok'), span(`${temperature}${outside.sky} · Utrecht ${outside.clock}`)],
+  ];
+}
+
 /** The terminal on the monitor: what is on screen, what is typed, and the commands it knows. */
 export class Terminal {
   lines: Line[] = [];
@@ -152,6 +163,9 @@ export class Terminal {
   version = 0;
   private readonly started = Date.now();
   private readonly stats: () => { pieces: number; fps: number };
+
+  /** Utrecht's sky now, for `weather`; set by the page, null until it is. */
+  outside: () => Outside | null = () => null;
 
   constructor(stats: () => { pieces: number; fps: number } = () => ({ pieces: 0, fps: 0 })) {
     this.stats = stats;
@@ -488,7 +502,14 @@ export class Terminal {
         );
         return [];
       case 'weather':
-        this.print(line('Clear night, a few stars, 14°C. Perfect weather for side projects.'));
+        {
+          const outside = this.outside();
+          this.print(
+            line(
+              outside ? describe(outside) : 'Clear night, a few stars. Perfect for side projects.',
+            ),
+          );
+        }
         return [];
       case 'water':
         this.print(line('You water the cactus. It did not need it. It never does.', 'muted'));
@@ -614,6 +635,7 @@ export class Terminal {
       [span('Renderer: ', 'ok'), span(`three.js · ${fps} fps`)],
       [span('Shell: ', 'ok'), span('brsh 0.1')],
       [span('Uptime: ', 'ok'), span(`${uptime}s`)],
+      ...weatherLine(this.outside()),
     ];
     const rows = Math.max(BRICK_LOGO.length, info.length);
     this.print(

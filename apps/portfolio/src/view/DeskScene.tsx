@@ -22,7 +22,8 @@ import { assembleMinifig, poseMinifig } from '@brick-workshop/walk/minifig';
 import { PROJECTS } from '../content.ts';
 import { drawBoxArt } from '../desk/box-art.ts';
 import { OUTFIT } from '../desk/parts.ts';
-import { drawNightSky } from '../desk/sky.ts';
+import { drawSky, moves } from '../desk/sky.ts';
+import type { Outside, Phase } from '../desk/outside.ts';
 import { planBuildSteps } from '../desk/build-order.ts';
 import { ANCHORS, BOARD, DESK_BRICKS, sceneBox, scenePoint } from '../desk/scene-units.ts';
 import type { DeskBox } from '../desk/scene-units.ts';
@@ -176,7 +177,7 @@ const SCREEN = (() => {
   return { min, max, center: min.clone().add(max).multiplyScalar(0.5), size: max.clone().sub(min) };
 })();
 
-export type View = 'desk' | 'screen' | 'build' | 'sandbox';
+export type View = 'desk' | 'screen' | 'build' | 'sandbox' | 'window';
 
 /**
  * Where the camera stands for each view, fitted to the viewport's shape. `build` is the overview
@@ -193,6 +194,21 @@ function cameraPose(view: View, aspect: number, fov: number, swing = 1) {
       target: SCREEN.center.clone(),
       position: SCREEN.center.clone().add(new Vector3(0, 0.3, distance)),
     };
+  }
+  if (view === 'window') {
+    // From inside the room, a little to the right: out of the window, onto Utrecht's sky.
+    const glass = sceneBox(ANCHORS.window);
+    const target = glass.getCenter(new Vector3());
+    // Close enough to stay clear of the monitor, which stands a few studs in front of it.
+    const fit = Math.min(
+      12,
+      Math.max(
+        (glass.max.z - glass.min.z) / Math.tan(across),
+        (glass.max.y - glass.min.y) / Math.tan(half),
+      ),
+    );
+    const direction = new Vector3(1, 0.08, -0.1).normalize();
+    return { target, position: target.clone().add(direction.multiplyScalar(fit)) };
   }
   if (view === 'sandbox') {
     // Steeply from above and the front: over the pile of boxes, onto the plate.
@@ -614,7 +630,6 @@ function BoxArt({ rigs }: { rigs: readonly MoverRig[] }) {
   );
 }
 
-/** A night sky with a moon and a skyline, outside the window. */
 /** A flash of lightning, `t` seconds after the window is clicked: two strikes, 0 to 1. */
 function lightning(t: number) {
   if (t < 0 || t > 0.7) return 0;
@@ -623,18 +638,40 @@ function lightning(t: number) {
   return Math.max(strike(0, 0.12), 0.7 * strike(0.22, 0.08), strike(0.34, 0.3));
 }
 
-function WindowSky({ shown, motion }: { shown: boolean; motion: DeskMotion | null }) {
-  const { material, position, width, height } = useMemo(() => {
+/** The light the window lets in, by time of day: its colour and how strong. */
+const DAYLIGHT: Record<Phase, { color: string; intensity: number }> = {
+  night: { color: '#9fb8ff', intensity: 10 },
+  dawn: { color: '#ffc6a0', intensity: 22 },
+  day: { color: '#fff2dc', intensity: 40 },
+  golden: { color: '#ffbf6e', intensity: 34 },
+  dusk: { color: '#ff9a70', intensity: 18 },
+};
+
+/** How often a storm outside strikes on its own, in seconds. */
+const STORM_EVERY = 7.3;
+
+/** Utrecht's sky outside the window, and the light it lets in. */
+function WindowSky({
+  shown,
+  motion,
+  outside,
+}: {
+  shown: boolean;
+  motion: DeskMotion | null;
+  outside: Outside;
+}) {
+  const { material, position, width, height, canvas, texture } = useMemo(() => {
     const box = sceneBox(ANCHORS.window);
     const width = box.max.z - box.min.z;
     const height = box.max.y - box.min.y;
     const canvas = document.createElement('canvas');
     canvas.height = 256;
     canvas.width = Math.round((256 * width) / height);
-    drawNightSky(canvas);
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
     return {
+      canvas,
+      texture,
       material: new MeshBasicMaterial({ map: texture, toneMapped: false }),
       position: new Vector3(
         box.min.x - 0.6,
@@ -645,23 +682,48 @@ function WindowSky({ shown, motion }: { shown: boolean; motion: DeskMotion | nul
       height,
     };
   }, []);
-  useEffect(() => () => material.dispose(), [material]);
-  // Clicked, it storms for a moment: the sky and its light flash.
-  const moon = useRef<PointLight>(null);
+  useEffect(
+    () => () => {
+      material.dispose();
+      texture.dispose();
+    },
+    [material, texture],
+  );
+  // Drawn when the moment outside changes, and about thirty times a second while rain, snow or
+  // leaves move in it.
+  const drawn = useRef({ outside: null as Outside | null, at: -1 });
+  const reduced = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+  const daylight = useMemo(() => new Color(), []);
+  // Clicked, it storms for a moment: the sky and its light flash. A real storm strikes by itself.
+  const light = useRef<PointLight>(null);
   useFrame(({ clock }) => {
+    const now = clock.elapsedTime;
+    const animated = moves(outside) && !reduced;
+    if (drawn.current.outside !== outside || (animated && now - drawn.current.at > 1 / 30)) {
+      drawSky(canvas, outside, animated ? now : 0);
+      texture.needsUpdate = true;
+      drawn.current = { outside, at: now };
+    }
     const at = motion?.flashes.get('window');
-    const flash = at === undefined ? 0 : lightning(clock.elapsedTime - at);
+    const clicked = at === undefined ? 0 : lightning(now - at);
+    const storm = outside.sky === 'storm' && !reduced ? lightning(now % STORM_EVERY) : 0;
+    const flash = Math.max(clicked, storm);
     material.color.setScalar(1 + 2.5 * flash);
-    if (moon.current) moon.current.intensity = shown ? 10 + 140 * flash : 0;
+    if (light.current) {
+      const { color, intensity } = DAYLIGHT[outside.phase];
+      const grey = ['overcast', 'fog', 'drizzle', 'rain', 'snow', 'storm'].includes(outside.sky);
+      light.current.color.copy(daylight.set(flash > 0 ? '#c8d4ff' : color));
+      light.current.intensity = shown ? intensity * (grey ? 0.6 : 1) + 140 * flash : 0;
+    }
   });
   return (
     <group>
       <mesh position={position} rotation={[0, Math.PI / 2, 0]} material={material} visible={shown}>
         <planeGeometry args={[width + 1.5, height + 1.5]} />
       </mesh>
-      {/* Moonlight through the glass. */}
+      {/* Daylight or moonlight through the glass. */}
       <pointLight
-        ref={moon}
+        ref={light}
         position={[position.x + 1.5, position.y + 1, position.z]}
         color="#9fb8ff"
         intensity={0}
@@ -925,7 +987,10 @@ export function DeskScene({
   onTerminal,
   sandbox,
   remote,
+  outside,
 }: {
+  /** Utrecht's sky now, for the window. */
+  outside: Outside;
   /** For the page outside the canvas: the tags, and picking from them. */
   remote: DeskRemote;
   models: Record<string, ThreeGroup>;
@@ -1007,7 +1072,7 @@ export function DeskScene({
           motion={motion}
           onTerminal={onTerminal}
         />
-        <WindowSky shown={built} motion={motion} />
+        <WindowSky shown={built} motion={motion} outside={outside} />
         <Lamp on={lamp} shown={built} />
         {built && (
           <>

@@ -15,6 +15,12 @@ always in the page as HTML for screen readers and search engines.
   in `localStorage`.
 - **Sound** is off until switched on in the top bar, and synthesised (`src/audio/sfx.ts`): studs
   clicking as pieces land, the lamp's switch, the CRT warming up, keys, pages and boxes.
+- **The window shows Utrecht now.** The sky follows Utrecht's clock (dawn, day, golden hour,
+  dusk, night, from the day's sunrise and sunset) and its weather from Open-Meteo (no key, kept
+  for half an hour; a clear sky worked out from the date if it can't be had), with rain, snow,
+  fog, storms and autumn leaves, and the room takes its light (`src/desk/outside.ts`,
+  `src/desk/sky.ts`). Clicking the window looks out of it, and `weather` and `neofetch` say what
+  it is like. `?weather=snow` and `?time=dusk` show any of it.
 - **Links.** `/sets/<id>` opens a booklet and `/build` the plate; Back closes them. The build
   writes `sets/<id>/index.html` for each set with its own title and preview picture
   (`setPagesPlugin` in `vite.config.ts`, absolute with `SITE_URL` or Vercel's production URL), and
