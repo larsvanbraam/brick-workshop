@@ -10,7 +10,7 @@ export type Tone = 'plain' | 'muted' | 'accent' | 'ok' | 'error' | 'link' | 'pro
  * What clicking a bit of the screen does: runs a command as if typed (`run:help`), opens a link
  * (`url:https://…`), or steps back out to the desk (`desk`).
  */
-export type ScreenAction = `run:${string}` | `url:${string}` | 'desk';
+export type ScreenAction = `run:${string}` | `url:${string}` | 'desk' | 'more';
 
 /** A coloured run of text, clickable when it has an action. */
 export interface Span {
@@ -191,8 +191,26 @@ export class Terminal {
 
   private print(...lines: Line[]) {
     this.lines.push(...lines);
-    // Keep scrollback bounded; the screen only shows the bottom.
-    if (this.lines.length > 400) this.lines.splice(0, this.lines.length - 400);
+    // Keep scrollback bounded; the screen shows the latest.
+    const over = this.lines.length - 400;
+    if (over > 0) {
+      this.lines.splice(0, over);
+      if (this.pinned !== null) this.pinned = Math.max(0, this.pinned - over);
+    }
+    this.version++;
+  }
+
+  /**
+   * The line the last command was typed on: output longer than the screen is shown from there,
+   * so it is read from its start, and the wheel or Page Down scrolls on.
+   */
+  pinned: number | null = null;
+  /** How far the reader has scrolled from there, in screen rows; the screen keeps it in range. */
+  scroll = 0;
+
+  /** Scrolls the screen by `rows`, down for positive. */
+  scrollBy(rows: number) {
+    this.scroll += rows;
     this.version++;
   }
 
@@ -209,6 +227,10 @@ export class Terminal {
   act(action: ScreenAction): Effect[] {
     this.hover(null);
     if (action === 'desk') return [{ type: 'desk' }];
+    if (action === 'more') {
+      this.scrollBy(6);
+      return [];
+    }
     if (action.startsWith('url:')) return [{ type: 'link', url: action.slice(4) }];
     this.closeMenu();
     return this.exec(action.slice(4));
@@ -363,6 +385,8 @@ export class Terminal {
   /** Runs what is typed and returns what it asks of the page. */
   submit(): Effect[] {
     const command = this.input.trim();
+    this.pinned = this.lines.length;
+    this.scroll = 0;
     this.print([span(PROMPT, 'prompt'), span(this.input)]);
     this.input = '';
     this.cursor = 0;
@@ -573,6 +597,7 @@ export class Terminal {
         return [];
       case 'clear':
         this.lines = [];
+        this.pinned = null;
         this.version++;
         return [];
       case 'echo':
@@ -659,7 +684,12 @@ export class Terminal {
 
   private cat(file: string): Effect[] {
     if (file === 'about.md') {
-      this.print(line(`# ${PERSON.name}`, 'accent'), ...PERSON.about.map((text) => line(text)));
+      // A blank line between paragraphs, as the markdown would have.
+      this.print(
+        line(`# ${PERSON.name}`, 'accent'),
+        ...PERSON.about.flatMap((text) => [line(), line(text)]),
+        line(),
+      );
       return [];
     }
     if (file === 'links.txt') return this.run('links');

@@ -18,7 +18,9 @@ export function Plain({ visible, onDesk }: { visible: boolean; onDesk?: () => vo
       </p>
       <section aria-labelledby="about">
         <h2 id="about">About</h2>
-        <p>{PERSON.about.join(' ')}</p>
+        {PERSON.about.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
       </section>
       {GROUPS.map((group) => {
         // A series' projects are listed in it, after the one they are built on.

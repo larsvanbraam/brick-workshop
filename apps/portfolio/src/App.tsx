@@ -348,6 +348,24 @@ export function App() {
     flashTags(4500);
   }, [booted, view, flashTags]);
 
+  // Zoomed in on the screen, a mouse wheel or a trackpad scrolls the terminal: the deltas add up,
+  // a row for every so many pixels, so a trackpad's many small ones scroll smoothly.
+  useEffect(() => {
+    if (view !== 'screen') return;
+    let owed = 0;
+    const ROW = 36;
+    const wheel = (event: WheelEvent) => {
+      if (project) return;
+      owed += event.deltaMode === 1 ? event.deltaY * ROW : event.deltaY;
+      const rows = Math.trunc(owed / ROW);
+      if (!rows) return;
+      owed -= rows * ROW;
+      terminal.scrollBy(rows);
+    };
+    window.addEventListener('wheel', wheel, { passive: true });
+    return () => window.removeEventListener('wheel', wheel);
+  }, [view, project, terminal]);
+
   // Typing anywhere goes to the terminal; Escape steps back out to the desk.
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
@@ -413,9 +431,10 @@ export function App() {
         <Canvas
           shadows
           dpr={dpr}
-          // Behind an open booklet nothing needs to move: the desk draws only when it must (a
-          // resize), which saves the battery and keeps its resolution steady behind the backdrop.
-          frameloop={open ? 'demand' : 'always'}
+          // Frames are asked for by the scene's own driver, which pauses behind an open booklet.
+          // (Switching `frameloop` instead resets the clock every animation runs on: the figure
+          // would drop onto the desk again, and the box art fade in, each time.)
+          frameloop="demand"
           style={{
             cursor: view === 'screen' ? 'text' : view === 'sandbox' ? 'crosshair' : undefined,
           }}
@@ -463,6 +482,7 @@ export function App() {
             onTerminal={apply}
             onPick={pickHotspot}
             remote={remote}
+            paused={!!open}
             outside={outside}
             poster={poster}
             levels={levels}
@@ -505,6 +525,8 @@ export function App() {
             ArrowUp: () => terminal.recall(-1),
             ArrowDown: () => terminal.recall(1),
             Tab: () => terminal.complete(),
+            PageUp: () => terminal.scrollBy(-6),
+            PageDown: () => terminal.scrollBy(6),
           };
           // Tab completes what is typed; with nothing typed it moves on, so focus never gets stuck.
           const completing = event.key === 'Tab' && !event.shiftKey && terminal.input.trim() !== '';

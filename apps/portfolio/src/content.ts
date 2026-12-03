@@ -10,7 +10,7 @@ export const PERSON = {
   about: [
     'Frontend developer from the Netherlands. I studied Communication and Multimedia Design at the Amsterdam University of Applied Sciences and graduated in 2012.',
     "Right after, I joined .monks (then still MediaMonks), and I've been building awesome things for the web there ever since. 🤘",
-    'After hours I build with bricks in TypeScript: a whole engine, a few games and this desk.',
+    "Lately I've been pair programming with Claude: it writes the code, I take the credit.",
   ],
   location: 'The Netherlands',
 };
@@ -20,11 +20,10 @@ export interface Link {
   url: string;
 }
 
-// TODO: check these and add the rest (LinkedIn, Mastodon).
 export const LINKS: readonly Link[] = [
   { label: 'email', url: 'mailto:larsvanbraam@gmail.com' },
+  { label: 'linkedin', url: 'https://www.linkedin.com/in/larsvanbraam/' },
   { label: 'github', url: 'https://github.com/larsvanbraam' },
-  { label: 'source', url: 'https://github.com/larsvanbraam/brick-workshop' },
 ];
 
 /** A screenshot in `public/projects`, with what it shows for people who can't see it. */

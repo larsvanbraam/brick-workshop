@@ -944,6 +944,22 @@ function CameraRig({ view, progress }: { view: View; progress: BuildProgress }) 
   return null;
 }
 
+/** Asks for a frame every animation frame while running; paused, the desk draws on demand. */
+function FrameDriver({ running }: { running: boolean }) {
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => {
+    if (!running) return;
+    let frame = 0;
+    const tick = () => {
+      invalidate();
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [running, invalidate]);
+  return null;
+}
+
 /** Counts frames and draw calls for the stats panel. */
 function PerfProbe({ stats }: { stats: PerfStats }) {
   const gl = useThree((state) => state.gl);
@@ -984,6 +1000,7 @@ export function DeskScene({
   onTerminal,
   sandbox,
   remote,
+  paused,
   outside,
   poster,
   levels,
@@ -995,6 +1012,11 @@ export function DeskScene({
   outside: Outside;
   /** For the page outside the canvas: the tags, and picking from them. */
   remote: DeskRemote;
+  /**
+   * Behind an open booklet nothing needs to move: the desk draws only when it must (a resize),
+   * which saves the battery and keeps its resolution steady behind the backdrop.
+   */
+  paused: boolean;
   models: Record<string, ThreeGroup>;
   terminal: Terminal;
   /** The visitor's bricks on the plate, and what they hold. */
@@ -1118,6 +1140,7 @@ export function DeskScene({
       </group>
       <CameraRig view={view} progress={progress} />
       <PerfProbe stats={stats} />
+      <FrameDriver running={!paused} />
       <TagProjector remote={remote} />
     </>
   );

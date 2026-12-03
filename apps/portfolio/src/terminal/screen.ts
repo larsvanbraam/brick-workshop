@@ -134,7 +134,12 @@ export function drawTerminal(
     if (cursorAt >= rows.length * columns - start * columns) rows.push([]);
     return { cursorRow: start + Math.floor(cursorAt / columns), cursorColumn: cursorAt % columns };
   };
-  for (const entry of terminal.lines) wrap(entry);
+  // Where each line's rows start, to find the pinned command's.
+  let pinnedRow = 0;
+  terminal.lines.forEach((entry, index) => {
+    if (index === terminal.pinned) pinnedRow = rows.length;
+    wrap(entry);
+  });
   // The picker: a heading, side projects then work, a numbered row each, and how to use it.
   const pickerRows = new Map<number, number>();
   const { menu } = terminal;
@@ -198,7 +203,12 @@ export function drawTerminal(
   const footer = Math.round(bar * 1.15);
   const lip = Math.round(bar * 0.9);
   const visible = Math.floor((height - bar - footer - lip - pad * 1.2) / lineHeight);
-  const first = Math.max(0, rows.length - visible);
+  // The latest rows, unless the last command's output runs longer than the screen: then from the
+  // command, scrolled on by the reader, within the scrollback.
+  const last = Math.max(0, rows.length - visible);
+  const start = Math.min(last, terminal.pinned === null ? last : pinnedRow);
+  const first = Math.max(0, Math.min(last, start + terminal.scroll));
+  terminal.scroll = first - start;
   for (let index = first; index < rows.length; index++) {
     const y = bar + pad * 0.6 + (index - first + 1) * lineHeight - (lineHeight - size) / 2;
     const item = pickerRows.get(index);
@@ -249,6 +259,32 @@ export function drawTerminal(
       );
     }
   }
+  // When the output runs on below the screen, a button in the title bar's corner scrolls on.
+  if (first < last) {
+    context.font = `${Math.round(size * 0.8)}px ${FONT}`;
+    context.textAlign = 'right';
+    context.textBaseline = 'middle';
+    const label = '▼ more';
+    const labelWidth = context.measureText(label).width;
+    const lit = hovered === 'more';
+    const left = width - pad - labelWidth - size * 0.4;
+    const top = bar * 0.15;
+    context.fillStyle = lit ? COLORS.plain : 'rgba(255, 176, 0, 0.16)';
+    context.fillRect(left, top, labelWidth + size * 0.8, bar * 0.7);
+    context.fillStyle = lit ? SCREEN_BACKGROUND : COLORS.accent;
+    context.fillText(label, width - pad, bar / 2);
+    hits.push({
+      top,
+      bottom: top + bar * 0.7,
+      left,
+      right: width - pad + size * 0.4,
+      action: 'more',
+    });
+    context.textAlign = 'left';
+    context.textBaseline = 'alphabetic';
+    context.font = `${size}px ${FONT}`;
+  }
+
   // The bar: a button for each place to go, as on an old program's function-key row.
   context.shadowBlur = 0;
   context.fillStyle = '#1f1303';
