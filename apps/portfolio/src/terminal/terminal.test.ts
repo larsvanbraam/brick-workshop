@@ -46,6 +46,17 @@ describe('the terminal', () => {
     expect(terminal.exec('build')).toEqual([{ type: 'sandbox' }]);
   });
 
+  it('runs what is clicked on the screen', () => {
+    const terminal = new Terminal();
+    expect(terminal.act('desk')).toEqual([{ type: 'desk' }]);
+    expect(terminal.act('url:https://example.com')).toEqual([
+      { type: 'link', url: 'https://example.com' },
+    ]);
+    terminal.act('run:links');
+    // The links it printed open when clicked.
+    expect(terminal.lines.flat().some((span) => span.action?.startsWith('url:'))).toBe(true);
+  });
+
   it('knows when a command does not exist', () => {
     const terminal = new Terminal();
     terminal.exec('make coffee');

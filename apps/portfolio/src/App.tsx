@@ -19,6 +19,8 @@ import { sound } from './audio/sfx.ts';
 import { navigate, parseRoute } from './route.ts';
 import { SandboxControls } from './view/SandboxLayer.tsx';
 import { SandboxPanel } from './view/SandboxPanel.tsx';
+import { DeskTags } from './view/DeskTags.tsx';
+import { DeskRemote, lastPointer } from './view/desk-remote.ts';
 import { Terminal } from './terminal/terminal.ts';
 import type { Effect } from './terminal/terminal.ts';
 import { TapeDeck } from './terminal/tape.ts';
@@ -279,6 +281,33 @@ export function App() {
     },
     [apply, focusTerminal, terminal],
   );
+  /** Picking a thing on the desk, by pointer or by its tag: the figure waves, and it happens. */
+  const pickHotspot = useCallback(
+    (hotspot: Hotspot) => {
+      setWaving(true);
+      setTimeout(() => setWaving(false), 1600);
+      if (hotspot.action === 'build') startBuilding();
+      else onPick(hotspot);
+    },
+    [onPick, startBuilding],
+  );
+
+  // The tags naming what can be clicked: shown for a moment once the desk first stands, and when
+  // a finger taps its empty space; always while Tab is on one.
+  const remote = useMemo(() => new DeskRemote(), []);
+  const [tagsShown, setTagsShown] = useState(false);
+  const tagTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flashTags = useCallback((ms: number) => {
+    setTagsShown(true);
+    clearTimeout(tagTimer.current);
+    tagTimer.current = setTimeout(() => setTagsShown(false), ms);
+  }, []);
+  const toured = useRef(false);
+  useEffect(() => {
+    if (toured.current || !booted || view !== 'desk') return;
+    toured.current = true;
+    flashTags(4500);
+  }, [booted, view, flashTags]);
 
   // Typing anywhere goes to the terminal; Escape steps back out to the desk.
   useEffect(() => {
@@ -318,7 +347,13 @@ export function App() {
         setView('desk');
         return;
       }
-      if (event.target instanceof HTMLElement && event.target.closest('input, textarea')) return;
+      // Space on a focused button presses it; only typing elsewhere goes to the terminal.
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input, textarea, button, a') &&
+        (event.key === ' ' || event.target.closest('input, textarea'))
+      )
+        return;
       if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault();
         focusTerminal();
@@ -353,7 +388,11 @@ export function App() {
           camera={{ fov: 34, near: 0.1, far: 400, position: [10, 20, 50] }}
           gl={{ antialias: false }}
           aria-label="A desk built from bricks: a monitor running a terminal, a keyboard, a lamp, a rubber duck and a pile of boxed sets, one per project."
-          onPointerMissed={() => setInspected(null)}
+          onPointerMissed={() => {
+            setInspected(null);
+            // A finger tapping the desk's empty space is looking for what to tap.
+            if (lastPointer === 'touch') flashTags(3500);
+          }}
         >
           <DeskScene
             building={BUILD_INTRO}
@@ -379,12 +418,8 @@ export function App() {
               );
             }}
             onTerminal={apply}
-            onPick={(hotspot) => {
-              setWaving(true);
-              setTimeout(() => setWaving(false), 1600);
-              if (hotspot.action === 'build') startBuilding();
-              else onPick(hotspot);
-            }}
+            onPick={pickHotspot}
+            remote={remote}
           />
         </Canvas>
       )}
@@ -425,7 +460,9 @@ export function App() {
             ArrowDown: () => terminal.recall(1),
             Tab: () => terminal.complete(),
           };
-          const action = actions[event.key];
+          // Tab completes what is typed; with nothing typed it moves on, so focus never gets stuck.
+          const completing = event.key === 'Tab' && !event.shiftKey && terminal.input.trim() !== '';
+          const action = event.key === 'Tab' && !completing ? undefined : actions[event.key];
           if (action) sound.play('key', { detune: event.key === 'Enter' ? -5 : 0 });
           if (event.key === 'l' && event.ctrlKey) {
             event.preventDefault();
@@ -514,11 +551,14 @@ export function App() {
       ) : (
         <p className="hint" aria-hidden>
           {view === 'screen'
-            ? 'type help · tab completes · esc for the desk'
-            : 'click the monitor, or just start typing'}
+            ? 'type, or click what glows · tab completes · esc for the desk'
+            : 'click anything on the desk, or just start typing · tab shows what does something'}
         </p>
       )}
 
+      {ready && built && view === 'desk' && !open && (
+        <DeskTags remote={remote} shown={tagsShown} onPick={pickHotspot} />
+      )}
       <Plain visible={false} />
       {open && <Booklet project={open} onClose={() => setProject(null)} models={bookletModels} />}
     </div>

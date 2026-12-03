@@ -172,9 +172,11 @@ export function drawTerminal(
   const hits: ScreenHit[] = [];
   const { hovered } = terminal;
 
-  // The bar along the bottom takes the scrollback's last rows.
+  // The bar along the bottom takes the scrollback's last rows. It sits clear of the screen's
+  // bottom edge, which the bezel's lip hides.
   const footer = Math.round(bar * 1.15);
-  const visible = Math.floor((height - bar - footer - pad * 1.2) / lineHeight);
+  const lip = Math.round(bar * 0.9);
+  const visible = Math.floor((height - bar - footer - lip - pad * 1.2) / lineHeight);
   const first = Math.max(0, rows.length - visible);
   for (let index = first; index < rows.length; index++) {
     const y = bar + pad * 0.6 + (index - first + 1) * lineHeight - (lineHeight - size) / 2;
@@ -229,7 +231,7 @@ export function drawTerminal(
   // The bar: a button for each place to go, as on an old program's function-key row.
   context.shadowBlur = 0;
   context.fillStyle = '#1f1303';
-  context.fillRect(0, height - footer, width, footer);
+  context.fillRect(0, height - footer - lip, width, footer + lip);
   context.font = `${Math.round(size * 0.85)}px ${FONT}`;
   context.textBaseline = 'middle';
   const gap = size * 0.5;
@@ -239,7 +241,7 @@ export function drawTerminal(
   }));
   const total = labels.reduce((sum, item) => sum + item.width, 0) + gap * (labels.length - 1);
   let at = Math.max(pad * 0.6, (width - total) / 2);
-  const middle = height - footer / 2;
+  const middle = height - lip - footer / 2;
   for (const item of labels) {
     const lit = item.action === hovered;
     const top = middle - size * 0.75;

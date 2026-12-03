@@ -874,3 +874,62 @@ kbd {
   color: rgb(22 26 33 / 0.55);
   font-size: 11px !important;
 }
+
+/* Tags naming what on the desk does something. Real buttons over the canvas: hidden until the
+   desk shows them, or until Tab reaches one, when they all show so the desk reads as a menu. */
+.desk-tags {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.desk-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 3px 8px;
+  border: 1px solid rgb(255 179 71 / 0.55);
+  border-radius: 999px;
+  background: rgb(13 18 27 / 0.82);
+  color: var(--accent);
+  font: 11px var(--mono);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 200ms;
+  pointer-events: none;
+}
+
+.desk-tags.shown .desk-tag,
+.desk-tags:focus-within .desk-tag {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.desk-tag:hover,
+.desk-tag:focus-visible {
+  z-index: 1;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+  outline: none;
+}
+
+.desk-tag code {
+  display: none;
+  font-size: 10px;
+  opacity: 0.8;
+}
+
+.desk-tag:focus-visible code {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-tag {
+    transition: none;
+  }
+}

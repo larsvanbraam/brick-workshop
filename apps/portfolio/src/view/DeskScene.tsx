@@ -32,6 +32,8 @@ import type { ScreenHit } from '../terminal/screen.ts';
 import type { Effect, Terminal } from '../terminal/terminal.ts';
 import type { PerfStats } from './Stats.tsx';
 import { SandboxLayer } from './SandboxLayer.tsx';
+import { lastPointer } from './desk-remote.ts';
+import type { DeskRemote } from './desk-remote.ts';
 import { sound } from '../audio/sfx.ts';
 import type { SandboxControls } from './SandboxLayer.tsx';
 import { BOX_IDS, DeskMotion, MOVERS, REST } from './motion.ts';
@@ -104,7 +106,7 @@ export const HOTSPOTS: readonly Hotspot[] = [
     selector: 'a.phone[href^="tel:hi"]',
     box: ANCHORS.phone,
     action: 'npm run contact',
-    label: 'say hi',
+    label: 'phone',
   },
   {
     id: 'mug',
@@ -797,6 +799,8 @@ function Hotspots({
       }),
     [],
   );
+  // A finger has no hover: its first tap on a thing shows what it is, the second picks it.
+  const armed = useRef<string | null>(null);
   return (
     <>
       {HOTSPOTS.map((hotspot) => {
@@ -818,6 +822,12 @@ function Hotspots({
             onPointerOut={() => onHover(null)}
             onClick={(event) => {
               event.stopPropagation();
+              if (lastPointer === 'touch' && armed.current !== hotspot.id) {
+                armed.current = hotspot.id;
+                onHover(hotspot, event as unknown as ThreeEvent<PointerEvent>);
+                return;
+              }
+              armed.current = null;
               onPick(hotspot);
             }}
           >
@@ -827,6 +837,31 @@ function Hotspots({
       })}
     </>
   );
+}
+
+/** Where each thing on the desk shows on the page, every frame, for the tags that name them. */
+function TagProjector({ remote }: { remote: DeskRemote }) {
+  const centers = useMemo(
+    () =>
+      HOTSPOTS.map((hotspot) => ({
+        id: hotspot.id,
+        center: sceneBox(hotspot.box).getCenter(new Vector3()),
+      })),
+    [],
+  );
+  const point = useMemo(() => new Vector3(), []);
+  useFrame(({ camera, size }) => {
+    for (const { id, center } of centers) {
+      point.copy(center).project(camera);
+      remote.anchors.set(
+        id,
+        point.z > 1
+          ? null
+          : { x: ((point.x + 1) / 2) * size.width, y: ((1 - point.y) / 2) * size.height },
+      );
+    }
+  });
+  return null;
 }
 
 /** Eases the camera to the view's pose, with a little parallax from the pointer. */
@@ -889,7 +924,10 @@ export function DeskScene({
   onPick,
   onTerminal,
   sandbox,
+  remote,
 }: {
+  /** For the page outside the canvas: the tags, and picking from them. */
+  remote: DeskRemote;
   models: Record<string, ThreeGroup>;
   terminal: Terminal;
   /** The visitor's bricks on the plate, and what they hold. */
@@ -931,6 +969,10 @@ export function DeskScene({
   useEffect(() => {
     if (built) void gl.compileAsync(scene, camera);
   }, [built, gl, scene, camera]);
+  useEffect(() => {
+    remote.hover = (id) => motion?.hover(id, clock.elapsedTime);
+    remote.pick = (id) => motion?.pick(id, clock.elapsedTime);
+  }, [remote, motion, clock]);
   // Leaving the desk takes the pointer off whatever it was on.
   useEffect(() => {
     if (view !== 'desk') motion?.hover(null, clock.elapsedTime);
@@ -995,6 +1037,7 @@ export function DeskScene({
       </group>
       <CameraRig view={view} progress={progress} />
       <PerfProbe stats={stats} />
+      <TagProjector remote={remote} />
     </>
   );
 }
