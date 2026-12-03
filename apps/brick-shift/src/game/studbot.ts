@@ -1,5 +1,6 @@
 import { NY, PY } from '../core/dirs.ts';
 import type { Dir } from '../core/dirs.ts';
+import { TUMBLE_SPEED } from './game.ts';
 import type { GameEvent } from './game.ts';
 import { EVENT_COOLDOWN, REMARKS, SITUATIONS } from './remarks.ts';
 import type { Moment } from './remarks.ts';
@@ -150,6 +151,10 @@ const FIRSTS = {
     'thinking',
   ),
   plate: l('Plate pressed! Somewhere, a door feels something.', 'happy'),
+  tumble: l(
+    'You fell to bits! Minifigures do that from high up. Snapping back together in three, two...',
+    'shocked',
+  ),
   shatter: l('Ah. Lasers. Do not worry, you are 100% recyclable. Reassembling now.', 'worried'),
 };
 
@@ -372,7 +377,10 @@ export class StudBot {
         if (this.count('jump', 6) >= 5) this.remark('bunny');
         break;
       case 'land':
-        if (event.speed > 15) this.remark('thud');
+        if (event.speed > 15 && event.speed <= TUMBLE_SPEED) this.remark('thud');
+        break;
+      case 'tumble':
+        if (!this.first('tumble')) this.remark('tumble');
         break;
       case 'place':
         if (!this.first('place') && this.count('place', 20) >= 4) this.remark('tinker');

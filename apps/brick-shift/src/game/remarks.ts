@@ -204,6 +204,13 @@ export const REMARKS: Record<string, Line[]> = {
     l('Oof. That landing registered on my clutch-o-meter.', 'shocked'),
     l('Big landing! Everything still attached? Head, hair, hands? Good.', 'worried'),
   ],
+  tumble: [
+    l('And down they go. Head, hips, hands. Hold still, they know the way back.', 'worried'),
+    l('That is what we call an unplanned disassembly. Very popular this season.', 'smug'),
+    l('Every piece bounced. I would score it a 10 for spread, a 2 for landing.', 'thinking'),
+    l('Do not panic. The legs are coming. The legs always come back.', 'worried'),
+    l('Next time, perhaps the stairs. Oh. There are no stairs. Carry on.', 'thinking'),
+  ],
   rotor: [
     l('Here it goes! Mind your fingers. Well, your hands. Minifigures are mostly hand.', 'shocked'),
     l('Rotating! I love a good quarter turn. It is like a half turn, but committed.', 'happy'),

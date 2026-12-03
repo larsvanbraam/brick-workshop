@@ -30,11 +30,30 @@ import type { Vec3 } from '../core/dirs.ts';
 import { PALETTE, fillPieces } from '../chambers/builder.ts';
 import { CUBE_SIZE, PLAYER } from '../game/game.ts';
 import type { Game, GameEvent } from '../game/game.ts';
+import { FigureBits } from './FigureBits.tsx';
 import { Pieces } from './Pieces.tsx';
 import type { Input } from './input.ts';
 import { play } from './sfx.ts';
 
 export type CameraMode = 'first' | 'third';
+
+/** Hands each frame's game events on to the effects that draw them. */
+export interface EventSink {
+  push(event: GameEvent): void;
+  /** Hears every event from now on; returns a function that stops it. */
+  listen(listener: (event: GameEvent) => void): () => void;
+}
+
+function eventSink(): EventSink {
+  const listeners = new Set<(event: GameEvent) => void>();
+  return {
+    push: (event) => listeners.forEach((listener) => listener(event)),
+    listen(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
 
 const CUBE_PIECES = fillPieces(
   [-CUBE_SIZE / 2, -CUBE_SIZE / 2, -CUBE_SIZE / 2],
@@ -335,14 +354,15 @@ interface Shard {
   life: number;
 }
 
-/** Bricks flying apart where a laser caught something, falling along the player's gravity. */
-function Shards({ game, sink }: { game: Game; sink: { push: (event: GameEvent) => void } }) {
+/** Bricks flying apart where a laser caught a cube, falling along the player's gravity. */
+function Shards({ game, sink }: { game: Game; sink: EventSink }) {
   const group = useRef<Group>(null);
   const shards = useRef<Shard[]>([]);
   const geometry = useMemo(() => new BoxGeometry(0.5, 0.45, 0.5), []);
   useEffect(() => {
-    sink.push = (event) => {
-      if (event.type !== 'shatter' || !group.current) return;
+    return sink.listen((event) => {
+      // The minifigure flies apart into its own parts (FigureBits); these are for cubes.
+      if (event.type !== 'shatter' || event.player || !group.current) return;
       for (let i = 0; i < 14; i++) {
         const color = colorOf(event.colors[i % event.colors.length]);
         const mesh = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: 0.35 }));
@@ -366,7 +386,7 @@ function Shards({ game, sink }: { game: Game; sink: { push: (event: GameEvent) =
           life: 1.4,
         });
       }
-    };
+    });
   }, [game, geometry, sink]);
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -420,7 +440,7 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
   const camera3 = useThree((state) => state.camera) as PerspectiveCamera;
   const revisionRef = useRef(game.revision);
   const [, force] = useRevision();
-  const sink = useMemo(() => ({ push: (_event: GameEvent) => {} }), []);
+  const sink = useMemo(() => eventSink(), []);
   const sounds = useMemo(() => new WalkSounds(), []);
   useEffect(() => () => sounds.dispose(), [sounds]);
   const lamp = useMemo(() => new PointLight('#fff4e0', 2, 12, 1.6), []);
@@ -433,6 +453,7 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
     }
   }, [models]);
   const motion = useRef({ stride: 0, last: new Vector3() });
+  const figureShown = useRef(false);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 1 / 30);
@@ -519,6 +540,7 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
       // Squeezed against a wall the figure would fill the view: look from its eyes instead.
       cramped = reach < 2.2;
     }
+    figureShown.current = camera === 'third' && !cramped;
     camera3.position.copy(position);
     camera3.quaternion.copy(look);
     game.aimOrigin = position.clone();
@@ -527,7 +549,7 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
 
     if (figure) {
       const root = figure.root;
-      root.visible = camera === 'third' && !cramped && game.shattered <= 0;
+      root.visible = camera === 'third' && !cramped && game.shattered <= 0 && !game.downed;
       root.position.copy(feet);
       root.quaternion
         .copy(game.view)
@@ -568,6 +590,9 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
       <Ghost game={game} />
       <Shards game={game} sink={sink} />
       {figure && <primitive object={figure.root} />}
+      {figure && (
+        <FigureBits game={game} rig={figure} sink={sink} paused={paused} shown={figureShown} />
+      )}
       <EffectComposer multisampling={0}>
         <N8AO {...AMBIENT_OCCLUSION} quality="medium" halfRes />
         <Bloom intensity={0.4} luminanceThreshold={1} luminanceSmoothing={0.2} mipmapBlur />

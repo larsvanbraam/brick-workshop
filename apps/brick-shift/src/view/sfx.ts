@@ -15,7 +15,8 @@ export type Sound =
   | 'rotor'
   | 'zap'
   | 'done'
-  | 'grab';
+  | 'grab'
+  | 'clatter';
 
 function context() {
   const audio = mixer().wake();
@@ -106,12 +107,32 @@ export function play(sound: Sound) {
         tone(1200, { length: 0.25, type: 'sawtooth', slide: 0.2, volume: 0.06 });
         noise({ frequency: 2500, q: 0.7, length: 0.3, volume: 0.6 });
         break;
+      case 'clatter':
+        // Plastic parts hitting the floor and skittering off.
+        for (let i = 0; i < 7; i++)
+          noise({
+            at: i * 0.045 + Math.random() * 0.03,
+            frequency: 2200 + Math.random() * 2600,
+            q: 5,
+            length: 0.03,
+            volume: 0.8 - i * 0.08,
+          });
+        break;
       case 'done':
         [0, 4, 7, 12, 7, 12, 16].forEach((note, index) =>
           tone(523.25 * 2 ** (note / 12), { at: index * 0.1, length: 0.2, type: 'triangle' }),
         );
         break;
     }
+  } catch {
+    // No sound where the browser has none to give.
+  }
+}
+
+/** A light click for one part snapping back on, higher the further the figure has got. */
+export function click(pitch: number) {
+  try {
+    noise({ frequency: 2400 * pitch, q: 7, length: 0.025, volume: 0.55 });
   } catch {
     // No sound where the browser has none to give.
   }

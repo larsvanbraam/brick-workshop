@@ -24,6 +24,14 @@ bright light yellow, ceilings lavender, east and west walls azure, north and sou
 insides of thick slabs sand blue, switches green, things you use orange and your own bricks red.
 Every room has glowing strips along its inside edges.
 
+## Falling to pieces
+
+A laser blows the minifigure into its own parts (head, torso, hips, legs, arms, hands), which
+bounce about the chamber under the gravity they had and then fly back to the spawn, snapping on
+from the feet up. A landing from more than about 9 studs (`TUMBLE_SPEED`) knocks it apart where it
+stands for a moment, with no respawn. While in pieces it can look round but not move or build
+(`Game.downed`); [`FigureBits.tsx`](src/view/FigureBits.tsx) draws it.
+
 ## S.T.U.D.
 
 S.T.U.D., the Structural Testing & Upkeep Droid (an orange 1×2 brick with stud eyes), talks you

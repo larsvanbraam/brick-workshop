@@ -33,6 +33,12 @@ function easeInOutSine(t: number) {
 }
 const TURN_SECONDS = 1.1;
 const RESPAWN_SECONDS = 0.9;
+/** Landing faster than this (a drop of about 9 studs) knocks the minifigure to pieces. */
+export const TUMBLE_SPEED = 19;
+/** How long a hard landing keeps the minifigure in pieces, pulling itself together. */
+export const TUMBLE_SECONDS = 1.3;
+/** How long the minifigure takes to snap itself together after a respawn. */
+export const REBUILD_SECONDS = 0.75;
 const STEP_LENGTH = 1.25;
 
 export type PocketKind = keyof PocketCounts;
@@ -78,7 +84,10 @@ export type GameEvent =
   | { type: 'turn'; kind: GravityTurn['kind'] }
   | { type: 'plate'; on: boolean }
   | { type: 'rotor' }
-  | { type: 'shatter'; at: Vec3; colors: number[] }
+  /** A laser caught something; `player` when it was the minifigure, which flies apart. */
+  | { type: 'shatter'; at: Vec3; colors: number[]; player?: boolean }
+  /** Landed hard enough to fall to pieces where it stands. */
+  | { type: 'tumble'; speed: number }
   | { type: 'respawn' }
   | { type: 'complete' };
 
@@ -215,6 +224,11 @@ export class Game {
   readonly rotorPieces = new Map<string, Piece[]>();
   /** Seconds left in pieces after a laser, before coming back. */
   shattered = 0;
+  /**
+   * The minifigure in pieces and pulling itself back together, after a hard landing or a
+   * respawn: no steering or building until it is done.
+   */
+  downed: { kind: 'tumble' | 'rebuild'; left: number; total: number } | null = null;
   complete = false;
   time = 0;
   events: GameEvent[] = [];
@@ -303,11 +317,17 @@ export class Game {
 
     if (this.swing) this.updateSwing(dt);
 
-    this.updatePlayer(dt, controls);
+    const downed = this.downed;
+    if (downed) {
+      downed.left -= dt;
+      if (downed.left <= 0) this.downed = null;
+    }
+    this.updatePlayer(dt, downed ? { ...controls, forward: 0, strafe: 0, jump: false } : controls);
     this.updateCubes(dt);
     this.updatePlates();
     this.updateHazards();
-    this.updatePocket(controls);
+    if (downed) this.ghost = null;
+    else this.updatePocket(controls);
 
     if (overlaps(boxOf(this.player), this.chamber.exit)) {
       this.complete = true;
@@ -341,6 +361,10 @@ export class Game {
     );
     if (result.jumped) this.events.push({ type: 'jump' });
     if (result.landed > 3) this.events.push({ type: 'land', speed: result.landed });
+    if (result.landed > TUMBLE_SPEED && !this.downed) {
+      this.downed = { kind: 'tumble', left: TUMBLE_SECONDS, total: TUMBLE_SECONDS };
+      this.events.push({ type: 'tumble', speed: result.landed });
+    }
     if (result.turned) {
       this.turnFrame(result.turned);
       // The drawn figure swings round from where it was rather than jumping.
@@ -522,8 +546,10 @@ export class Game {
       type: 'shatter',
       at: boxCenter(boxOf(this.player)),
       colors: [4, 1, 14, 14, 4, 1],
+      player: true,
     });
     this.shattered = RESPAWN_SECONDS;
+    this.downed = null;
     this.syncPlayerSolid();
   }
 
@@ -542,6 +568,7 @@ export class Game {
     this.yaw = 0;
     this.pitch = 0;
     this.shattered = 0;
+    this.downed = { kind: 'rebuild', left: REBUILD_SECONDS, total: REBUILD_SECONDS };
     const held = this.carried();
     if (held) this.resetCube(held);
     this.syncPlayerSolid();
@@ -741,7 +768,7 @@ export class Game {
   /** What the crosshair is on, and the pocket brick it would place there. */
   private aim(): Ghost | null {
     this.aimHit = null;
-    if (this.shattered > 0) return null;
+    if (this.shattered > 0 || this.downed) return null;
     const forward =
       this.aimDirection?.clone() ?? new Vector3(0, 0, -1).applyQuaternion(this.lookQuaternion());
     const eye = this.eye();
