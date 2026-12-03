@@ -5,15 +5,18 @@ import { occasionParts } from './occasions.ts';
 import { SANDBOX_PIECES } from './sandbox.ts';
 import { DESK_BRICKS } from './scene-units.ts';
 
-// TODO: dress the figure like its owner.
+/**
+ * The figure dressed like its owner: glasses and a short brown beard, thick messy dark brown hair,
+ * a black T-shirt and jeans.
+ */
 export const OUTFIT: MinifigOutfit = {
-  head: '3626cp01',
-  skin: 14,
-  torso: 72,
-  arms: 72,
+  head: '3626bp8d',
+  skin: 78,
+  torso: 0,
+  arms: 0,
   hips: 1,
   legs: 1,
-  headgear: { part: '62810', color: 308 },
+  headgear: { part: '36762', color: 308 },
 };
 
 /**
@@ -24,6 +27,7 @@ export const PARTS: readonly string[] = [
   ...new Set([
     ...DESK_BRICKS.map((brick) => brick.partId),
     ...MINIFIG_BODY,
+    OUTFIT.head,
     ...SANDBOX_PIECES.map((piece) => piece.partId),
     ...(OUTFIT.headgear ? [OUTFIT.headgear.part] : []),
   ]),
