@@ -8,6 +8,14 @@
       "types": "./src/start.tsx",
       "import": "./src/start.tsx"
     },
+    "./Logo.tsx": {
+      "types": "./src/Logo.tsx",
+      "import": "./src/Logo.tsx"
+    },
+    "./MenuPage.tsx": {
+      "types": "./src/MenuPage.tsx",
+      "import": "./src/MenuPage.tsx"
+    },
     "./Minimap.tsx": {
       "types": "./src/Minimap.tsx",
       "import": "./src/Minimap.tsx"
@@ -19,6 +27,10 @@
     "./animals.ts": {
       "types": "./src/animals.ts",
       "import": "./src/animals.ts"
+    },
+    "./arrow-nav.ts": {
+      "types": "./src/arrow-nav.ts",
+      "import": "./src/arrow-nav.ts"
     },
     "./chime.ts": {
       "types": "./src/chime.ts",
@@ -48,6 +60,7 @@
       "types": "./src/npcs.ts",
       "import": "./src/npcs.ts"
     },
+    "./title.css": "./src/title.css",
     "./world/far.ts": {
       "types": "./src/world/far.ts",
       "import": "./src/world/far.ts"

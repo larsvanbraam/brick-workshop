@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './title.css';
 import './game.css';
 import { App } from './App.tsx';
 import { setGame } from './game.ts';

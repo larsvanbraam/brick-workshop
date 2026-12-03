@@ -255,6 +255,9 @@ importers:
       '@brick-workshop/engine':
         specifier: workspace:*
         version: link:../../packages/brick-engine
+      '@brick-workshop/game':
+        specifier: workspace:*
+        version: link:../../packages/brick-game
       '@brick-workshop/render':
         specifier: workspace:*
         version: link:../../packages/brick-render

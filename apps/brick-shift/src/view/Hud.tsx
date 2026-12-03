@@ -130,7 +130,7 @@ export function Hud({ game, title, intro }: { game: Game; title: string; intro: 
           state.carrying ? 'carry' : state.aimValid === null ? '' : state.aimValid ? 'ok' : 'bad'
         }
       />
-      <div className="intro" data-shown={showIntro ? '' : undefined}>
+      <div className="chamber-hint" data-shown={showIntro ? '' : undefined}>
         <strong>{title}</strong>
         <p>{intro}</p>
         <small>H shows this again</small>

@@ -105,7 +105,7 @@ function Laser({ box, game, index }: { box: Box; game: Game; index: number }) {
 }
 
 /** The glowing strips along a room's edges, all in one instanced draw. */
-function Lights({ boxes }: { boxes: readonly Box[] }) {
+export function Lights({ boxes }: { boxes: readonly Box[] }) {
   const mesh = useMemo(() => {
     const instanced = new InstancedMesh(
       new BoxGeometry(),
@@ -387,7 +387,7 @@ function Shards({ game, sink }: { game: Game; sink: { push: (event: GameEvent) =
 }
 
 /** The studio softboxes as an environment, for the plastic's sheen. */
-function Environment() {
+export function Environment() {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   useEffect(() => {

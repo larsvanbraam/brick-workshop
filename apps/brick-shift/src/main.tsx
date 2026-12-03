@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@brick-workshop/game/title.css';
 import './shift.css';
 import { App } from './App.tsx';
 
