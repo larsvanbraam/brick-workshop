@@ -22,6 +22,7 @@ import { SandboxPanel } from './view/SandboxPanel.tsx';
 import { DeskTags } from './view/DeskTags.tsx';
 import { useOutside } from './view/useOutside.ts';
 import { GREETINGS } from './desk/occasions.ts';
+import { Poster } from './desk/poster.ts';
 import { DeskRemote, lastPointer } from './view/desk-remote.ts';
 import { Terminal } from './terminal/terminal.ts';
 import type { Effect } from './terminal/terminal.ts';
@@ -123,11 +124,19 @@ export function App() {
   );
   // Utrecht's sky, for the window and for `weather`.
   const outside = useOutside();
+  // The poster: its pictures, the day's first; `poster` and a click flip it.
+  const poster = useMemo(() => new Poster(), []);
+  useEffect(() => poster.setOccasion(outside.occasion), [poster, outside.occasion]);
+  const levels = useCallback((bands: number) => tape.levels(bands), []);
   const outsideNow = useRef(outside);
   useEffect(() => {
     outsideNow.current = outside;
     terminal.outside = () => outsideNow.current;
-  }, [outside, terminal]);
+    terminal.poster = () => {
+      const art = poster.next();
+      return { name: art.name, position: poster.position };
+    };
+  }, [outside, terminal, poster]);
   const input = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
   // The first visit's intro builds the desk with the camera swinging round it; the quick one
@@ -445,6 +454,8 @@ export function App() {
             onPick={pickHotspot}
             remote={remote}
             outside={outside}
+            poster={poster}
+            levels={levels}
           />
         </Canvas>
       )}

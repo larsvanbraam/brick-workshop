@@ -36,6 +36,9 @@ import { Flight, SCREEN, cameraPose } from './camera.ts';
 import type { View } from './camera.ts';
 import { SandboxLayer } from './SandboxLayer.tsx';
 import { OccasionProps } from './OccasionProps.tsx';
+import { PosterLayer } from './PosterLayer.tsx';
+import { POSTER_PIECES } from '../desk/poster.ts';
+import type { Poster } from '../desk/poster.ts';
 import { lastPointer } from './desk-remote.ts';
 import type { DeskRemote } from './desk-remote.ts';
 import { sound } from '../audio/sfx.ts';
@@ -149,6 +152,13 @@ export const HOTSPOTS: readonly Hotspot[] = [
   },
   { id: 'cork', selector: 'ol.todo', box: ANCHORS.cork, action: 'todo', label: 'to-do list' },
   {
+    id: 'poster',
+    selector: 'img.poster[image-rendering=pixelated]',
+    box: ANCHORS.poster,
+    action: 'poster',
+    label: 'poster',
+  },
+  {
     id: 'window',
     selector: 'div.window[night]',
     box: ANCHORS.window,
@@ -201,7 +211,12 @@ const GLASS_PIECES: ReadonlySet<number> = new Set(
     return brick.partId === '86210' || pipe ? [index] : [];
   }),
 );
-const GLASS_AND_SUCCULENT: ReadonlySet<number> = new Set([...GLASS_PIECES, ...SUCCULENT_PIECES]);
+/** Left out of the room's batch: the glass, and the poster, which draws its own. */
+const ALWAYS_HIDDEN: ReadonlySet<number> = new Set([
+  ...GLASS_PIECES,
+  ...POSTER_PIECES.map((piece) => piece.index),
+]);
+const HIDDEN_ON_OCCASIONS: ReadonlySet<number> = new Set([...ALWAYS_HIDDEN, ...SUCCULENT_PIECES]);
 
 /** Pieces drawn on their own, so they can move: the loose things on the desk. */
 const MOVING_PIECES = new Set(MOVERS.flatMap((mover) => mover.pieces));
@@ -963,7 +978,12 @@ export function DeskScene({
   sandbox,
   remote,
   outside,
+  poster,
+  levels,
 }: {
+  /** The poster's pictures, and the music it follows as an equaliser. */
+  poster: Poster;
+  levels: (bands: number) => number[] | null;
   /** Utrecht's sky now, for the window. */
   outside: Outside;
   /** For the page outside the canvas: the tags, and picking from them. */
@@ -1036,7 +1056,7 @@ export function DeskScene({
           idle={booted && view === 'desk'}
           rigs={rigs}
           cache={cache}
-          hidden={outside.occasion ? GLASS_AND_SUCCULENT : GLASS_PIECES}
+          hidden={outside.occasion ? HIDDEN_ON_OCCASIONS : ALWAYS_HIDDEN}
         />
         {/* The lights are there from the start, dark until the desk stands: adding a light
             later recompiles every material, a stutter just as the build lands. */}
@@ -1054,6 +1074,7 @@ export function DeskScene({
           <>
             <BoxArt rigs={rigs} />
             <Figure models={models} waving={waving} />
+            <PosterLayer poster={poster} levels={levels} models={models} cache={cache} />
             {outside.occasion && (
               <OccasionProps occasion={outside.occasion} models={models} cache={cache} />
             )}

@@ -64,6 +64,9 @@ const AHEAD = 0.25;
 export class TapeDeck {
   private context: AudioContext | null = null;
   private output: GainNode | null = null;
+  /** Listens to what plays, for the poster's equaliser. */
+  private analyser: AnalyserNode | null = null;
+  private spectrum: Uint8Array<ArrayBuffer> | null = null;
   private noise: AudioBuffer | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private track: { lead: Step[]; bass: Step[]; step: number; hats: boolean } | null = null;
@@ -80,6 +83,11 @@ export class TapeDeck {
       this.output = context.createGain();
       this.output.gain.value = 0.5;
       this.output.connect(context.destination);
+      this.analyser = context.createAnalyser();
+      this.analyser.fftSize = 512;
+      this.analyser.smoothingTimeConstant = 0.6;
+      this.spectrum = new Uint8Array(this.analyser.frequencyBinCount);
+      this.output.connect(this.analyser);
       this.noise = context.createBuffer(1, context.sampleRate * 0.05, context.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let at = 0; at < data.length; at++) data[at] = Math.random() * 2 - 1;
@@ -106,7 +114,32 @@ export class TapeDeck {
     if (this.context && this.output) {
       this.output.disconnect();
       this.output = null;
+      this.analyser = null;
     }
+  }
+
+  /**
+   * How loud the music is in `bands` bands, from bass to treble, each from 0 to 1; null while
+   * nothing plays. The bands are spaced evenly in pitch, from about 60 Hz to 5 kHz.
+   */
+  levels(bands: number): number[] | null {
+    const { analyser, spectrum, context } = this;
+    if (!analyser || !spectrum || !context || this.playing === null) return null;
+    analyser.getByteFrequencyData(spectrum);
+    const binHz = context.sampleRate / analyser.fftSize;
+    const low = 60;
+    const high = 5000;
+    return Array.from({ length: bands }, (_, band) => {
+      const from = low * (high / low) ** (band / bands);
+      const to = low * (high / low) ** ((band + 1) / bands);
+      const first = Math.floor(from / binHz);
+      const last = Math.max(first, Math.ceil(to / binHz));
+      let peak = 0;
+      for (let bin = first; bin <= last && bin < spectrum.length; bin++)
+        peak = Math.max(peak, spectrum[bin]);
+      // A little lift, so quiet bands still show a brick or two.
+      return Math.min(1, (peak / 255) ** 1.4 * 1.25);
+    });
   }
 
   private schedule() {

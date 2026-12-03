@@ -490,7 +490,7 @@ function wallColor(at: number, y: number) {
 }
 
 /**
- * The poster, laid into the wall inside its frame: a synthwave sunset, with stars in a dark sky,
+ * The poster, laid into the wall inside its frame as a grid of 1 x 1 bricks: a synthwave sunset, with stars in a dark sky,
  * a striped sun on the horizon and a pink grid running to it.
  */
 function posterColor(x: number, y: number) {
@@ -560,11 +560,15 @@ function addWalls(add: ExampleBrickAdder) {
             : inside(CORK, x, y)
               ? corkColor(x, y)
               : inside(POSTER, x, y)
-                ? posterColor(x, y)
+                ? null
                 : wallColor(x, y),
         course,
         pinstripe(y),
       );
+    // The poster: a 1 x 1 brick a pixel, so each can take its own colour (the portfolio app
+    // shows pictures on it, a pixel at a time).
+    if (y >= POSTER.y[0] && y < POSTER.y[1])
+      for (let x = POSTER.x[0]; x < POSTER.x[1]; x++) add('3005', posterColor(x, y), x, y, BACK_Z);
     // The side wall, cut away toward the front, with the window left open.
     const inWindow = (z: number) =>
       z >= WINDOW.z[0] && z < WINDOW.z[1] && y + 3 > WINDOW.y[0] - 1 && y < WINDOW.y[1] + 2;
@@ -1247,7 +1251,7 @@ export const retroDesk: ExampleDefinition = {
   id: 'retro-desk',
   name: 'Retro Desk',
   tags: ['interior', 'props', 'portfolio'],
-  expectedPieceCount: 2058,
+  expectedPieceCount: 2105,
   buildArea: RETRO_DESK_BOARD,
   brickIdPrefix: 'retro-desk',
   build(drawn) {

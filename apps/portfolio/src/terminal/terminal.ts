@@ -164,6 +164,9 @@ export class Terminal {
   private readonly started = Date.now();
   private readonly stats: () => { pieces: number; fps: number };
 
+  /** Flips the poster to its next picture and says which; set by the page. */
+  poster: () => { name: string; position: string } | null = () => null;
+
   /** Utrecht's sky now, for `weather`; set by the page, null until it is. */
   outside: () => Outside | null = () => null;
 
@@ -323,6 +326,7 @@ export class Terminal {
             'npm',
             'lamp',
             'build',
+            'poster',
             'neofetch',
             'clear',
             'history',
@@ -497,6 +501,21 @@ export class Terminal {
           line('Every brick goes through the engine: it says no if nothing holds it up.', 'muted'),
         );
         return [{ type: 'sandbox' }];
+      case 'poster': {
+        const art = this.poster();
+        this.print(
+          art
+            ? [
+                span('The poster flips: ', 'muted'),
+                span(art.name, 'accent'),
+                span(` (${art.position})`, 'muted'),
+              ]
+            : line('The poster is stuck to the wall.', 'muted'),
+        );
+        if (this.tape !== null)
+          this.print(line('(It shows the music while the tape plays.)', 'muted'));
+        return [];
+      }
       case 'coffee':
         this.print(line('Brewing… ☕ done. Focus +10, patience +5.', 'ok'));
         return [];
