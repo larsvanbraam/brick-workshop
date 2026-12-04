@@ -112,7 +112,10 @@ export function drawTerminal(
         let rest = word;
         while (rest.length) {
           const piece = rest.slice(0, columns - used);
-          row.push({ text: piece, color: COLORS[tone], action });
+          // The words of one clickable span stay one piece on a row, so it lights up whole.
+          const last = row.at(-1);
+          if (action && last?.action === action && last.color === COLORS[tone]) last.text += piece;
+          else row.push({ text: piece, color: COLORS[tone], action });
           used += piece.length;
           rest = rest.slice(piece.length);
           if (used >= columns) next();
@@ -173,10 +176,10 @@ export function drawTerminal(
           rows.push([{ text: group === 'work' ? 'work/' : 'side projects/', color: COLORS.ok }]);
         }
         const chosen = index === menu.selected;
-        const number = index < 9 ? String(index + 1) : ' ';
+        const number = String(index + 1).padStart(Math.max(2, String(menu.ids.length).length));
         // A project built on another sits under it, as its branch.
         const title = project.series ? `└ ${fit(project.title, 18)}` : fit(project.title, 20);
-        const head = `${chosen ? '▶' : ' '} ${number}  ${title} `;
+        const head = `${chosen ? '▶' : ' '}${number}  ${title} `;
         pickerRows.set(rows.length, index);
         rows.push([
           { text: head, color: chosen ? SCREEN_BACKGROUND : COLORS.plain },
@@ -190,7 +193,9 @@ export function drawTerminal(
         ]);
       });
     if (menu.kind === 'projects')
-      rows.push([{ text: '↑↓ choose · enter open · 1-9 · esc close', color: COLORS.muted }]);
+      rows.push([
+        { text: `↑↓ choose · enter open · 1-${menu.ids.length} · esc close`, color: COLORS.muted },
+      ]);
   }
   const cursor = menu
     ? { cursorRow: -1, cursorColumn: 0 }

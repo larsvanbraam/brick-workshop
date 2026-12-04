@@ -47,11 +47,28 @@ const tape = new TapeDeck();
 /**
  * Pixel budgets for the desk, sharpest first. Rendering above 1x is what keeps brick edges clean
  * on a retina screen (SMAA alone leaves them soft), so it starts sharp and steps down a budget
- * whenever the frame rate stays under 55 for a few seconds.
+ * whenever the frame rate stays under the screen's for a few seconds: under 55 on a 60 Hz
+ * screen, under 108 on a 120 Hz one.
  */
 const PIXEL_BUDGETS = [CINEMATIC_MAX_PIXELS, 2_200_000, CINEMATIC_WALK_MAX_PIXELS];
 const SLOW_FPS = 55;
 const SLOW_SECONDS = 3;
+/** Share of the screen's refresh rate a frame rate may fall to before it counts as slow. */
+const SLOW_SHARE = 0.9;
+/** Refresh rates screens come in; the fastest frame rate seen rounds up to one of these. */
+const REFRESH_RATES = [60, 75, 90, 120, 144, 165, 240];
+/** How many seconds of frame rates the refresh estimate looks back over. */
+const PEAK_SECONDS = 10;
+
+/**
+ * The screen's refresh rate, guessed from the fastest recent frame rate rounded up to a rate
+ * screens come in. A desk that manages 100 on a 120 Hz screen reads as 120, so it counts as slow.
+ */
+function refreshRateOf(peak: number) {
+  return REFRESH_RATES.find((rate) => rate >= peak * 0.97) ?? peak;
+}
+
+const screenKey = () => `${screen.width}x${screen.height}@${devicePixelRatio || 1}`;
 
 const windowSize = () => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio || 1 });
 
@@ -72,9 +89,24 @@ function useStageDpr(stats: PerfStats, watching: boolean) {
   useEffect(() => {
     if (!watching || level >= PIXEL_BUDGETS.length - 1) return;
     let slow = 0;
+    let recent: number[] = [];
+    let shown = screenKey();
     const timer = setInterval(() => {
+      // A window moved to another screen may refresh at another rate: start the guess over.
+      if (screenKey() !== shown) {
+        shown = screenKey();
+        recent = [];
+        slow = 0;
+        return;
+      }
       // A hidden tab draws nothing, so its frame rate says nothing.
-      slow = !document.hidden && stats.fps > 0 && stats.fps < SLOW_FPS ? slow + 1 : 0;
+      if (document.hidden || stats.fps <= 0) {
+        slow = 0;
+        return;
+      }
+      recent = [...recent, stats.fps].slice(-PEAK_SECONDS);
+      const target = Math.max(SLOW_FPS, refreshRateOf(Math.max(...recent)) * SLOW_SHARE);
+      slow = stats.fps < target ? slow + 1 : 0;
       if (slow >= SLOW_SECONDS) setLevel(level + 1);
     }, 1000);
     return () => clearInterval(timer);
@@ -309,6 +341,17 @@ export function App() {
     setView('screen');
   }, []);
 
+  // A project opened from the terminal closes back onto the picker, on that project, so the
+  // next one is a keypress away. One opened from the desk closes back onto the desk.
+  const closeProject = useCallback(() => {
+    if (view === 'screen' && project) {
+      terminal.openMenu();
+      terminal.highlight(terminal.menu?.ids.indexOf(project) ?? -1);
+      focusTerminal();
+    }
+    setProject(null);
+  }, [focusTerminal, project, terminal, view]);
+
   const onPick = useCallback(
     (hotspot: Hotspot) => {
       touched.current = true;
@@ -540,9 +583,14 @@ export function App() {
           const completing = event.key === 'Tab' && !event.shiftKey && terminal.input.trim() !== '';
           const action = event.key === 'Tab' && !completing ? undefined : actions[event.key];
           if (action) sound.play('key', { detune: event.key === 'Enter' ? -5 : 0 });
-          if (event.key === 'l' && event.ctrlKey) {
+          // Ctrl+L, or Cmd+K as in macOS terminals, clears the screen.
+          if ((event.key === 'l' && event.ctrlKey) || (event.key === 'k' && event.metaKey)) {
             event.preventDefault();
             apply(terminal.exec('clear'));
+          } else if (event.key === 'c' && event.ctrlKey && !event.metaKey && !event.altKey) {
+            event.preventDefault();
+            sound.play('key');
+            terminal.interrupt();
           } else if (action) {
             event.preventDefault();
             action();
@@ -577,7 +625,7 @@ export function App() {
           <button
             type="button"
             onClick={() => {
-              apply(terminal.exec('npm run contact'));
+              apply(terminal.exec('contact'));
               focusTerminal();
             }}
           >
@@ -642,7 +690,7 @@ export function App() {
           key={open.id}
           project={bookletOf(open)}
           chapter={open.series ? open.id : undefined}
-          onClose={() => setProject(null)}
+          onClose={closeProject}
         />
       )}
     </div>

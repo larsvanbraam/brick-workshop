@@ -52,18 +52,12 @@ const clickable = (text: string, run = text.trim(), tone: Tone = 'ok') =>
 export const SCREEN_BAR: readonly { label: string; action: ScreenAction }[] = [
   { label: 'projects', action: 'run:projects' },
   { label: 'about', action: 'run:cat about.md' },
-  { label: 'links', action: 'run:links' },
-  { label: 'say hi', action: 'run:npm run contact' },
+  { label: 'say hi', action: 'run:contact' },
   { label: 'build', action: 'run:build' },
   { label: 'help', action: 'run:help' },
   { label: '← desk', action: 'desk' },
 ];
 
-/** The command `help` runs for each entry, where the entry itself takes an argument. */
-const HELP_RUNS: Record<string, string> = {
-  'open <project>': 'projects',
-  'play [1-3]': 'play',
-};
 const line = (text = '', tone: Tone = 'plain'): Line => [span(text, tone)];
 
 const FILES = ['about.md', 'links.txt', 'projects/', '.duckrc'];
@@ -74,21 +68,34 @@ export const PICKER_ORDER = [
   ...PROJECTS.filter((project) => project.kind === 'work'),
 ].map((project) => project.id);
 
-const COMMANDS: Record<string, string> = {
-  help: 'this list',
-  whoami: 'who sits at this desk',
-  'cat about.md': 'the short version',
-  projects: 'pick one to open',
-  'open <project>': 'open a box',
-  links: 'where else to find me',
-  'npm run contact': 'say hi',
-  lamp: 'switch the desk lamp',
-  build: 'build on the green plate',
-  todo: "what's on the cork board",
-  'play [1-3]': 'put a tape in; stop ends it',
-  neofetch: 'system info',
-  clear: 'clear the screen',
-};
+/**
+ * The commands `help` lists: the name, its arguments (`<required>`, `[optional]`), what it does,
+ * and, where the bare name needs an argument, what clicking it in help runs instead.
+ */
+const COMMANDS: readonly { name: string; args?: string; what: string; run?: string }[] = [
+  { name: 'help', args: '[command]', what: 'this help, or how to use one command' },
+  { name: 'whoami', what: 'who sits at this desk' },
+  { name: 'ls', args: '[dir]', what: 'list the files' },
+  { name: 'cat', args: '<file>', what: 'print a file', run: 'cat about.md' },
+  { name: 'projects', what: 'pick a box to open' },
+  { name: 'open', args: '<project>', what: 'open a box by name', run: 'projects' },
+  { name: 'links', what: 'where else to find me' },
+  { name: 'contact', what: 'say hi' },
+  { name: 'lamp', args: '[on|off]', what: 'switch the desk lamp' },
+  { name: 'build', what: 'build on the green plate' },
+  { name: 'todo', what: "what's on the cork board" },
+  { name: 'play', args: '[1-3]', what: 'put a tape in, the next one if no number' },
+  { name: 'stop', what: 'stop the tape' },
+  { name: 'neofetch', what: 'system info' },
+  { name: 'clear', what: 'clear the screen' },
+];
+
+/** What each kind of argument in help takes. */
+const ARGUMENTS: readonly [string, string][] = [
+  ['<file>', 'about.md, links.txt'],
+  ['<project>', 'a box, as `projects` lists it'],
+  ['[1-3]', 'a track on the mixtape'],
+];
 
 const DUCK_TIPS = [
   'Have you tried explaining it to me, line by line?',
@@ -167,6 +174,8 @@ export class Terminal {
    * then work) and the one highlighted. Arrows, Enter, a number or a click pick one.
    */
   menu: { kind: 'projects' | 'tracks'; ids: readonly string[]; selected: number } | null = null;
+  /** The digits typed so far in the picker, for numbers past 9: "1" waits for a second digit. */
+  private digits = '';
   /** Bumped on every change, so a view knows to redraw. */
   version = 0;
   private readonly started = Date.now();
@@ -272,6 +281,7 @@ export class Terminal {
           : 0;
     const ids = kind === 'tracks' ? TRACKS.map((track) => track.title) : PICKER_ORDER;
     this.menu = { kind, ids, selected };
+    this.digits = '';
     this.version++;
   }
 
@@ -312,7 +322,24 @@ export class Terminal {
   menuKey(key: string): Effect[] | null {
     if (!this.menu) return null;
     const { ids, selected } = this.menu;
-    const number = Number(key);
+    // A number picks: at once when no longer number could start with it, otherwise it is
+    // highlighted while a second digit can still follow ("1" then "0" is 10, Enter is 1).
+    if (/^[0-9]$/.test(key)) {
+      const digits = this.digits + key;
+      const number = Number(digits);
+      if (number < 1 || number > ids.length) {
+        this.digits = '';
+        return Number(key) >= 1 && Number(key) <= ids.length ? this.menuKey(key) : [];
+      }
+      if (number * 10 > ids.length) {
+        this.digits = '';
+        return this.pick(number - 1);
+      }
+      this.digits = digits;
+      this.highlight(number - 1);
+      return [];
+    }
+    this.digits = '';
     if (key === 'ArrowDown') this.highlight((selected + 1) % ids.length);
     else if (key === 'ArrowUp') this.highlight((selected - 1 + ids.length) % ids.length);
     else if (key === 'Home') this.highlight(0);
@@ -320,8 +347,6 @@ export class Terminal {
     else if (key === 'Enter' || key === ' ') return this.pick();
     else if (key === 'Escape') this.closeMenu();
     else if (this.menu.kind === 'tracks' && (key === 's' || key === 'S')) return this.stopTape();
-    else if (Number.isInteger(number) && number >= 1 && number <= ids.length)
-      return this.pick(number - 1);
     else return null;
     return [];
   }
@@ -369,7 +394,7 @@ export class Terminal {
             'projects',
             'open',
             'links',
-            'npm',
+            'contact',
             'lamp',
             'build',
             'poster',
@@ -384,11 +409,13 @@ export class Terminal {
             'cube',
             'weather',
           ]
-        : words[0] === 'open'
-          ? PROJECTS.map((project) => project.id)
-          : words[0] === 'npm'
-            ? ['run', 'contact']
-            : [...FILES, ...PROJECTS.map((project) => `projects/${project.id}`)];
+        : words[0] === 'help'
+          ? COMMANDS.map((command) => command.name)
+          : words[0] === 'open'
+            ? PROJECTS.map((project) => project.id)
+            : ['pnpm', 'npm', 'vp'].includes(words[0])
+              ? ['run', 'contact']
+              : [...FILES, ...PROJECTS.map((project) => `projects/${project.id}`)];
     const matches = pool.filter((option) => option.startsWith(last));
     if (matches.length === 1) {
       const rest = matches[0].slice(last.length) + (matches[0].endsWith('/') ? '' : ' ');
@@ -411,6 +438,17 @@ export class Terminal {
     return command ? this.run(command) : [];
   }
 
+  /** Ctrl+C: drops what is typed, leaving it on screen with a ^C, and gives a fresh prompt. */
+  interrupt() {
+    this.closeMenu();
+    this.pinned = null;
+    this.scroll = 0;
+    this.print([span(PROMPT, 'prompt'), span(this.input), span('^C', 'muted')]);
+    this.input = '';
+    this.cursor = 0;
+    this.historyIndex = this.history.length;
+  }
+
   /** Types a command out and runs it, as clicking a thing on the desk does. */
   exec(command: string): Effect[] {
     this.input = command;
@@ -421,19 +459,11 @@ export class Terminal {
   private run(command: string): Effect[] {
     const [name, ...args] = command.split(/\s+/);
     const arg = args.join(' ');
+    if ((arg === '--help' || arg === '-h') && COMMANDS.some((command) => command.name === name))
+      return this.help(name);
     switch (name) {
       case 'help':
-        this.print(
-          line('Commands:', 'muted'),
-          ...Object.entries(COMMANDS).map(([cmd, what]): Line => [
-            span('  '),
-            clickable(cmd, HELP_RUNS[cmd] ?? cmd),
-            span(' '.repeat(Math.max(1, 18 - cmd.length))),
-            span(what, 'muted'),
-          ]),
-          line('Click one to run it. Tab completes, ↑ and ↓ go through history.', 'muted'),
-        );
-        return [];
+        return this.help(arg);
       case 'whoami':
         this.print(line(`${PERSON.name} · ${PERSON.role} · ${PERSON.location}`));
         return [];
@@ -475,19 +505,26 @@ export class Terminal {
           ]),
         );
         return [];
+      case 'contact':
+        this.print(
+          line('Happy to talk shop, side projects, or how this was built.'),
+          ...LINKS.map((link): Line => [
+            span(`  ${link.label.padEnd(10)}`, 'muted'),
+            linkTo(link.url),
+          ]),
+        );
+        return [];
+      // Not in help: `contact` as a package script, for whoever types it that way.
+      case 'pnpm':
       case 'npm':
+      case 'vp':
         if (arg === 'run contact' || arg === 'run hi') {
           this.print(
-            line('> contact@1.0.0 start', 'muted'),
-            line('> say-hi --no-recruiters', 'muted'),
+            line('> contact@1.0.0 contact', 'muted'),
+            line('> vp run say-hi --no-recruiters', 'muted'),
             line(),
-            line('Happy to talk shop, side projects, or how this was built.'),
-            ...LINKS.map((link): Line => [
-              span(`  ${link.label.padEnd(10)}`, 'muted'),
-              linkTo(link.url),
-            ]),
           );
-          return [];
+          return this.run('contact');
         }
         if (arg === 'install' || arg === 'i' || arg.startsWith('install '))
           this.print(
@@ -496,10 +533,17 @@ export class Terminal {
               'ok',
             ),
           );
-        else
+        else {
+          const script = arg.replace(/^run /, '') || '(none)';
           this.print(
-            line(`npm ERR! missing script: ${arg.replace(/^run /, '') || '(none)'}`, 'error'),
+            line(
+              name === 'npm'
+                ? `npm ERR! missing script: ${script}`
+                : `ERR_PNPM_NO_SCRIPT  Missing script: ${script}`,
+              'error',
+            ),
           );
+        }
         return [];
       case 'sudo':
         if (/hire/.test(arg))
@@ -667,6 +711,59 @@ export class Terminal {
    * `play` starts the tape (or moves to the next track) and puts its tracks up to choose from with
    * the arrows or a click; `play 2` picks one straight away.
    */
+  /** `help`: usage, every command with its arguments, and what those take. `help <command>`: one. */
+  private help(arg: string): Effect[] {
+    const usage = (command: (typeof COMMANDS)[number]) => [
+      clickable(command.name, command.run ?? command.name),
+      ...(command.args ? [span(` ${command.args}`, 'accent')] : []),
+    ];
+    const argumentLines = (only?: string) =>
+      ARGUMENTS.filter(([name]) => !only || only.includes(name)).map(([name, takes]): Line => [
+        span(`  ${name.padEnd(12)}`, 'accent'),
+        span(takes, 'muted'),
+      ]);
+    if (arg) {
+      const command = COMMANDS.find((entry) => entry.name === arg.replace(/^--?/, ''));
+      if (!command) {
+        this.print(line(`help: no command '${arg}'. Try 'help'.`, 'error'));
+        return [];
+      }
+      this.print([span('Usage: ', 'muted'), ...usage(command)], line(`  ${command.what}`));
+      const args = argumentLines(command.args ?? '-');
+      if (args.length) this.print(line(), line('Arguments:', 'muted'), ...args);
+      return [];
+    }
+    this.print(
+      [span('Usage: ', 'muted'), span('<command> ', 'ok'), span('[arguments]', 'accent')],
+      line(),
+      line('Commands:', 'muted'),
+      ...COMMANDS.map((command): Line => {
+        const width = command.name.length + (command.args ? command.args.length + 1 : 0);
+        return [
+          span('  '),
+          ...usage(command),
+          span(' '.repeat(Math.max(2, 18 - width))),
+          span(command.what, 'muted'),
+        ];
+      }),
+      line(),
+      line('Arguments: <…> must be given, […] may be left out', 'muted'),
+      ...argumentLines(),
+      line(),
+      line('Keys:', 'muted'),
+      [
+        span('  Tab', 'accent'),
+        span(' completes  ', 'muted'),
+        span('↑ ↓', 'accent'),
+        span(' history  ', 'muted'),
+        span('Ctrl+C', 'accent'),
+        span(' cancels', 'muted'),
+      ],
+      line('Click a command to run it.', 'muted'),
+    );
+    return [];
+  }
+
   private play(arg: string): Effect[] {
     const number = arg
       ? Number(arg)

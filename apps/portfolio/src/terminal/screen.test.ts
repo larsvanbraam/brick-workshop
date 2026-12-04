@@ -9,7 +9,7 @@ const COMMANDS = [
   'links',
   'todo',
   'play',
-  'npm run contact',
+  'contact',
   'sudo hire-me',
 ];
 

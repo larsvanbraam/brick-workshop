@@ -112,7 +112,7 @@ export const HOTSPOTS: readonly Hotspot[] = [
     id: 'phone',
     selector: 'a.phone[href^="tel:hi"]',
     box: ANCHORS.phone,
-    action: 'npm run contact',
+    action: 'contact',
     label: 'phone',
   },
   {
