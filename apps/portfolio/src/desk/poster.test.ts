@@ -12,11 +12,24 @@ describe('the poster', () => {
     const poster = new Poster();
     expect(poster.art.name).toBe('Synthwave sunset');
     const names = new Set([poster.art.name]);
-    for (let flip = 0; flip < 10; flip++) names.add(poster.next().name);
+    for (let flip = 0; flip < 10; flip++) {
+      names.add(poster.next()!.name);
+      poster.flipping = false;
+    }
     expect(names.size).toBeGreaterThanOrEqual(5);
     poster.setOccasion('birthday');
     expect(poster.art.name).toBe('A birthday cake');
     for (const name of names) expect(name).toBeTruthy();
+  });
+
+  it('waits for a flip to finish before the next', () => {
+    const poster = new Poster();
+    const first = poster.next();
+    expect(first).not.toBeNull();
+    expect(poster.next()).toBeNull();
+    expect(poster.art).toBe(first);
+    poster.flipping = false;
+    expect(poster.next()).not.toBe(first);
   });
 
   it('draws the music as bars', () => {

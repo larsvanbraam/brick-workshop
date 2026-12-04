@@ -110,6 +110,8 @@ export function PosterLayer({
         };
       dirty = true;
     }
+    // Clicks wait for the flip to finish: a new one would start from the old picture and jump.
+    poster.flipping = s.flip !== null;
     if (!dirty) return;
     s.drawn = true;
     batch.update(

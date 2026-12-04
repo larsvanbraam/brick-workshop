@@ -148,7 +148,7 @@ export function App() {
     terminal.outside = () => outsideNow.current;
     terminal.poster = () => {
       const art = poster.next();
-      return { name: art.name, position: poster.position };
+      return art ? { name: art.name, position: poster.position } : 'flipping';
     };
   }, [outside, terminal, poster]);
   const input = useRef<HTMLInputElement>(null);
@@ -296,10 +296,11 @@ export function App() {
     [startBuilding],
   );
 
-  // The hotspots go when the camera leaves the desk, and with them their pointer cursor.
-  useEffect(() => {
-    if (view !== 'desk') document.body.style.cursor = '';
-  }, [view]);
+  // Over something the canvas answers a click on (a hotspot, a link on the screen) the pointer
+  // is the hand. It belongs to the view it was found in: when the camera moves on, it goes.
+  const [pointingIn, setPointingIn] = useState<View | null>(null);
+  const pointing = pointingIn === view;
+  const setPointing = (on: boolean) => setPointingIn(on ? view : null);
 
   const focusTerminal = useCallback(() => {
     touched.current = true;
@@ -321,6 +322,8 @@ export function App() {
   /** Picking a thing on the desk, by pointer or by its tag: the figure waves, and it happens. */
   const pickHotspot = useCallback(
     (hotspot: Hotspot) => {
+      // The poster ignores clicks while it is still turning to the last one's picture.
+      if (hotspot.id === 'poster' && poster.flipping) return;
       setWaving(true);
       setTimeout(() => setWaving(false), 1600);
       if (hotspot.action === 'build') startBuilding();
@@ -328,7 +331,7 @@ export function App() {
       // The window turns the camera to look out of it.
       if (hotspot.id === 'window') setView('window');
     },
-    [onPick, startBuilding],
+    [onPick, poster, startBuilding],
   );
 
   // The tags naming what can be clicked: shown for a moment once the desk first stands, and when
@@ -435,7 +438,13 @@ export function App() {
           // resize), which saves the battery and keeps its resolution steady behind the backdrop.
           frameloop={open ? 'demand' : 'always'}
           style={{
-            cursor: view === 'screen' ? 'text' : view === 'sandbox' ? 'crosshair' : undefined,
+            cursor: pointing
+              ? 'pointer'
+              : view === 'screen'
+                ? 'text'
+                : view === 'sandbox'
+                  ? 'crosshair'
+                  : undefined,
           }}
           // On the screen, a click is a click into the terminal: it keeps the typing focus
           // (a mousedown would take it) or gives it back.
@@ -471,7 +480,7 @@ export function App() {
             stats={stats}
             sandbox={sandbox}
             onHover={(hotspot, event) => {
-              document.body.style.cursor = hotspot ? 'pointer' : '';
+              setPointing(Boolean(hotspot));
               setInspected(
                 hotspot && event
                   ? { hotspot, x: event.nativeEvent.clientX, y: event.nativeEvent.clientY }
@@ -479,6 +488,7 @@ export function App() {
               );
             }}
             onTerminal={apply}
+            onPoint={setPointing}
             onPick={pickHotspot}
             remote={remote}
             outside={outside}

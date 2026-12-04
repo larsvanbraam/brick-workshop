@@ -173,7 +173,7 @@ export class Terminal {
   private readonly stats: () => { pieces: number; fps: number };
 
   /** Flips the poster to its next picture and says which; set by the page. */
-  poster: () => { name: string; position: string } | null = () => null;
+  poster: () => { name: string; position: string } | 'flipping' | null = () => null;
 
   /** Utrecht's sky now, for `weather`; set by the page, null until it is. */
   outside: () => Outside | null = () => null;
@@ -535,6 +535,10 @@ export class Terminal {
         return [{ type: 'sandbox' }];
       case 'poster': {
         const art = this.poster();
+        if (art === 'flipping') {
+          this.print(line('The poster is still flipping.', 'muted'));
+          return [];
+        }
         this.print(
           art
             ? [

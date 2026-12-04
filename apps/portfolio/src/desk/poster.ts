@@ -184,6 +184,8 @@ export class Poster {
   private index = 0;
   /** Bumped on every flip, so the scene knows to start one. */
   version = 0;
+  /** True while the scene is turning the bricks over; set by the scene. No flip starts then. */
+  flipping = false;
 
   get art() {
     return this.arts[this.index];
@@ -196,8 +198,10 @@ export class Poster {
     this.version++;
   }
 
-  /** Flips to the next picture; returns it. */
+  /** Flips to the next picture and returns it, or returns null while a flip is still running. */
   next() {
+    if (this.flipping) return null;
+    this.flipping = true;
     this.index = (this.index + 1) % this.arts.length;
     this.version++;
     return this.art;
