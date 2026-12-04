@@ -142,7 +142,7 @@ export function createExampleRegistry(definitions: readonly ExampleDefinition[])
   };
 }
 
-const registry = createExampleRegistry([
+const registry = /* @__PURE__ */ createExampleRegistry([
   courtyardHouse,
   catalogSampler,
   seasideLighthouse,

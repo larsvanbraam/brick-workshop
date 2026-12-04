@@ -1,15 +1,12 @@
 import { Box3, Vector3 } from 'three';
-import { PLATE_HEIGHT, createExampleAssembly } from '@brick-workshop/engine';
+import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
-import { RETRO_DESK_ANCHORS, RETRO_DESK_BOARD } from '@brick-workshop/engine/examples/retro-desk';
 import type { DeskBox } from '@brick-workshop/engine/examples/retro-desk';
+import { ANCHORS, BOARD, DESK_ASSEMBLY } from './desk-data.ts';
 
-export const BOARD = RETRO_DESK_BOARD;
-export const ANCHORS = RETRO_DESK_ANCHORS;
+export { ANCHORS, BOARD, DESK_ASSEMBLY };
 export type { DeskBox };
 
-/** The desk: the engine's `retro-desk` example, built and checked by its registry. */
-export const DESK_ASSEMBLY = createExampleAssembly('retro-desk');
 export const DESK_BRICKS: readonly Brick[] = DESK_ASSEMBLY.bricks;
 
 /**

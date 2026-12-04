@@ -1,6 +1,6 @@
 import { importPartColorEvidence } from './part-colors.ts';
 
-export const DEFAULT_PART_COLOR_EVIDENCE = importPartColorEvidence({
+export const DEFAULT_PART_COLOR_EVIDENCE = /* @__PURE__ */ importPartColorEvidence({
   version: 1,
   source: {
     provider: 'rebrickable',
