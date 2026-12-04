@@ -16,7 +16,8 @@ export function Stats({ stats }: { stats: PerfStats }) {
     return () => clearInterval(timer);
   }, [stats]);
   return (
-    <dl className="stats" aria-label="Rendering stats">
+    // Frame counts read aloud a few times a second would only be noise.
+    <dl className="stats" aria-hidden="true">
       <div>
         <dt>fps</dt>
         <dd className={shown.fps < 40 ? 'warn' : ''}>{shown.fps}</dd>

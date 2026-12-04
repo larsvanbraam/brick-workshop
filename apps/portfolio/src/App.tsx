@@ -499,6 +499,7 @@ export function App() {
           }}
           camera={{ fov: 34, near: 0.1, far: 400, position: [10, 20, 50] }}
           gl={{ antialias: false }}
+          role="img"
           aria-label="A desk built from bricks: a monitor running a terminal, a keyboard, a lamp, a rubber duck and a pile of boxed sets, one per project."
           onPointerMissed={() => {
             setInspected(null);

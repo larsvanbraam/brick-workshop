@@ -9,8 +9,12 @@ const PART_COLORS = ['#c91a09', '#0055bf', '#f2cd37', '#237841', '#fe8a18', '#a0
 
 /** Dark or light ink, whichever reads on the box's colour. */
 function inkOn(hex: string) {
-  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#11151c' : '#ffffff';
+  const [r, g, b] = [1, 3, 5]
+    .map((at) => parseInt(hex.slice(at, at + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Whichever ink stands out more: white against the box, or the box against near-black (#11151c).
+  return 1.05 / (light + 0.05) >= (light + 0.05) / (0.0075 + 0.05) ? '#ffffff' : '#11151c';
 }
 
 /** A part as a small brick: two studs on top, in its colour. */

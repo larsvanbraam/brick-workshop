@@ -417,7 +417,7 @@ kbd {
   font: 700 11px var(--mono);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #6a7180;
+  color: #565e6d;
 }
 
 .inventory ul {
@@ -943,7 +943,7 @@ kbd {
   font: 700 13px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgb(22 26 33 / 0.6);
+  color: rgb(22 26 33 / 0.72);
 }
 
 .chapter {
@@ -1015,5 +1015,5 @@ kbd {
 .chapter .here {
   margin: 0;
   font: 12px var(--mono);
-  color: rgb(22 26 33 / 0.6);
+  color: rgb(22 26 33 / 0.72);
 }

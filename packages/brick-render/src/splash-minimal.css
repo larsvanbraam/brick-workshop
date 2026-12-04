@@ -96,9 +96,11 @@
   letter-spacing: 0.06em;
   color: var(--splash-muted, #7b847e);
 }
+/* Rises from 0.01, not 0: the browser doesn't count anything painted at opacity 0 as the page's
+   first paint, and the main thread is too busy loading the app to paint it again soon. */
 @keyframes splash-rise {
   from {
-    opacity: 0;
+    opacity: 0.01;
     transform: translateY(6px);
   }
 }

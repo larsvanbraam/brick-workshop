@@ -52,16 +52,22 @@ export function Plain({ visible, onDesk }: { visible: boolean; onDesk?: () => vo
                     </small>
                   </h3>
                   <p>{project.tagline}</p>
-                  {project.shot && open && (
-                    <img
-                      className="plain-shot"
-                      src={project.shot.src}
-                      alt={project.shot.alt}
-                      width={project.shot.width}
-                      height={project.shot.height}
-                      loading="lazy"
-                    />
-                  )}
+                  {project.shot &&
+                    open &&
+                    // Hidden, the screenshot is only its description: a 1px box counts as on
+                    // screen, so even a lazy image would download with the desk.
+                    (!visible ? (
+                      <span role="img" aria-label={project.shot.alt} />
+                    ) : (
+                      <img
+                        className="plain-shot"
+                        src={project.shot.src}
+                        alt={project.shot.alt}
+                        width={project.shot.width}
+                        height={project.shot.height}
+                        loading="lazy"
+                      />
+                    ))}
                   <ol>
                     {project.steps.map((step) => (
                       <li key={step.title}>
