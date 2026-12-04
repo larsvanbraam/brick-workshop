@@ -214,13 +214,29 @@ export class Terminal {
     this.version++;
   }
 
-  /** The clickable bit of the screen the pointer is over, drawn lit. */
-  hovered: ScreenAction | null = null;
+  /**
+   * The clickable bit of the screen the pointer is over, drawn lit: its action and where it sits,
+   * so another word that runs the same command (`projects` and `open <project>` in help) stays dark.
+   */
+  hovered: { action: ScreenAction; left: number; top: number } | null = null;
 
-  hover(action: ScreenAction | null) {
-    if (action === this.hovered) return;
-    this.hovered = action;
+  hover(spot: { action: ScreenAction; left: number; top: number } | null) {
+    const was = this.hovered;
+    if (spot?.action === was?.action && spot?.left === was?.left && spot?.top === was?.top) return;
+    this.hovered = spot && { action: spot.action, left: spot.left, top: spot.top };
     this.version++;
+  }
+
+  /** Whether the clickable bit with this action, drawn at this spot, is the one pointed at. */
+  isHovered(action: ScreenAction | undefined, left: number, top: number) {
+    const spot = this.hovered;
+    return (
+      Boolean(action) &&
+      spot !== null &&
+      spot.action === action &&
+      spot.left === left &&
+      spot.top === top
+    );
   }
 
   /** What clicking a word or a bar button on the screen does. */

@@ -196,7 +196,6 @@ export function drawTerminal(
     ? { cursorRow: -1, cursorColumn: 0 }
     : wrapInput(PROMPT + terminal.input, PROMPT.length + terminal.cursor);
   const hits: ScreenHit[] = [];
-  const { hovered } = terminal;
 
   // The bar along the bottom takes the scrollback's last rows. It sits clear of the screen's
   // bottom edge, which the bezel's lip hides.
@@ -240,12 +239,13 @@ export function drawTerminal(
         context.shadowBlur = 0;
         context.fillStyle = piece.color;
         // Lit while pointed at, underlined otherwise: it is a link.
-        if (piece.action === hovered) context.fillRect(x, top, span, lineHeight);
+        if (terminal.isHovered(piece.action, x, top)) context.fillRect(x, top, span, lineHeight);
         else context.fillRect(x, y + size * 0.18, span, Math.max(1, size * 0.07));
         context.restore();
       }
-      context.fillStyle =
-        piece.action && piece.action === hovered ? SCREEN_BACKGROUND : piece.color;
+      context.fillStyle = terminal.isHovered(piece.action, x, y - size * 1.02)
+        ? SCREEN_BACKGROUND
+        : piece.color;
       context.fillText(piece.text, x, y);
       x += span;
     }
@@ -266,7 +266,7 @@ export function drawTerminal(
     context.textBaseline = 'middle';
     const label = '▼ more';
     const labelWidth = context.measureText(label).width;
-    const lit = hovered === 'more';
+    const lit = terminal.hovered?.action === 'more';
     const left = width - pad - labelWidth - size * 0.4;
     const top = bar * 0.15;
     context.fillStyle = lit ? COLORS.plain : 'rgba(255, 176, 0, 0.16)';
@@ -300,8 +300,8 @@ export function drawTerminal(
   let at = Math.max(pad * 0.6, (width - total) / 2);
   const middle = height - lip - footer / 2;
   for (const item of labels) {
-    const lit = item.action === hovered;
     const top = middle - size * 0.75;
+    const lit = terminal.isHovered(item.action, at, top);
     context.fillStyle = lit ? COLORS.plain : 'rgba(255, 176, 0, 0.12)';
     context.fillRect(at, top, item.width, size * 1.5);
     context.fillStyle = lit ? SCREEN_BACKGROUND : COLORS.plain;

@@ -505,7 +505,7 @@ function Screen({
         onPointerMove={(event) => {
           const hit = hitUnder(event);
           onPoint(Boolean(hit));
-          terminal.hover(hit?.action ?? null);
+          terminal.hover(hit?.action ? { action: hit.action, left: hit.left, top: hit.top } : null);
           if (hit?.index !== undefined) terminal.highlight(hit.index);
         }}
         onPointerOut={() => {
