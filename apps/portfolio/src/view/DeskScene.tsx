@@ -1088,7 +1088,14 @@ export function DeskScene({
   );
   return (
     <>
-      <CinematicStage mood={lamp ? 'studio' : 'night'} bounds={DESK_BOUNDS} walking smaa keepDpr />
+      <CinematicStage
+        mood={lamp ? 'studio' : 'night'}
+        bounds={DESK_BOUNDS}
+        walking
+        smaa
+        keepDpr
+        seeThrough={false}
+      />
       <group ref={root}>
         <DeskBricks
           models={models}
