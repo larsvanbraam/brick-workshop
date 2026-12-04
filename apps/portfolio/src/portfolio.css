@@ -234,7 +234,7 @@ kbd {
   --page: #f6f3ec;
   --instructions: #d7e6f2;
   --ink-dark: #161a21;
-  width: min(680px, calc(100vw - 24px));
+  width: min(880px, calc(100vw - 24px));
   max-height: calc(100dvh - 32px);
   padding: 0;
   overflow: auto;
@@ -340,7 +340,7 @@ kbd {
 }
 
 .cover .tagline {
-  max-width: 34ch;
+  max-width: 48ch;
   margin: 0;
   font-size: 17px;
   font-weight: 500;

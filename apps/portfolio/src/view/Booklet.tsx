@@ -37,9 +37,12 @@ function Screenshot({ shot, eager = false }: { shot: Shot; eager?: boolean }) {
 /** The finish's link: the live project, or its source when that is all there is. */
 function linkOf(url: string) {
   const { host, pathname } = new URL(url);
-  return host === 'github.com'
-    ? { url, label: 'Read the source', caption: `github.com${pathname}` }
-    : { url, label: 'Open the set', caption: host };
+  if (host === 'github.com')
+    return { url, label: 'Read the source', caption: `github.com${pathname}` };
+  // A project that is gone, kept as its case video.
+  if (host.endsWith('youtube.com') || host.endsWith('vimeo.com'))
+    return { url, label: 'Watch the case', caption: host.replace(/^www\./, '') };
+  return { url, label: 'Open the set', caption: host };
 }
 
 /**
