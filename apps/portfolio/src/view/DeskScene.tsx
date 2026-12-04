@@ -425,6 +425,7 @@ function Screen({
   shown,
   motion,
   onTerminal,
+  onPoint,
 }: {
   terminal: Terminal;
   focused: boolean;
@@ -432,6 +433,8 @@ function Screen({
   motion: DeskMotion | null;
   /** What picking a project on the screen asks of the page. */
   onTerminal: (effects: Effect[]) => void;
+  /** The pointer is over something on the screen that a click runs. */
+  onPoint: (pointing: boolean) => void;
   /** The desk stands; until then the screen is hidden and its glow dark. */
   shown: boolean;
 }) {
@@ -501,12 +504,12 @@ function Screen({
         // one up, a click runs it.
         onPointerMove={(event) => {
           const hit = hitUnder(event);
-          document.body.style.cursor = hit ? 'pointer' : '';
+          onPoint(Boolean(hit));
           terminal.hover(hit?.action ?? null);
           if (hit?.index !== undefined) terminal.highlight(hit.index);
         }}
         onPointerOut={() => {
-          document.body.style.cursor = '';
+          onPoint(false);
           terminal.hover(null);
         }}
         onClick={(event) => {
@@ -1004,6 +1007,7 @@ export function DeskScene({
   onHover,
   onPick,
   onTerminal,
+  onPoint,
   sandbox,
   remote,
   outside,
@@ -1030,6 +1034,8 @@ export function DeskScene({
   onPick: (hotspot: Hotspot) => void;
   /** What the terminal asks of the page when a project is picked on the screen. */
   onTerminal: (effects: Effect[]) => void;
+  /** The pointer is over a link or row on the screen: the page shows the hand. */
+  onPoint: (pointing: boolean) => void;
   /** The splash is gone: the CRT powers on. */
   booted: boolean;
   /** Called once the desk has been drawn for the first time. */
@@ -1105,6 +1111,7 @@ export function DeskScene({
           shown={built}
           motion={motion}
           onTerminal={onTerminal}
+          onPoint={onPoint}
         />
         <WindowSky shown={built} motion={motion} outside={outside} />
         <Lamp on={lamp} shown={built} />

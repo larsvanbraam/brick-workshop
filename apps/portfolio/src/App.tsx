@@ -296,10 +296,11 @@ export function App() {
     [startBuilding],
   );
 
-  // The hotspots go when the camera leaves the desk, and with them their pointer cursor.
-  useEffect(() => {
-    if (view !== 'desk') document.body.style.cursor = '';
-  }, [view]);
+  // Over something the canvas answers a click on (a hotspot, a link on the screen) the pointer
+  // is the hand. It belongs to the view it was found in: when the camera moves on, it goes.
+  const [pointingIn, setPointingIn] = useState<View | null>(null);
+  const pointing = pointingIn === view;
+  const setPointing = (on: boolean) => setPointingIn(on ? view : null);
 
   const focusTerminal = useCallback(() => {
     touched.current = true;
@@ -437,7 +438,13 @@ export function App() {
           // resize), which saves the battery and keeps its resolution steady behind the backdrop.
           frameloop={open ? 'demand' : 'always'}
           style={{
-            cursor: view === 'screen' ? 'text' : view === 'sandbox' ? 'crosshair' : undefined,
+            cursor: pointing
+              ? 'pointer'
+              : view === 'screen'
+                ? 'text'
+                : view === 'sandbox'
+                  ? 'crosshair'
+                  : undefined,
           }}
           // On the screen, a click is a click into the terminal: it keeps the typing focus
           // (a mousedown would take it) or gives it back.
@@ -473,7 +480,7 @@ export function App() {
             stats={stats}
             sandbox={sandbox}
             onHover={(hotspot, event) => {
-              document.body.style.cursor = hotspot ? 'pointer' : '';
+              setPointing(Boolean(hotspot));
               setInspected(
                 hotspot && event
                   ? { hotspot, x: event.nativeEvent.clientX, y: event.nativeEvent.clientY }
@@ -481,6 +488,7 @@ export function App() {
               );
             }}
             onTerminal={apply}
+            onPoint={setPointing}
             onPick={pickHotspot}
             remote={remote}
             outside={outside}
