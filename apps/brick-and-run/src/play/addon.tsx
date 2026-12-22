@@ -69,7 +69,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|lamp|palm|signal|hq|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',

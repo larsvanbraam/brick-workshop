@@ -368,14 +368,29 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: 'Mount Stepsore (one brick high)', ...spot(240, 780), icon: '⛰️' },
   { name: 'North Key', ...spot(850, 270), icon: '🏝️' },
   { name: 'Loop Key', ...spot(815, 1020), icon: '🏝️' },
+  { name: 'The Big Brick', ...spot(beachStreet(1, 500), 500), icon: '🧱' },
+  { name: 'The Missing Piece', ...polar(RINGS[2], 168), icon: '🕳️' },
+  { name: 'Loose Fit Tower', ...polar(RINGS[3], 188), icon: '🏗️' },
+  { name: 'Hotel Step Right Up', ...spot(beachStreet(3, 1000), 1000), icon: '🏨' },
+  { name: 'The Moving Bricktures', ...spot(beachStreet(1, 600), 600), icon: '🎬' },
   { name: 'The Studium', x: STADIUM.x, z: STADIUM.z, icon: '🏟️' },
-  { name: 'Clearance Sale Mile', ...spot(beachStreet(1, 500), 500), icon: '🛍️' },
+  { name: 'Clearance Sale Mile', ...spot(beachStreet(2, 400), 400), icon: '🛍️' },
   { name: 'Loose Connection International', ...spot(1257, 1580), icon: '✈️' },
   { name: 'Stud Beach', ...spot(1520, 960), icon: '🏖️' },
   { name: 'Coconut Groove', ...spot(beachStreet(1.5, 900), 900), icon: '🌳' },
   { name: 'Separator HQ', ...middleOf(SEPARATOR_YARD), icon: '🟧' },
   ...PAINT_SHOPS.map((shop) => ({ name: shop.name, ...middleOf(shop.square), icon: '🎨' })),
 ];
+
+/** Where the one-off buildings go, as near as there is room (see `icons.ts`), by their ID. */
+export const ICON_SPOTS = {
+  icon0: spot(beachStreet(1, 500), 500),
+  icon1: polar(RINGS[2], 168),
+  icon2: polar(RINGS[3], 188),
+  icon3: spot(beachStreet(3, 1000), 1000),
+  icon4: polar(RINGS[1], 212),
+  icon5: spot(beachStreet(1, 600), 600),
+} as const;
 
 /**
  * The parked vehicles, waiting to be borrowed without asking. Headings are the world's, where east

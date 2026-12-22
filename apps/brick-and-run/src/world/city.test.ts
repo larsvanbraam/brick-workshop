@@ -25,8 +25,9 @@ import {
 } from './landmarks.ts';
 import { brickamiColumn } from './column.ts';
 import { spot } from './coast.ts';
+import { ICONS } from './icons.ts';
 import { lampLevel, streetLights } from './lights.ts';
-import { HUB, ROADS, TRAFFIC_COUNT, VEHICLE_SPAWNS } from './map.ts';
+import { HUB, ICON_SPOTS, ROADS, TRAFFIC_COUNT, VEHICLE_SPAWNS } from './map.ts';
 import { JUNCTIONS, distancesTo, laneSpot, nearestRoad, towards } from './roads.ts';
 import { POSTS, SIGNALS, crossingAt, lightAt, lightsAhead } from './signals.ts';
 import { BRICKAMI_SOURCE } from './source.ts';
@@ -168,6 +169,17 @@ describe('Brickami', () => {
           expect(crossingAt(x, z, time)).toBe(red ? 'walk' : 'wait');
           expect(crossingAt(signal.x, signal.z, time)).toBeNull();
         }
+  });
+
+  it('has its one-off buildings, each near where the map says', () => {
+    const structures = brickamiStructures(SEED);
+    for (const { id, name } of ICONS) {
+      const found = structures.filter((each) => each.id === id);
+      expect(found, name).toHaveLength(1);
+      const { x0, x1, z0, z1 } = found[0]!.bounds;
+      const at = ICON_SPOTS[id];
+      expect(Math.hypot((x0 + x1) / 2 - at.x, (z0 + z1) / 2 - at.z), name).toBeLessThan(90);
+    }
   });
 
   it('lights its streets, from dusk to dawn', () => {

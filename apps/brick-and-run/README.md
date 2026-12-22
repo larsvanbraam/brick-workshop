@@ -6,7 +6,8 @@ the Brick Separators, who only want to take you apart.
 The city, Brickami, is an original map in the spirit of Miami: a mainland whose avenues fan out from
 a round marina, a beach side of pastel hotels across the bay, two islands between them and six
 bridges. It is laid out in districts: offices round the marina, a shopping mile, the works and the
-container harbour, a football stadium, an airport and the hotels along the beach. There is also a swamp, the Evergreebles, and a mountain one brick high.
+container harbour, a football stadium, an airport and the hotels along the beach. Six buildings are one of a
+kind, The Big Brick and the tower with a piece missing among them. There is also a swamp, the Evergreebles, and a mountain one brick high.
 
 - **Borrow any car** with `E`. If someone was in it, that is trouble.
 - **Ram things.** What you hit flies off, what it held up comes down after it, and a building that

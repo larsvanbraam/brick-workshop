@@ -520,6 +520,8 @@ const ChunkView = memo(function ChunkView({
   const invalidate = useThree((state) => state.invalidate);
   /** Whether the batch has been filled once: a new chunk is built later, edits at once. */
   const filled = useRef(false);
+  /** The pieces and the stud level the batch was last built for. */
+  const builtFor = useRef({ pieces, far });
   // A new chunk stays hidden while it is built a slice a frame, its far look standing in, and
   // shows whole in the frame the far look goes: no hole, and no chunk filling in piece by piece.
   const [ready, setReady] = useState(false);
@@ -546,12 +548,18 @@ const ChunkView = memo(function ChunkView({
           ? Promise.resolve(false)
           : native.updateInSlices(entries, buildArea, false, BUILD_SLICES),
       ).then(done);
+    // Only an edit is worth doing in one go. Another stud level, or part models that have just
+    // loaded, are parts in a look no chunk has yet: making those took a tenth of a second at once,
+    // however few the pieces.
+    const was = builtFor.current;
+    builtFor.current = { pieces, far };
+    const edited = was.pieces !== pieces && was.far === far;
     if (!filled.current) {
       // A chunk just arrived: it waits its turn and is built a slice a frame, so building it
       // never lands in the frame that adds it to the world, nor alongside other chunks.
       filled.current = true;
       void build();
-    } else if (native.likelyChanges(entries, buildArea) < 200) {
+    } else if (edited && native.likelyChanges(entries, buildArea) < 200) {
       // An edit touches a piece or two and shows in the same frame.
       native.update(entries, buildArea);
       done(true);
@@ -560,7 +568,7 @@ const ChunkView = memo(function ChunkView({
     return () => {
       cancelled = true;
     };
-  }, [native, simple, split, buildArea, invalidate, shown, chunk, far, camera]);
+  }, [native, simple, split, pieces, buildArea, invalidate, shown, chunk, far, camera]);
   useEffect(
     () => () => {
       native.dispose();

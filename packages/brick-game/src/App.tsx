@@ -910,7 +910,7 @@ function Game({
 
   const required = useMemo(() => {
     // The walker's own body too, so the start doesn't show a stand-in figure.
-    const ids = new Set([...MINIFIG_BODY, ...partsSeen]);
+    const ids = new Set([...MINIFIG_BODY, ...(game().parts ?? []), ...partsSeen]);
     for (const slot of slots) ids.add(slot.partId);
     // Pieces the player put down that no chunk had yet.
     for (const edit of edits) if (edit.op === 'add') ids.add(edit.brick.partId);

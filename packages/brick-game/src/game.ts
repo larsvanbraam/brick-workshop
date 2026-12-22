@@ -94,6 +94,8 @@ export interface GameConfig {
   saveSlots: boolean;
   /** The vehicles parked round the world for the player to drive, and where. */
   vehicles: readonly VehicleSpawn[];
+  /** Parts the world is built from, loaded before play so none has to be on the way. */
+  parts?: readonly string[];
   /** How much quicker than usual everything on wheels is; 1 if left out. */
   vehiclePace?: number;
   /** Pastures where farm animals graze. */

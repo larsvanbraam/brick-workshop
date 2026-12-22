@@ -2,6 +2,7 @@ import type { GameConfig } from '@brick-workshop/game/game.ts';
 import { useRunAddon } from './play/addon.tsx';
 import { LANDMARKS, VEHICLE_SPAWNS } from './world/map.ts';
 import { MAP_BOUNDS, MAP_STEP, drawBrickami } from './world/minimap.ts';
+import { CITY_PARTS } from './world/parts.ts';
 import { BRICKAMI_SOURCE } from './world/source.ts';
 
 /**
@@ -22,6 +23,7 @@ export const BRICK_AND_RUN: GameConfig = {
   saveSlots: true,
   vehicles: VEHICLE_SPAWNS,
   vehiclePace: 1.5,
+  parts: CITY_PARTS,
   chat: {
     en: [
       'I moved here for the weather. It is always on.',

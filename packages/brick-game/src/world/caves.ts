@@ -229,6 +229,7 @@ const CLIFF_GROUND: ReadonlySet<Biome> = new Set([
  * the face above, so each column still rests on the one behind.
  */
 function overhangHollows(terrain: Terrain, x0: number, z0: number, size: number, carving: Carving) {
+  if (!terrain.caves) return;
   const { hollows, tints } = carving;
   const { seed } = terrain;
   // Two studs in, so the column behind the face is in the chunk too.

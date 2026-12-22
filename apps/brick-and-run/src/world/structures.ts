@@ -17,6 +17,7 @@ import type { BlockPlan, Rooftop } from './buildings.ts';
 import { brickamiColumn } from './column.ts';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
 import { spot } from './coast.ts';
+import { ICONS, buildGlass, glassHeight } from './icons.ts';
 import {
   SHIP,
   TIERS,
@@ -29,6 +30,7 @@ import {
 } from './landmarks.ts';
 import {
   CITY_LAYER,
+  ICON_SPOTS,
   PAVEMENT,
   ROADS,
   ROAD_WIDTH,
@@ -223,6 +225,23 @@ function design(district: District, next: () => number, centre: { x: number; z: 
       build: (dice: () => number) => buildBlock(full, dice),
     };
   };
+  if (district === 'heights' && next() < 0.38) {
+    // Glass among the brick, and taller than it.
+    const plan = {
+      width: pick(next, [12, 14, 16]),
+      depth: pick(next, [10, 12, 14]),
+      storeys: Math.round(officeStoreys(centre, next) * 1.6) + 1,
+      frame: pick(next, [72, 15, 0, 272, 71] as const),
+      glass: pick(next, [43, 43, 41, 33] as const),
+    };
+    return {
+      width: plan.width,
+      depth: plan.depth,
+      height: glassHeight(plan),
+      color: plan.frame === 15 ? 43 : plan.frame,
+      build: () => buildGlass(plan),
+    };
+  }
   if (district === 'heights')
     return block({
       width: pick(next, [10, 12, 14]),
@@ -599,6 +618,37 @@ function trafficLights(lots: Lots) {
     });
 }
 
+/**
+ * The one-off buildings, each on the first free lot out from where the map wants it, facing its
+ * street. They go in before the rows of ordinary ones, which close up round them.
+ */
+function icons(seed: number, lots: Lots) {
+  for (const { id, size, color, build } of ICONS) {
+    const at = ICON_SPOTS[id];
+    let placed = false;
+    for (let out = 14; out < 90 && !placed; out += 2)
+      for (let turn = 0; turn < 32 && !placed; turn++) {
+        const angle = (turn / 32) * Math.PI * 2;
+        const centre = { x: at.x + Math.cos(angle) * out, z: at.z + Math.sin(angle) * out };
+        const road = nearestRoad(Math.floor(centre.x), Math.floor(centre.z));
+        if (!road) continue;
+        // Which way the street lies, by which way its distance falls.
+        const nearer = (dx: number, dz: number) =>
+          nearestRoad(Math.floor(centre.x + dx), Math.floor(centre.z + dz))?.distance ?? 99;
+        const ways = [nearer(0, 4), nearer(4, 0), nearer(0, -4), nearer(-4, 0)];
+        const quarters = ways.indexOf(Math.min(...ways));
+        const turned = quarters % 2 === 1;
+        const [w, d] = turned ? [size.depth, size.width] : [size.width, size.depth];
+        const lot = landmark(id, { x: centre.x - w / 2, z: centre.z - d / 2 }, size, color, build, {
+          quarters,
+        });
+        if (!lots.clear(lot, 2) || !fits(seed, lot)) continue;
+        lots.add(lot);
+        placed = true;
+      }
+  }
+}
+
 /** Lampposts on the pavements, on alternate sides. */
 function lamps(seed: number, lots: Lots) {
   let index = 0;
@@ -774,6 +824,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   trafficLights(lots);
   stadium(lots);
   airport(seed, lots);
+  icons(seed, lots);
   streetFronts(seed, lots);
   harbour(seed, lots);
   containerYard(seed, lots);
