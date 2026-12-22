@@ -62,6 +62,8 @@ import {
 } from './weapons.ts';
 import type { Carried, Weapon } from './weapons.ts';
 import type { Struck, Vec } from './shots.ts';
+import { VENUES, fitsGarage, offersAt, readEstate, trade, venueAt, venueById } from './trade.ts';
+import type { GaragedCar, Offer, Venue } from './trade.ts';
 import { TrafficLights } from './TrafficLights.tsx';
 import { signalTime } from '../world/signals.ts';
 
@@ -78,7 +80,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -101,6 +103,8 @@ interface Kept {
   /** What is carried (see `packWeapons`), and what is in hand. */
   weapons?: unknown;
   held?: unknown;
+  /** What has been bought (see `readEstate`). */
+  estate?: unknown;
 }
 
 const isKept = (value: unknown): value is Kept => {
@@ -151,6 +155,10 @@ export function useRunAddon(host: AddonHost): Addon {
     return ready(unpackWeapons(kept?.weapons)).some((weapon) => weapon.id === id) ? id : FISTS.id;
   });
   const weapon = weaponById(held) ?? FISTS;
+  const [estate] = useState(() => readEstate(kept?.estate));
+  const [owned, setOwned] = useState<ReadonlySet<string>>(() => new Set(estate.owned));
+  /** The marker stood in, and which of its offers is picked. */
+  const [counter, setCounter] = useState<{ id: string; index: number } | null>(null);
   const [hud, setHud] = useState({
     level: 0,
     held: 0,
@@ -159,6 +167,7 @@ export function useRunAddon(host: AddonHost): Addon {
     wear: 0,
     burning: false,
     health: 1,
+    till: 0,
   });
   const [card, setCard] = useState<Card | null>(null);
   /** Where everyone about stands, in scene units, as the scene last put them. */
@@ -181,6 +190,10 @@ export function useRunAddon(host: AddonHost): Addon {
     active,
     carried,
     held,
+    owned,
+    tills: new Map(Object.entries(estate.tills)) as ReadonlyMap<string, number>,
+    garages: estate.garages,
+    counter,
     heat: calm() as Heat,
     health: whole(),
     fare: null as Fare | null,
@@ -252,6 +265,8 @@ export function useRunAddon(host: AddonHost): Addon {
         damage,
         people: positions,
         find: (id: string) => findRef.current(weaponById(id)!),
+        /** Studs in the pocket. */
+        rich: (amount = 10_000) => earn(amount),
         /** Every weapon, full. */
         arm: () => carry(everything()),
         wield: (id: string) => carry(live.current.carried, id),
@@ -568,7 +583,100 @@ export function useRunAddon(host: AddonHost): Addon {
     if (used.ammo) carry(new Map(live.current.carried).set(used.id, left - 1));
     chime(used.kind === 'throw' ? 'pick' : 'place');
   };
+  const purse = () => {
+    const { studs: money, carried: now, owned: mine, tills } = live.current;
+    return { studs: money, carried: now, owned: mine, tills };
+  };
+  const turnTo = (next: { id: string; index: number } | null) => {
+    live.current.counter = next;
+    setCounter(next);
+  };
+  /** Takes up the offer picked at the counter. */
+  const accept = () => {
+    const state = live.current;
+    const venue = state.counter && venueById(state.counter.id);
+    const offer = venue && offersAt(venue, purse())[state.counter!.index];
+    if (!venue || !offer) return;
+    if (offer.no) {
+      chime('place');
+      return;
+    }
+    if (venue.kind === 'shop') {
+      const bought = weaponById(offer.id)!;
+      const next = pickUp(state.carried, bought);
+      if (!next) return;
+      earn(-offer.price);
+      carry(next, bought.id);
+      chime('pick');
+      return;
+    }
+    if (offer.id === 'buy') {
+      earn(-offer.price);
+      state.owned = new Set(state.owned).add(venue.id);
+      setOwned(state.owned);
+      turnTo({ id: venue.id, index: 0 });
+      chime('done');
+      show({
+        title: `${venue.name} is yours`,
+        text:
+          venue.kind === 'house'
+            ? 'Mind the floor. Leave a car on the drive and it will be there tomorrow.'
+            : 'The till fills while you are out. Come and empty it now and then.',
+        tone: 'good',
+      });
+    } else if (offer.id === 'collect') {
+      const taken = Math.floor(state.tills.get(venue.id) ?? 0);
+      state.tills = new Map(state.tills).set(venue.id, 0);
+      earn(taken);
+      chime('all');
+      show({ title: `${taken} studs`, text: 'Honest money, more or less.', tone: 'good' });
+    } else {
+      if (heatLevel(state.heat)) {
+        show({ title: 'Not now', text: 'Nobody sleeps through that siren.', tone: 'bad' });
+        return;
+      }
+      host.clock.set(offer.id === 'morning' ? 0.3 : 0.77);
+      state.health = whole();
+      chime('start');
+      show({
+        title: 'Slept like a brick',
+        text: 'All your pieces are where you left them.',
+        tone: 'good',
+      });
+    }
+  };
+  // A save game keeps where each vehicle stands, but not what is in a garage: that is told here.
+  useEffect(() => {
+    for (const [house, { kind, paint }] of Object.entries(live.current.garages)) {
+      const mine = vehicles.find(({ id }) => id === house.replace('house', 'kept'));
+      if (!mine) continue;
+      mine.kind = kind;
+      if (paint === undefined) delete mine.paint;
+      else mine.paint = paint;
+    }
+  }, [vehicles]);
+  /** Puts a house's car on its drive. */
+  const garage = useCallback(
+    (house: Venue, car: GaragedCar) => {
+      const mine = vehicles.find(({ id }) => id === house.id.replace('house', 'kept'));
+      if (!mine || !house.garage) return;
+      mine.kind = car.kind;
+      if (car.paint === undefined) delete mine.paint;
+      else mine.paint = car.paint;
+      pilots.park(mine, house.garage);
+      damage.mend(mine.id);
+    },
+    [vehicles, pilots, damage],
+  );
   const choose = (pick: { by: number } | { at: number }) => {
+    const at = live.current.counter;
+    const venue = at && venueById(at.id);
+    if (venue) {
+      const { length } = offersAt(venue, purse());
+      const index = 'by' in pick ? (at.index + pick.by + length) % length : pick.at;
+      if (index < length) turnTo({ id: venue.id, index });
+      return;
+    }
     const { carried: now, held: id } = live.current;
     const next = 'by' in pick ? cycle(now, id, pick.by) : ready(now)[pick.at]?.id;
     if (next && next !== id) carry(now, next);
@@ -760,24 +868,60 @@ export function useRunAddon(host: AddonHost): Addon {
       } else finish(job, at);
     }
 
+    // Tills fill, and the marker stood in opens its counter.
+    state.tills = trade(state.tills, state.owned, delta);
+    const venue = vehicle ? null : venueAt(at.x, at.z);
+    if (venue?.id !== state.counter?.id) turnTo(venue && { id: venue.id, index: 0 });
+    for (const house of VENUES) {
+      const { garage: drive } = house;
+      if (!drive || !state.owned.has(house.id)) continue;
+      const mine = vehicles.find(({ id }) => id === house.id.replace('house', 'kept'))!;
+      const car = state.garages[house.id];
+      // Off the map still, on loading or after every vehicle was sent back to its spot.
+      if (car && !mine.driven && mine.x < -400) garage(house, car);
+      if (!vehicle || Math.abs(speed) > 1.5 || Math.hypot(drive.x - at.x, drive.z - at.z) > 5)
+        continue;
+      if (vehicle === mine) {
+        if (damage.level(mine.id)) damage.mend(mine.id);
+        continue;
+      }
+      if (!fitsGarage(vehicle.kind) || heatLevel(state.heat)) continue;
+      const { kind, paint } = vehicle;
+      state.garages = {
+        ...state.garages,
+        [house.id]: { kind, ...(paint === undefined ? {} : { paint }) },
+      };
+      host.moveTo(house.x - frame / 2, CITY_LAYER * LAYER + 0.5, frame / 2 - house.z);
+      pilots.wreck(vehicle);
+      garage(house, state.garages[house.id]!);
+      chime('all');
+      show({
+        title: 'Yours now',
+        text: 'Finders, keepers. It will be here when you come back.',
+        tone: 'good',
+      });
+      break;
+    }
+
     // Paint shops: roll in, stop, come out another colour.
     if (vehicle && Math.abs(speed) < 2 && (vehicle.kind === 'car' || vehicle.kind === 'racecar'))
-      for (const { square } of PAINT_SHOPS) {
+      for (const [i, { square }] of PAINT_SHOPS.entries()) {
+        const cost = state.owned.has(`paint${i}`) ? 0 : RESPRAY;
         const inside = at.x > square.x0 && at.x < square.x1 && at.z > square.z0 && at.z < square.z1;
         if (!inside || resprayed.current === vehicle.id) continue;
         if (!heatLevel(state.heat) && damage.level(vehicle.id) < 0.1) continue;
-        if (near < 22 || state.studs < RESPRAY) continue;
+        if (near < 22 || state.studs < cost) continue;
         resprayed.current = vehicle.id;
         const others = PAINTS.filter((paint) => paint !== vehicle.paint);
         vehicle.paint = others[Math.floor(Math.random() * others.length)]!;
-        earn(-RESPRAY);
+        earn(-cost);
         damage.mend(vehicle.id);
         state.heat = calm();
         pilots.callOff();
         chime('all');
         show({
           title: "Spray It Don't Say It",
-          text: `New colour, dents clicked out. ${RESPRAY} studs, no questions.`,
+          text: `New colour, dents clicked out. ${cost ? `${cost} studs` : 'On the house'}, no questions.`,
           tone: 'good',
         });
       }
@@ -804,6 +948,7 @@ export function useRunAddon(host: AddonHost): Addon {
       left: state.active?.progress.left == null ? null : Math.ceil(state.active.progress.left),
       wear: vehicle ? Math.round(damage.level(vehicle.id) * 20) / 20 : 0,
       health: Math.ceil(state.health.left * 20) / 20,
+      till: Math.floor(state.tills.get(state.counter?.id ?? '') ?? 0),
       burning: vehicle ? damage.burning(vehicle.id) : false,
     };
     setHud((now) =>
@@ -813,7 +958,8 @@ export function useRunAddon(host: AddonHost): Addon {
       now.left === next.left &&
       now.wear === next.wear &&
       now.burning === next.burning &&
-      now.health === next.health
+      now.health === next.health &&
+      now.till === next.till
         ? now
         : next,
     );
@@ -888,10 +1034,22 @@ export function useRunAddon(host: AddonHost): Addon {
         icon: job.icon,
         name: job.giver.name,
       })),
+      ...VENUES.flatMap((venue): MapPin[] => {
+        const mine = owned.has(venue.id);
+        // The paint shops are on the map as it is.
+        if (venue.kind === 'business' && !mine) return [];
+        const icon = venue.kind === 'business' ? '💰' : mine ? '🔑' : venue.icon;
+        const price = venue.price && !mine ? ` (${venue.price})` : '';
+        return [{ x: venue.x, z: venue.z, icon, name: `${venue.name}${price}` }];
+      }),
       ...(goal && active ? [{ x: goal.x, z: goal.z, icon: '📍', target: true }] : []),
     ],
-    [done, active, goal],
+    [done, active, goal, owned],
   );
+  const venue = counter && venueById(counter.id);
+  const offers = venue
+    ? offersAt(venue, { studs, carried, owned, tills: new Map([[venue.id, hud.till]]) })
+    : [];
   const people = useMemo(
     () => ({ positions, specs: giverSpecs, hazards, onKnocked, onHurt, onPunch }),
     [positions, hazards, onKnocked, onHurt, onPunch],
@@ -908,13 +1066,14 @@ export function useRunAddon(host: AddonHost): Addon {
           weapon={weapon}
           strikes={strikes}
           targets={targets}
+          counter={counter ? accept : null}
           onUse={useShot}
           onLand={land}
           onSwing={swingAt}
           onPick={choose}
           onFind={find}
         />
-        <RunScene onFrame={onFrame} frame={frame} goal={goal} found={found} />
+        <RunScene onFrame={onFrame} frame={frame} goal={goal} found={found} owned={owned} />
         <Debris rubble={rubble} />
         <Toppled fallen={fallenOver} frame={frame} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
@@ -974,7 +1133,10 @@ export function useRunAddon(host: AddonHost): Addon {
             </span>
           </div>
         )}
-        {driving === null && (
+        {driving === null && venue && (
+          <Counter venue={venue} offers={offers} index={counter.index} studs={studs} />
+        )}
+        {driving === null && !venue && (
           <>
             {weapon.kind !== 'swing' && <div className="sight" aria-hidden />}
             <div className={`in-hand ${weapon.rarity}`} role="status">
@@ -1018,6 +1180,11 @@ export function useRunAddon(host: AddonHost): Addon {
         found: [...live.current.found],
         weapons: packWeapons(live.current.carried),
         held: live.current.held,
+        estate: {
+          owned: [...live.current.owned],
+          tills: Object.fromEntries(live.current.tills),
+          garages: live.current.garages,
+        },
       }) satisfies Kept,
     owns: (id) => id.startsWith('job:'),
     talkTo,
@@ -1025,6 +1192,55 @@ export function useRunAddon(host: AddonHost): Addon {
     action: () => null,
     changeHat: () => false,
   };
+}
+
+/** What is on offer at the marker stood in, the one picked and those either side of it. */
+function Counter({
+  venue,
+  offers,
+  index,
+  studs,
+}: {
+  venue: Venue;
+  offers: readonly Offer[];
+  index: number;
+  studs: number;
+}) {
+  const from = Math.max(0, Math.min(index - 2, offers.length - 5));
+  const pad = useUsingPad();
+  return (
+    <div className="counter" role="status">
+      <header>
+        <strong>
+          {venue.icon} {venue.name}
+        </strong>
+        <span>{studs.toLocaleString()} studs</span>
+      </header>
+      <ul>
+        {offers.slice(from, from + 5).map((offer, i) => (
+          <li
+            key={offer.id}
+            className={[from + i === index ? 'picked' : '', offer.no ? 'no' : ''].join(' ')}
+          >
+            <span>
+              {offer.name}
+              <small>{offer.no ?? offer.detail}</small>
+            </span>
+            {offer.price > 0 && !offer.full && <b>{offer.price}</b>}
+          </li>
+        ))}
+      </ul>
+      <footer>
+        <kbd>{pad ? 'RT' : 'G'}</kbd> {pad ? '' : 'or click '}to take it
+        {offers.length > 1 && (
+          <>
+            {' '}
+            · <kbd>{pad ? 'LB' : 'Q'}</kbd> {pad ? <kbd>RB</kbd> : 'or wheel'} to choose
+          </>
+        )}
+      </footer>
+    </div>
+  );
 }
 
 /** What to press to use what is in hand. */
@@ -1066,11 +1282,13 @@ function RunScene({
   frame,
   goal,
   found,
+  owned,
 }: {
   onFrame: (delta: number) => void;
   frame: number;
   goal: Step | null;
   found: ReadonlySet<number>;
+  owned: ReadonlySet<string>;
 }) {
   const { invalidate, scene, gl } = useThree();
   // For measuring in development: what is in the scene, and what a frame of it costs.
@@ -1088,6 +1306,26 @@ function RunScene({
     invalidate();
   }, -1);
   const place = ({ x, z }: Spot) => [x - frame / 2, 4 * LAYER, frame / 2 - z] as const;
+  const markers = useMemo(
+    () =>
+      VENUES.map(({ id, kind, x, z }) => (
+        <mesh
+          key={id}
+          position={[x - frame / 2, 4 * LAYER + 0.7, frame / 2 - z]}
+          raycast={() => null}
+        >
+          <cylinderGeometry args={[2, 2, 1.4, 20, 1, true]} />
+          <meshBasicMaterial
+            color={kind === 'shop' ? '#ff8a2b' : owned.has(id) ? '#8fe0c8' : '#ffd83d'}
+            transparent
+            opacity={0.5}
+            depthWrite={false}
+            side={2}
+          />
+        </mesh>
+      )),
+    [frame, owned],
+  );
   // The game renders each time a chunk arrives; these change only when one is found.
   const lost = useMemo(
     () => (
@@ -1129,6 +1367,7 @@ function RunScene({
         </mesh>
       )}
       {lost}
+      {markers}
     </>
   );
 }

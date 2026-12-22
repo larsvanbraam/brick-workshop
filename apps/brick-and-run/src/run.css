@@ -219,3 +219,72 @@
 .grip.health.low i {
   background: #ff6a4a;
 }
+
+/* A shop's counter, a house's door, a till. */
+.counter {
+  position: fixed;
+  bottom: 16px;
+  left: 64px;
+  width: min(360px, calc(100vw - 80px));
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.counter header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.counter header span {
+  color: #ffc9a8;
+  font-variant-numeric: tabular-nums;
+}
+
+.counter ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.counter li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.counter li.picked {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.counter li.no > span,
+.counter li.no > b {
+  opacity: 0.6;
+}
+
+.counter small {
+  display: block;
+  color: var(--muted);
+}
+
+.counter footer {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* The health bar moves over the counter while it is open. */
+.counter ~ .grip.health {
+  bottom: auto;
+  top: 96px;
+}

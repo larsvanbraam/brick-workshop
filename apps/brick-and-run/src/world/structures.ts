@@ -47,6 +47,8 @@ import {
   ROADS,
   ROAD_WIDTH,
   HOSPITALS,
+  HOUSE_YARDS,
+  SHOP_YARDS,
   STATIONS,
   SQUARES,
   STADIUM,
@@ -54,7 +56,7 @@ import {
   districtOf,
   fanPlace,
 } from './map.ts';
-import type { District } from './map.ts';
+import type { District, Square } from './map.ts';
 import { JOBS, LOST_BRICKS } from '../play/jobs.ts';
 import { STASH } from '../play/stash.ts';
 import { nearestRoad } from './roads.ts';
@@ -859,6 +861,16 @@ function civic(lots: Lots) {
       landmark(`hospital${i}`, { x: yard.x0 + 2, z: yard.z0 + 1 }, HOSPITAL, 15, buildHospital),
     ),
   );
+  const put = (id: string, yard: Square, { color, build, ...size }: Drawn) =>
+    lots.add(landmark(id, { x: yard.x0 + 2, z: yard.z0 + 1 }, size, color, build));
+  const armory: Coat = { wall: 72, second: 0, trim: 0, roof: 0, accent: 25 };
+  SHOP_YARDS.forEach((yard, i) => put(`shop${i}`, yard, awning(armory, 14)));
+  const homes = [
+    bungalow({ wall: 84, second: 70, trim: 15, roof: 70, accent: 2 }),
+    townhouse({ wall: 320, second: 72, trim: 19, roof: 72, accent: 4 }, 3),
+    villa({ wall: 15, second: 323, trim: 71, roof: 71, accent: 29 }),
+  ];
+  HOUSE_YARDS.forEach((yard, i) => put(`home${i}`, yard, homes[i]!));
 }
 
 const cache = new Map<number, readonly Structure[]>();

@@ -24,11 +24,14 @@ import {
   buildTower,
 } from './landmarks.ts';
 import { brickamiColumn } from './column.ts';
+import { VENUES } from '../play/trade.ts';
 import { spot } from './coast.ts';
 import { ICONS } from './icons.ts';
 import { lampLevel, streetLights } from './lights.ts';
 import {
   HOSPITALS,
+  HOUSE_YARDS,
+  SHOP_YARDS,
   HUB,
   ICON_SPOTS,
   ROADS,
@@ -189,6 +192,28 @@ describe('Brickami', () => {
         ),
     );
     expect(shapes.size).toBeGreaterThan(80);
+  });
+
+  it('has its shops and houses for sale, each with a marker and a drive in the clear', () => {
+    const structures = brickamiStructures(SEED);
+    for (const { id, x, z, garage } of VENUES)
+      for (const at of [{ x, z, room: 1.5 }, ...(garage ? [{ ...garage, room: 4 }] : [])]) {
+        const column = brickamiColumn(SEED, Math.floor(at.x), Math.floor(at.z));
+        expect([column.biome, column.height], id).toEqual(['pavement', 4]);
+        expect(nearestRoad(at.x, at.z)?.distance ?? 99, id).toBeGreaterThan(6.5 + at.room);
+        for (const { id: other, bounds } of structures)
+          expect(
+            at.x > bounds.x0 - at.room &&
+              at.x < bounds.x1 + at.room &&
+              at.z > bounds.z0 - at.room &&
+              at.z < bounds.z1 + at.room,
+            `${id} and ${other}`,
+          ).toBe(false);
+      }
+    for (const yard of [...SHOP_YARDS, ...HOUSE_YARDS])
+      for (const cx of [yard.x0, yard.x1 - 1])
+        for (const cz of [yard.z0, yard.z1 - 1])
+          expect(nearestRoad(cx, cz)?.distance ?? 99).toBeGreaterThan(6.5);
   });
 
   it('has a hospital and a station on both sides of the bay, with room to wake up outside', () => {

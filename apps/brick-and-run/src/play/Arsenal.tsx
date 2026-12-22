@@ -57,6 +57,8 @@ export interface ArsenalProps {
   onUse: (weapon: Weapon) => void;
   onLand: (weapon: Weapon, struck: Struck, at: Vec, way: Vec) => void;
   onSwing: (weapon: Weapon, from: Vec, way: Vec) => void;
+  /** Standing at a counter: what is used then is the counter. */
+  counter: (() => void) | null;
   /** The next weapon along, or the one at a place in the row. */
   onPick: (pick: { by: number } | { at: number }) => void;
   /** Walked over one. Says whether it was any use. */
@@ -277,7 +279,13 @@ export function Arsenal(props: ArsenalProps) {
       y: Math.sin(pitch),
       z: -Math.cos(yaw) * Math.cos(pitch),
     };
-    if (ready && mind.rest <= 0 && (mind.pressed || (weapon.auto && (mind.down || fire)))) {
+    const { counter } = live.current;
+    if (ready && counter) {
+      if (mind.pressed) counter();
+      // The button has to come up again before it fires anything.
+      mind.down = false;
+      if (mind.padFire === 'firing') mind.padFire = 'spent';
+    } else if (ready && mind.rest <= 0 && (mind.pressed || (weapon.auto && (mind.down || fire)))) {
       mind.rest = weapon.every;
       mind.swing = 0;
       mind.landed = weapon.kind !== 'swing';

@@ -143,7 +143,7 @@ export function Vehicles({
     const built = new Map<string, VehicleRig>();
     if (models)
       for (const vehicle of vehicles) {
-        const key = `${vehicle.id}:${vehicle.paint}`;
+        const key = `${vehicle.id}:${vehicle.kind}:${vehicle.paint}`;
         const rig = garage.get(key) ?? buildVehicle(dressed(vehicle), models, vehicle.occupant);
         garage.set(key, rig);
         built.set(vehicle.id, rig);
@@ -592,7 +592,7 @@ export function Vehicles({
 
 /** Every vehicle's paint, to tell when one has been sprayed. */
 const coatOf = (vehicles: readonly Vehicle[]) =>
-  vehicles.map((vehicle) => vehicle.paint ?? '').join();
+  vehicles.map((vehicle) => `${vehicle.kind}${vehicle.paint ?? ''}`).join();
 
 const boxKey = (vehicle: Vehicle) => `vehicle:${vehicle.id}`;
 /** Where a vehicle stands, to tell when its parked boxes are out of date. */

@@ -29,6 +29,8 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
   separated: 10% of your studs, and you wake up at the nearest Separation Station.
 - **Health.** Hit someone and they hit back; it takes a few blows before they fall apart. Punches and blasts wear
   you down, rest brings you back, and with nothing left you wake up at the nearest hospital, 5% lighter.
+- **Studs** buy weapons at Arms and Legs, houses with a bed and a drive that keeps a car, and the paint
+  shops, which then fill a till and paint you for nothing. Stand in a marker; what you fire with, buys.
 - **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
 - **Yellow cabs** come with passengers: get in one and the fares start.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.

@@ -219,6 +219,21 @@ export class Pilots {
       .sort((a, b) => a.distance - b.distance);
   }
 
+  /** Stands a parked vehicle somewhere from now on, in world studs, facing down the map. */
+  park(vehicle: Vehicle, at: { x: number; z: number }) {
+    const state = this.states.get(vehicle.id);
+    if (!state) return;
+    state.home = { ...this.toScene(at.x, at.z), yaw: 0 };
+    state.out = state.stunned = 0;
+    Object.assign(vehicle, state.home, {
+      y: Number.NaN,
+      speed: 0,
+      roll: 0,
+      pitch: 0,
+      settled: false,
+    });
+  }
+
   /** Takes a blown up vehicle off the street, for a while. */
   wreck(vehicle: Vehicle) {
     const state = this.states.get(vehicle.id);

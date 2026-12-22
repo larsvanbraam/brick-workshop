@@ -346,6 +346,18 @@ export const HOSPITALS: readonly Square[] = [
   squareAt(polar(256, 190), 32, 28),
   beside(spot(beachStreet(2, 1100), 1100), 1, 32, 28),
 ];
+const between = (a: Spot, b: Spot): Spot => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 });
+/** The weapon shops, one on each side of the bay. */
+export const SHOP_YARDS: readonly Square[] = [
+  squareAt(polar(256, 170), 22, 26),
+  beside(spot(beachStreet(1, 800), 800), 1, 22, 26),
+];
+/** Houses to buy, from a shoebox up: each with room beside it for a car. */
+export const HOUSE_YARDS: readonly Square[] = [
+  beside(between(northCross(2, 2), northCross(2, 3)), 1, 38, 28),
+  squareAt(polar(344, 210), 34, 26),
+  beside(spot(beachStreet(3, 1200), 1200), 1, 34, 26),
+];
 /** The paint shop: drive onto its forecourt for a new colour. */
 export const PAINT_SHOPS: readonly { name: string; square: Square }[] = [
   { name: "Spray It Don't Say It", square: squareAt(polar(240, 150), 24, 22) },
@@ -359,6 +371,8 @@ export const HELIPAD = squareAt(polar(142, 200), 22, 22);
 export const SQUARES: readonly Square[] = [
   ...STATIONS,
   ...HOSPITALS,
+  ...SHOP_YARDS,
+  ...HOUSE_YARDS,
   ...PAINT_SHOPS.map((shop) => shop.square),
   HELIPAD,
 ];
@@ -485,6 +499,15 @@ export const VEHICLE_SPAWNS: readonly VehicleSpawn[] = [
     heading: 'north',
     paint,
     occupant: motorist(index),
+  })),
+  // The cars in the player's garages, off the map until there is one (see `trade.ts`).
+  ...HOUSE_YARDS.map((_, index): VehicleSpawn => ({
+    id: `kept${index}`,
+    kind: 'car',
+    x: -700 - index * 20,
+    z: -580,
+    heading: 'south',
+    paint: 15,
   })),
   ...Array.from({ length: SEPARATOR_COUNT }, (_, index): VehicleSpawn => ({
     id: `separator${index}`,
