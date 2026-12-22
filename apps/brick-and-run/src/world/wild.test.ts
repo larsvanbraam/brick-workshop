@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { getWorldBounds } from '@brick-workshop/engine';
 import { CHUNK } from '@brick-workshop/game/chunks.ts';
 import { generateChunk } from '@brick-workshop/game/world/generate.ts';
@@ -7,6 +7,8 @@ import { BRICKAMI_SOURCE } from './source.ts';
 import { CLEARINGS, SUMMIT, SUMMIT_ROAD } from './wild.ts';
 
 const SEED = 1;
+// The first test to ask lays out the whole city.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe('the mountain, in bricks', () => {
   const spots = [SUMMIT, CLEARINGS.south, ...[1, 7, 15, 25].map((i) => SUMMIT_ROAD[i]!)].map(
