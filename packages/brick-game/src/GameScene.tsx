@@ -816,6 +816,8 @@ function People({
       positions={people?.positions}
       hazards={people?.hazards}
       onKnocked={people?.onKnocked}
+      onHurt={people?.onHurt}
+      onPunch={people?.onPunch}
     />
   );
 }

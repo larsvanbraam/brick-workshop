@@ -14,6 +14,7 @@ import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import { TOOL_PARTS } from '@brick-workshop/render/tool-parts';
 import { buildHeld } from '@brick-workshop/walk/minifig';
+import { readPads } from '@brick-workshop/game/gamepad.ts';
 import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { CITY_LAYER } from '../world/map.ts';
@@ -98,7 +99,8 @@ export function Arsenal(props: ArsenalProps) {
     rest: 0,
     swing: Infinity,
     landed: true,
-    padFire: false,
+    /** The trigger: let go, pulled to fire, or pulled for something else. */
+    padFire: 'up' as 'up' | 'firing' | 'spent',
     padStep: false,
   });
   const { active } = props;
@@ -213,12 +215,16 @@ export function Arsenal(props: ArsenalProps) {
     const eye = { x: walker.x, y: walker.y + MINIFIG.eye, z: walker.z };
 
     // A controller: the right trigger uses it, the shoulder buttons change it.
-    const pads = navigator.getGamepads?.() ?? [];
-    const held = (button: number) => [...pads].some((pad) => pad?.buttons[button]?.pressed);
-    const fire = ready && held(7);
-    if (fire && !mind.padFire) mind.pressed = true;
-    mind.padFire = fire;
-    const step = held(5) ? 1 : held(4) ? -1 : 0;
+    const pad = readPads(navigator.getGamepads?.() ?? [])?.down;
+    const trigger = pad?.has('rt') ?? false;
+    // Still held from driving, it is the accelerator: only a fresh pull counts.
+    if (!trigger) mind.padFire = 'up';
+    else if (mind.padFire === 'up') {
+      mind.padFire = ready ? 'firing' : 'spent';
+      if (ready) mind.pressed = true;
+    } else if (!ready) mind.padFire = 'spent';
+    const fire = ready && mind.padFire === 'firing';
+    const step = pad?.has('rb') ? 1 : pad?.has('lb') ? -1 : 0;
     if (ready && step && !mind.padStep) live.current.onPick({ by: step });
     mind.padStep = step !== 0;
 

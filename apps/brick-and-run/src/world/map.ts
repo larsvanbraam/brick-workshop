@@ -330,8 +330,22 @@ const squareAt = ({ x, z }: Spot, w: number, d: number, lawn = false): Square =>
   return { x0, z0, x1: x0 + w, z1: z0 + d, ...(lawn ? { lawn } : {}) };
 };
 
+/** A square with its side on the pavement of a street that runs up and down the map. */
+const beside = (street: Spot, side: 1 | -1, w: number, d: number) =>
+  squareAt({ x: street.x + side * (ROAD_WIDTH / 2 + PAVEMENT + 1 + w / 2), z: street.z }, w, d);
+
 /** The Separators' yard, where the separated are put back together. */
 export const SEPARATOR_YARD = squareAt(polar(142, 160), 30, 26);
+/** Their stations, one on each side of the bay: whoever is caught wakes up outside the nearest. */
+export const STATIONS: readonly Square[] = [
+  SEPARATOR_YARD,
+  beside(spot(beachStreet(1, 1000), 1000), 1, 30, 26),
+];
+/** The hospitals, one on each side too, for whoever falls to pieces altogether. */
+export const HOSPITALS: readonly Square[] = [
+  squareAt(polar(256, 190), 32, 28),
+  beside(spot(beachStreet(2, 1100), 1100), 1, 32, 28),
+];
 /** The paint shop: drive onto its forecourt for a new colour. */
 export const PAINT_SHOPS: readonly { name: string; square: Square }[] = [
   { name: "Spray It Don't Say It", square: squareAt(polar(240, 150), 24, 22) },
@@ -343,7 +357,8 @@ export const PAINT_SHOPS: readonly { name: string; square: Square }[] = [
 ];
 export const HELIPAD = squareAt(polar(142, 200), 22, 22);
 export const SQUARES: readonly Square[] = [
-  SEPARATOR_YARD,
+  ...STATIONS,
+  ...HOSPITALS,
   ...PAINT_SHOPS.map((shop) => shop.square),
   HELIPAD,
 ];
@@ -352,6 +367,18 @@ export const middleOf = (square: Square) => ({
   x: (square.x0 + square.x1) / 2,
   z: (square.z0 + square.z1) / 2,
 });
+
+/** In front of a building at the back of its square: where someone sent there wakes up. */
+export const forecourt = (square: Square) => ({ x: middleOf(square).x, z: square.z1 - 6 });
+/** Whichever of these squares is nearest a spot. */
+export const nearestSquare = (squares: readonly Square[], at: Spot): Square =>
+  squares.reduce((best, each) => {
+    const far = (square: Square) => {
+      const { x, z } = middleOf(square);
+      return Math.hypot(x - at.x, z - at.z);
+    };
+    return far(each) < far(best) ? each : best;
+  });
 
 /** Where a new game starts: on Grand Stud Avenue, by the marina, with a long straight ahead. */
 export const START = { x: HUB.x + 117, z: HUB.z - 9 } as const;
@@ -378,7 +405,8 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: 'Loose Connection International', ...spot(1257, 1580), icon: '✈️' },
   { name: 'Stud Beach', ...spot(1520, 960), icon: '🏖️' },
   { name: 'Coconut Groove', ...spot(beachStreet(1.5, 900), 900), icon: '🌳' },
-  { name: 'Separator HQ', ...middleOf(SEPARATOR_YARD), icon: '🟧' },
+  ...STATIONS.map((yard) => ({ name: 'Separation Station', ...middleOf(yard), icon: '🚓' })),
+  ...HOSPITALS.map((yard) => ({ name: 'Reassembly General', ...middleOf(yard), icon: '🏥' })),
   ...PAINT_SHOPS.map((shop) => ({ name: shop.name, ...middleOf(shop.square), icon: '🎨' })),
 ];
 
@@ -411,7 +439,7 @@ const PARKED: readonly VehicleSpawn[] = [
 ];
 
 /** Traffic's colours. The yellow ones are Snappy Cabs, which take fares. */
-const TRAFFIC_PAINTS = [323, 14, 5, 15, 14, 4, 378, 29, 14, 1, 27, 71, 14, 226] as const;
+const TRAFFIC_PAINTS = [323, 14, 5, 15, 14, 378, 1, 14, 226] as const;
 export const CAB_PAINT = 14;
 /** The Brick Separators' orange. */
 export const SEPARATOR_PAINT = 25;

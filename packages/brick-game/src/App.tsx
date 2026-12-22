@@ -1618,6 +1618,11 @@ function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
             <kbd>LT</kbd> go, brake
           </span>
         )}
+        {!air && (
+          <span>
+            <kbd>LB</kbd> handbrake
+          </span>
+        )}
         {kind !== 'bike' && (
           <span>
             <kbd>Y</kbd> horn

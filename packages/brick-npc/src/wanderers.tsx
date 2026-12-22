@@ -10,7 +10,7 @@ import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { assembleAnimal, poseAnimal } from './animal';
 import type { AnimalPart, AnimalRig, Gait } from './animal';
-import { WAVE_TIME, createWanderer, stepWanderer } from './wander';
+import { PUNCH_LANDS, WAVE_TIME, createWanderer, stepWanderer } from './wander';
 import type { Temper, WanderRules, Wanderer } from './wander';
 import { TALK_LEAVE, TALK_RANGE } from './talk';
 import { callFrom } from '@brick-workshop/audio/calls';
@@ -58,10 +58,17 @@ export interface Hazard {
   radius: number;
   velocityX: number;
   velocityZ: number;
+  /**
+   * A blow the player meant, and how much of somebody it takes, of 1: they come after the player,
+   * and fall apart only once nothing is left. Without it they fall apart at once.
+   */
+  harm?: number;
 }
 
 /** Seconds someone knocked to pieces needs to put themselves back together. */
 const REBUILD = 3.5;
+/** Seconds somebody stays angry for after a blow. */
+const GRUDGE = 16;
 
 /** Further than this from the player, in studs, they stand still and are not drawn. */
 const ACTIVE_RANGE = 90;
@@ -77,6 +84,9 @@ interface Person {
   call?: AnimalCall;
   /** Seconds left in pieces after a knock. */
   apart: number;
+  /** How much of them still holds, of 1, and the blows they have already felt. */
+  left: number;
+  felt: WeakSet<Hazard>;
 }
 
 /** How long someone keeps facing the player after a line, in seconds. */
@@ -109,6 +119,8 @@ export function Wanderers({
   positions,
   hazards,
   onKnocked,
+  onHurt,
+  onPunch,
 }: {
   world: WalkWorld;
   specs: readonly WandererSpec[];
@@ -122,6 +134,10 @@ export function Wanderers({
   /** What knocks people to pieces, asked each frame. They put themselves back together. */
   hazards?: () => readonly Hazard[];
   onKnocked?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
+  /** Somebody takes a blow and stays on their feet. */
+  onHurt?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
+  /** Someone angry lands a punch on the player. */
+  onPunch?: (id: string, at: { x: number; y: number; z: number }) => void;
 }) {
   const { camera, size, invalidate } = useThree();
   const [head] = useState(() => new Vector3());
@@ -186,6 +202,8 @@ export function Wanderers({
         pet: spec.pet !== undefined,
         call: spec.call,
         apart: 0,
+        left: 1,
+        felt: new WeakSet(),
       });
       if (spec.pet !== undefined) talk?.pets.set(spec.id, spec.pet);
     }
@@ -219,23 +237,36 @@ export function Wanderers({
         root.visible = person.apart <= 0;
         if (!root.visible) continue;
       }
-      const danger =
-        person.rig.kind === 'minifig' &&
-        dangers.find(
-          (each) =>
-            Math.hypot(each.x - walker.x, each.z - walker.z) < each.radius &&
-            Math.abs(each.y - walker.y) < MINIFIG.height,
-        );
-      if (danger) {
+      let broken: Hazard | null = null;
+      if (person.rig.kind === 'minifig')
+        for (const danger of dangers) {
+          if (broken || person.felt.has(danger)) continue;
+          if (Math.hypot(danger.x - walker.x, danger.z - walker.z) >= danger.radius) continue;
+          if (Math.abs(danger.y - walker.y) >= MINIFIG.height) continue;
+          person.felt.add(danger);
+          person.left -= danger.harm ?? 1;
+          if (person.left <= 0.001) broken = danger;
+          else {
+            npc.angry = GRUDGE;
+            onHurt?.(id, { x: walker.x, y: walker.y, z: walker.z }, danger);
+          }
+        }
+      if (broken) {
+        // That settles it: back together, there are no hard feelings.
         person.apart = REBUILD;
+        person.left = 1;
+        npc.angry = 0;
         root.visible = false;
-        onKnocked?.(id, { x: walker.x, y: walker.y, z: walker.z }, danger);
+        onKnocked?.(id, { x: walker.x, y: walker.y, z: walker.z }, broken);
         continue;
       }
+      // Left alone, they pull themselves together again.
+      if (npc.angry <= 0) person.left = Math.min(1, person.left + delta * 0.1);
       const speaker = talk?.speaker === id;
       if (speaker && talk?.petMood === 'hate' && person.pet) npc.startled = 2.5;
       else if (speaker) npc.talking = LINGER;
       stepWanderer(world, npc, person.rules ?? rules, at, delta, walkers);
+      if (npc.landed) onPunch?.(id, { x: walker.x, y: walker.y, z: walker.z });
       // Lifted out of reach (a piece arrived where it stood, and it landed on top): it leaves.
       if (walker.y > person.home + MINIFIG.height) {
         root.visible = false;
@@ -273,6 +304,13 @@ export function Wanderers({
           waving: npc.mode === 'greet' && npc.greeting < WAVE_TIME,
           look: npc.look,
         });
+        // Fists up, and the right one out when it swings.
+        if (npc.mode === 'fight') {
+          const { rig } = person.rig;
+          const out = Math.max(0, 1 - Math.abs(npc.punch - PUNCH_LANDS) / PUNCH_LANDS);
+          rig.rightArm?.rotation.set((1 + out * 0.75) * rig.forward, 0, 0);
+          rig.leftArm?.rotation.set(1.1 * rig.forward, 0, 0);
+        }
         // Nods along while speaking, and talks with a hand now and then.
         if (speaker) {
           const { rig } = person.rig;

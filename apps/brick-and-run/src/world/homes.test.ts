@@ -3,6 +3,15 @@ import { getWorldBounds, validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { awning, bungalow, diner, pumps, stilts, townhouse, turret, villa } from './homes.ts';
 import type { Design } from './homes.ts';
+import {
+  balconyHotel,
+  courtHotel,
+  powerhouse,
+  roundedHotel,
+  sawtooth,
+  silo,
+  tanks,
+} from './works.ts';
 
 const COAT = { wall: 15, second: 226, trim: 71, roof: 320, accent: 4 };
 const DESIGNS: Record<string, Design> = {
@@ -19,6 +28,16 @@ const DESIGNS: Record<string, Design> = {
   stack: diner(COAT, 'stack'),
   turret: turret(COAT),
   pumps: pumps(COAT),
+  balconies3: balconyHotel(COAT, 3),
+  balconies6: balconyHotel(COAT, 6),
+  rounded3: roundedHotel(COAT, 3),
+  rounded5: roundedHotel(COAT, 5),
+  court: courtHotel(COAT),
+  sawtooth3: sawtooth(COAT, 3),
+  sawtooth4: sawtooth(COAT, 4),
+  tanks: tanks(COAT),
+  powerhouse: powerhouse(COAT),
+  silo: silo(COAT),
 };
 
 const base: Brick[] = [];
@@ -26,7 +45,7 @@ for (let x = 0; x < 32; x += 2)
   for (let z = 0; z < 32; z += 2)
     base.push({ id: `base${x}-${z}`, partId: '3022', color: 2, x, y: 0, z, rotation: 0 });
 
-describe('homes and shops', () => {
+describe('homes, shops, hotels and factories', () => {
   for (const [name, { width, depth, height, build }] of Object.entries(DESIGNS))
     it(`${name} stands up, and fills its lot`, () => {
       const pieces = build();

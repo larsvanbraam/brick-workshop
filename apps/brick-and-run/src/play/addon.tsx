@@ -7,7 +7,7 @@ import { voiceFor } from '@brick-workshop/audio/voice';
 import type { Hazard, WandererSpec } from '@brick-workshop/npc/wanderers';
 import { VEHICLES, distanceTo, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
-import { Key } from '@brick-workshop/game/input-hint.tsx';
+import { Key, useUsingPad } from '@brick-workshop/game/input-hint.tsx';
 import { CLASSIC_OUTFIT } from '@brick-workshop/walk/minifig';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
@@ -15,7 +15,15 @@ import type { Addon, AddonHost, PeopleContext } from '@brick-workshop/game/exten
 import type { MapPin } from '@brick-workshop/game/Minimap.tsx';
 import { wanderRules } from '@brick-workshop/game/npcs.ts';
 import { brickamiColumn, inland } from '../world/column.ts';
-import { CITY_LAYER, HUB, PAINT_SHOPS, SEPARATOR_YARD, middleOf } from '../world/map.ts';
+import {
+  CITY_LAYER,
+  HUB,
+  PAINT_SHOPS,
+  HOSPITALS,
+  STATIONS,
+  forecourt,
+  nearestSquare,
+} from '../world/map.ts';
 import { MAX_HEAT, SEPARATE_SECONDS, calm, cause, heatLevel, stepHeat } from './heat.ts';
 import type { Heat } from './heat.ts';
 import {
@@ -34,6 +42,7 @@ import { Arsenal } from './Arsenal.tsx';
 import { Blasts, Fireworks, boom } from './Blasts.tsx';
 import { BLAST, Damage, knockDamage } from './damage.ts';
 import type { Place } from './damage.ts';
+import { PUNCH, blastHurt, knocked, mend, whole } from './health.ts';
 import { Headlights } from './Headlights.tsx';
 import { Debris, Rubble } from './Debris.tsx';
 import { Fallen, TOPPLES, Toppled } from './Toppled.tsx';
@@ -69,13 +78,20 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
   '“Has anyone seen my other arm? It is yellow.”',
   '“That is the third time this week.”',
   '“Watch it! I am a collectible!”',
+] as const;
+
+/** And from their feet, when it was no accident. */
+const CROSS = [
+  '“Oi! I just had that arm put on!”',
+  '“Right. Hold my hat.”',
+  '“I have fists too, you know! C-shaped ones!”',
 ] as const;
 
 interface Kept {
@@ -142,6 +158,7 @@ export function useRunAddon(host: AddonHost): Addon {
     left: null as number | null,
     wear: 0,
     burning: false,
+    health: 1,
   });
   const [card, setCard] = useState<Card | null>(null);
   /** Where everyone about stands, in scene units, as the scene last put them. */
@@ -165,6 +182,7 @@ export function useRunAddon(host: AddonHost): Addon {
     carried,
     held,
     heat: calm() as Heat,
+    health: whole(),
     fare: null as Fare | null,
   });
   const events = useRef({ onBump: (..._bump: Parameters<PilotEvents['onBump']>) => {} });
@@ -356,25 +374,46 @@ export function useRunAddon(host: AddonHost): Addon {
     };
   }, [vehicles, frame, smash, comeDown, hurt, show, trouble]);
 
-  /** The player falls to pieces, pays for the missing ones and carries on. */
-  const comeApart = (walker: Place, push: { x: number; z: number }) => {
-    rubble.burst(walker, [14, 14, 14, 4, 4, 1, 1, 0], push);
-    const bill = Math.round(live.current.studs * 0.05);
-    earn(-bill);
-    show({
-      title: 'Some reassembly required',
-      text: `You found all your pieces. Replacing the hat cost ${bill} studs.`,
-      tone: 'bad',
-    });
-  };
+  /** Hurts the player: pieces fly, and with nothing left it is off to the nearest hospital. */
+  const hurtPlayer = useCallback(
+    (amount: number, push: { x: number; z: number }) => {
+      const walker = probe.current?.walker;
+      const state = live.current;
+      if (!walker || amount <= 0 || state.health.left <= 0) return;
+      state.health = knocked(state.health, amount);
+      const gone = state.health.left <= 0;
+      rubble.burst(
+        walker,
+        gone ? [14, 14, 14, 4, 4, 1, 1, 0] : [4, 14, 1].slice(0, 1 + Math.ceil(amount * 4)),
+        push,
+        gone ? 0.8 : 0.4,
+      );
+      chime('place');
+      if (!gone) return;
+      const bill = Math.round(state.studs * 0.05);
+      earn(-bill);
+      setJob(null);
+      state.heat = calm();
+      pilots.callOff();
+      const bed = forecourt(nearestSquare(HOSPITALS, toWorld(walker, frame)));
+      moveTo(bed.x - frame / 2, CITY_LAYER * LAYER + 0.5, frame / 2 - bed.z);
+      state.health = whole();
+      show({
+        title: 'Out of pieces',
+        text: `Reassembly General found nearly all of you. The leg is a loan. ${bill} studs, please.`,
+        tone: 'bad',
+      });
+    },
+    [probe, rubble, earn, setJob, pilots, frame, moveTo, show],
+  );
   /** A bang: throws, hurts, knocks over and knocks down whatever is near. */
   const loudUntil = useRef(0);
   const detonate = (at: Place, walker: Place | null, but?: Vehicle) => {
     const listener = probe.current?.walker ?? at;
     const away = Math.hypot(listener.x - at.x, listener.z - at.z);
-    if (walker && away < 8 && !vehicles.some(({ driven }) => driven)) {
+    if (walker && !vehicles.some(({ driven }) => driven)) {
       const out = 7 / Math.max(1, away);
-      comeApart(walker, { x: (walker.x - at.x) * out, z: (walker.z - at.z) * out });
+      hurtPlayer(blastHurt(away), { x: (walker.x - at.x) * out, z: (walker.z - at.z) * out });
     }
     pilots.blast(at, BLAST);
     damage.blast(
@@ -458,6 +497,7 @@ export function useRunAddon(host: AddonHost): Addon {
           radius: 0.4,
           velocityX: way.x * (6 + used.push),
           velocityZ: way.z * (6 + used.push),
+          harm: used.harm,
         },
         until: performance.now() + 120,
       });
@@ -554,10 +594,7 @@ export function useRunAddon(host: AddonHost): Addon {
     const coat = vehicle.paint ?? 71;
     const bits = Array.from({ length: 30 }, (_, i) => [coat, coat, 71, 0, 72, 47][i % 6]!);
     // The player first, so that the car is nobody's when it goes.
-    if (mine) {
-      comeApart(walker, { x: 0, z: 0 });
-      moveTo(at.x, at.y + 0.3, at.z);
-    }
+    if (mine) hurtPlayer(1, { x: 0, z: 0 });
     pilots.wreck(vehicle);
     detonate(at, mine ? null : walker, vehicle);
     rubble.burst(at, bits, { x: 0, z: 0 }, 0.9);
@@ -594,9 +631,37 @@ export function useRunAddon(host: AddonHost): Addon {
       if (!by.velocityX && !by.velocityZ) return;
       trouble('bump');
       const line = KNOCKED[Math.floor(Math.random() * KNOCKED.length)]!;
-      show({ title: 'Oops', text: line, tone: 'bad' });
+      show({ title: by.harm === undefined ? 'Oops' : 'Taken apart', text: line, tone: 'bad' });
     },
     [rubble, trouble, show],
+  );
+
+  const crossUntil = useRef(0);
+  /** Somebody takes a blow, and minds. */
+  const onHurt = useCallback(
+    (_id: string, at: { x: number; y: number; z: number }, by: Hazard) => {
+      rubble.burst(at, [14, 4], { x: by.velocityX * 0.5, z: by.velocityZ * 0.5 }, 0.35);
+      chime('place');
+      const now = performance.now();
+      if (now < crossUntil.current) return;
+      crossUntil.current = now + 5000;
+      trouble('bump');
+      const line = CROSS[Math.floor(Math.random() * CROSS.length)]!;
+      show({ title: 'Now you have done it', text: line, tone: 'bad' });
+    },
+    [rubble, trouble, show],
+  );
+
+  /** Someone angry lands one. In a car it is the car that takes it. */
+  const onPunch = useCallback(
+    (_id: string, at: { x: number; y: number; z: number }) => {
+      const walker = probe.current?.walker;
+      if (!walker) return;
+      const vehicle = vehicles.find(({ driven }) => driven);
+      if (vehicle) return hurt(vehicle, 0.01);
+      hurtPlayer(PUNCH, { x: (walker.x - at.x) * 2, z: (walker.z - at.z) * 2 });
+    },
+    [probe, vehicles, hurt, hurtPlayer],
   );
 
   // Borrowing a car somebody was using is trouble; a cab comes with its passengers.
@@ -651,16 +716,17 @@ export function useRunAddon(host: AddonHost): Addon {
       earn(-fine);
       setJob(null);
       pilots.callOff();
-      const yard = middleOf(SEPARATOR_YARD);
+      const yard = forecourt(nearestSquare(STATIONS, at));
       host.moveTo(yard.x - frame / 2, 4 * LAYER + 0.5, frame / 2 - yard.z);
       chime('clang');
       show({
         title: 'Separated!',
-        text: `They put you back together, mostly. That is ${fine} studs for parts.`,
+        text: `Separation Station put you back together, mostly. That is ${fine} studs for parts.`,
         tone: 'bad',
       });
     }
     pilots.wanted = heatLevel(state.heat);
+    state.health = mend(state.health, delta);
     for (const [id, spot] of broken)
       if (Math.hypot(spot.x - at.x, spot.z - at.z) > 200) broken.delete(id);
 
@@ -729,6 +795,7 @@ export function useRunAddon(host: AddonHost): Addon {
       cooling: heatLevel(state.heat) > 0 && state.heat.hidden > 1,
       left: state.active?.progress.left == null ? null : Math.ceil(state.active.progress.left),
       wear: vehicle ? Math.round(damage.level(vehicle.id) * 20) / 20 : 0,
+      health: Math.ceil(state.health.left * 20) / 20,
       burning: vehicle ? damage.burning(vehicle.id) : false,
     };
     setHud((now) =>
@@ -737,7 +804,8 @@ export function useRunAddon(host: AddonHost): Addon {
       now.cooling === next.cooling &&
       now.left === next.left &&
       now.wear === next.wear &&
-      now.burning === next.burning
+      now.burning === next.burning &&
+      now.health === next.health
         ? now
         : next,
     );
@@ -817,8 +885,8 @@ export function useRunAddon(host: AddonHost): Addon {
     [done, active, goal],
   );
   const people = useMemo(
-    () => ({ positions, specs: giverSpecs, hazards, onKnocked }),
-    [positions, hazards, onKnocked],
+    () => ({ positions, specs: giverSpecs, hazards, onKnocked, onHurt, onPunch }),
+    [positions, hazards, onKnocked, onHurt, onPunch],
   );
 
   return {
@@ -881,6 +949,14 @@ export function useRunAddon(host: AddonHost): Addon {
             {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
           </div>
         )}
+        {hud.health < 1 && (
+          <div className={hud.health < 0.35 ? 'grip health low' : 'grip health'} role="status">
+            <strong>Holding together</strong>
+            <span>
+              <i style={{ width: `${hud.health * 100}%` }} />
+            </span>
+          </div>
+        )}
         {hud.wear > 0 && (
           <div className={hud.burning ? 'grip burning' : 'grip'} role="status">
             <strong>{hud.burning ? 'Get out!' : 'Clutch power'}</strong>
@@ -896,7 +972,7 @@ export function useRunAddon(host: AddonHost): Addon {
               <strong>{weapon.name}</strong>
               <span>
                 {weapon.ammo ? `${carried.get(weapon.id) ?? 0} left · ` : ''}
-                <Key k="G" pad="RT" /> or click to{' '}
+                <UseHint />{' '}
                 {weapon === FISTS
                   ? 'punch'
                   : { swing: 'swing', shoot: 'fire', throw: 'throw' }[weapon.kind]}
@@ -940,6 +1016,19 @@ export function useRunAddon(host: AddonHost): Addon {
     action: () => null,
     changeHat: () => false,
   };
+}
+
+/** What to press to use what is in hand. */
+function UseHint() {
+  return useUsingPad() ? (
+    <>
+      <kbd>RT</kbd> to
+    </>
+  ) : (
+    <>
+      <kbd>G</kbd> or click to
+    </>
+  );
 }
 
 const toWorld = (at: Spot, frame: number): Spot => ({ x: at.x + frame / 2, z: frame / 2 - at.z });

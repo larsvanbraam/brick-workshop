@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { getWorldBounds, validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
+import { HOSPITAL, STATION, buildHospital, buildStation } from './civic.ts';
 import { ICONS, buildGlass, glassHeight } from './icons.ts';
 
 const base: Brick[] = [];
@@ -29,7 +30,11 @@ const check = (name: string, pieces: readonly Omit<Brick, 'id'>[]) => {
 };
 
 describe('the one-off buildings', () => {
-  for (const { name, size, build } of ICONS)
+  for (const { name, size, build } of [
+    ...ICONS,
+    { name: 'Reassembly General', size: HOSPITAL, build: buildHospital },
+    { name: 'Separation Station', size: STATION, build: buildStation },
+  ])
     it(`${name} stands up, within its lot`, () => {
       const { x, z, top } = check(name, build());
       expect(x).toBeLessThanOrEqual(size.width);

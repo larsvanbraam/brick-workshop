@@ -26,13 +26,15 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
 - **After dark** headlights come on, and the lampposts, bridges and stadium light up, unless you have driven through them.
 - **Heat** brings up to four patrol cars. Stay out of sight to cool down, or stop at a
   Spray It Don't Say It (100 studs) for a new colour. Stand still beside a Separator and you are
-  separated: 10% of your studs, and you wake up at Separator HQ.
+  separated: 10% of your studs, and you wake up at the nearest Separation Station.
+- **Health.** Hit someone and they hit back; it takes a few blows before they fall apart. Punches and blasts wear
+  you down, rest brings you back, and with nothing left you wake up at the nearest hospital, 5% lighter.
 - **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
 - **Yellow cabs** come with passengers: get in one and the fares start.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.
 
 Homes and shops come in a dozen kinds (`src/world/homes.ts`), mixed by district: stilt houses by the
-water, awnings and diners on the shopping mile.
+water, awnings and diners on the shopping mile. Hotels and factories do too (`src/world/works.ts`).
 
 `src/world` holds the map, ground, buildings and road network; `src/play` the jobs, heat and the
 pilots that drive traffic and patrol cars, wired in as an add-on.

@@ -19,6 +19,16 @@ import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
 import { drawnCoast, spot } from './coast.ts';
 import { awning, bungalow, diner, pumps, stilts, townhouse, turret, villa } from './homes.ts';
 import type { Coat, Design as Drawn } from './homes.ts';
+import {
+  balconyHotel,
+  courtHotel,
+  powerhouse,
+  roundedHotel,
+  sawtooth,
+  silo,
+  tanks,
+} from './works.ts';
+import { HOSPITAL, STATION, buildHospital, buildStation } from './civic.ts';
 import { ICONS, buildGlass, glassHeight } from './icons.ts';
 import {
   SHIP,
@@ -36,7 +46,8 @@ import {
   PAVEMENT,
   ROADS,
   ROAD_WIDTH,
-  SEPARATOR_YARD,
+  HOSPITALS,
+  STATIONS,
   SQUARES,
   STADIUM,
   VEHICLE_SPAWNS,
@@ -279,7 +290,11 @@ function design(district: District, next: () => number, centre: { x: number; z: 
       rooftop: next() < 0.75 ? 'sign' : 'vents',
     });
   }
-  if (district === 'deco')
+  if (district === 'deco') {
+    const kind = next();
+    if (kind < 0.24) return drawn((coat) => balconyHotel(coat, pick(next, [3, 4, 5, 6])));
+    if (kind < 0.46) return drawn((coat) => roundedHotel(coat, pick(next, [2, 3, 3, 4])));
+    if (kind < 0.62) return drawn(courtHotel);
     return block({
       width: pick(next, [12, 14, 16]),
       depth: pick(next, [8, 10, 12]),
@@ -288,6 +303,14 @@ function design(district: District, next: () => number, centre: { x: number; z: 
       accent: pick(next, [29, 322, 25, 5] as const),
       rooftop: pick(next, ['fin', 'fin', 'garden', 'none'] as const),
     });
+  }
+  if (district === 'clutchworks') {
+    const kind = next();
+    if (kind < 0.2) return drawn((coat) => sawtooth(coat, pick(next, [3, 4])));
+    if (kind < 0.32) return drawn(tanks);
+    if (kind < 0.42) return drawn(powerhouse);
+    if (kind < 0.54) return drawn(silo);
+  }
   if (district === 'docks' || (district === 'clutchworks' && next() < 0.45))
     return block({
       width: pick(next, [16, 18, 24]),
@@ -826,31 +849,16 @@ function palms(seed: number, lots: Lots) {
         );
 }
 
-/** Separator HQ: an orange-banded block at the back of its yard, with the sign on its roof. */
-function headquarters(seed: number): Placed {
-  const plan: BlockPlan = {
-    width: 18,
-    depth: 8,
-    storeys: 3,
-    ground: 72,
-    wall: 15,
-    shade: 151,
-    trim: 25,
-    frame: 0,
-    glass: 43,
-    accent: 25,
-    rooftop: 'sign',
-  };
-  return {
-    id: 'hq',
-    x: SEPARATOR_YARD.x0 + 6,
-    z: SEPARATOR_YARD.z0 + 1,
-    width: plan.width,
-    depth: plan.depth,
-    height: blockHeight(plan.storeys) + 20,
-    color: 25,
-    build: () => buildBlock(plan, random(seed + 51)),
-  };
+/** The stations and the hospitals, each at the back of its square with its front to the forecourt. */
+function civic(lots: Lots) {
+  STATIONS.forEach((yard, i) =>
+    lots.add(landmark(`hq${i}`, { x: yard.x0 + 2, z: yard.z0 + 1 }, STATION, 25, buildStation)),
+  );
+  HOSPITALS.forEach((yard, i) =>
+    lots.add(
+      landmark(`hospital${i}`, { x: yard.x0 + 2, z: yard.z0 + 1 }, HOSPITAL, 15, buildHospital),
+    ),
+  );
 }
 
 const cache = new Map<number, readonly Structure[]>();
@@ -860,7 +868,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   const known = cache.get(seed);
   if (known) return known;
   const lots = new Lots();
-  lots.add(headquarters(seed));
+  civic(lots);
   trafficLights(lots);
   stadium(lots);
   airport(seed, lots);

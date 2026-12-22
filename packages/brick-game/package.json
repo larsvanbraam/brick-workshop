@@ -48,6 +48,10 @@
       "types": "./src/game.ts",
       "import": "./src/game.ts"
     },
+    "./gamepad.ts": {
+      "types": "./src/gamepad.ts",
+      "import": "./src/gamepad.ts"
+    },
     "./input-hint.tsx": {
       "types": "./src/input-hint.tsx",
       "import": "./src/input-hint.tsx"

@@ -29,7 +29,7 @@ export interface Wanderer {
   /** Which way it faces (the walker's yaw: 0 looks toward -z), and which way it means to go. */
   yaw: number;
   heading: number;
-  mode: 'walk' | 'idle' | 'greet' | 'flee';
+  mode: 'walk' | 'idle' | 'greet' | 'flee' | 'fight';
   temper: Temper;
   pace: number;
   /** Seconds left in this stroll or rest. */
@@ -50,6 +50,11 @@ export interface Wanderer {
   talking: number;
   /** Seconds left running from the player whatever its temper: it did not like being touched. */
   startled: number;
+  /** Seconds left of being out for the player, who had it coming. */
+  angry: number;
+  /** Seconds since its last punch began, and whether one lands this step. */
+  punch: number;
+  landed: boolean;
   /** A seeded 0 to 1 generator: its choices are its own. */
   next: () => number;
 }
@@ -80,6 +85,13 @@ const LOOK_AHEAD = 1.5;
 /** How close it walks up to someone else before turning aside, in studs. */
 const PERSONAL_SPACE = 2;
 
+/** How near it has to be to hit, how often it does, and how long its arm takes to get there. */
+const PUNCH_REACH = 2.1;
+const PUNCH_EVERY = 1.1;
+export const PUNCH_LANDS = 0.16;
+/** Further off than this it lets it go. */
+const GIVES_UP = 38;
+
 /** A wanderer standing at `walker`, at home there, facing a random way. */
 export function createWanderer(
   walker: Walker,
@@ -103,6 +115,9 @@ export function createWanderer(
     greeting: 0,
     talking: 0,
     startled: 0,
+    angry: 0,
+    punch: Infinity,
+    landed: false,
     next,
   };
 }
@@ -145,13 +160,27 @@ export function stepWanderer(
   others: readonly { x: number; z: number }[] = [],
 ) {
   const { walker } = npc;
+  npc.angry = Math.max(0, npc.angry - delta);
+  const before = npc.punch;
+  npc.punch += delta;
+  npc.landed = false;
+  const gap = player ? Math.hypot(player.x - walker.x, player.z - walker.z) : Infinity;
+  if (gap > GIVES_UP) npc.angry = 0;
+  const fighting = npc.angry > 0 && player !== null;
+  // Nobody chats in the middle of a fight.
+  if (fighting) npc.talking = 0;
   const talking = npc.talking > 0 && player !== null;
   npc.talking = Math.max(0, npc.talking - delta);
   const startled = npc.startled > 0 && player !== null;
   npc.startled = Math.max(0, npc.startled - delta);
   // What the player's coming near sets off, if its temper reacts at all.
   const reaction = npc.temper === 'friendly' ? 'greet' : npc.temper === 'shy' ? 'flee' : null;
-  if (startled) {
+  if (fighting) {
+    npc.mode = 'fight';
+  } else if (npc.mode === 'fight') {
+    npc.mode = 'idle';
+    npc.timer = 1 + npc.next() * 2;
+  } else if (startled) {
     npc.mode = 'flee';
   } else if (!reaction && npc.mode === 'flee') {
     npc.mode = 'idle';
@@ -189,6 +218,17 @@ export function stepWanderer(
   let jump = false;
   if (talking) {
     npc.heading = yawToward(walker, player!);
+  } else if (npc.mode === 'fight') {
+    npc.heading = yawToward(walker, player!);
+    const level = Math.abs(player!.y - walker.y) < 3;
+    if (gap > PUNCH_REACH * 0.8) {
+      // Straight at them, over the road and all.
+      forward = 1;
+      jump = npc.stuck > 0.35;
+    }
+    if (gap < PUNCH_REACH && level && npc.punch > PUNCH_EVERY) npc.punch = 0;
+    npc.landed =
+      before < PUNCH_LANDS && npc.punch >= PUNCH_LANDS && gap < PUNCH_REACH + 0.6 && level;
   } else if (npc.mode === 'greet') {
     npc.heading = yawToward(walker, player!);
     npc.greeting += delta;
@@ -218,7 +258,9 @@ export function stepWanderer(
     if (npc.mode === 'walk') {
       const home = npc.home;
       const target = ahead(walker, npc.heading, LOOK_AHEAD);
-      const strayed = Math.hypot(target.x - home.x, target.z - home.z) > rules.leash;
+      // Too far from home and going further: one a chase took away may walk back.
+      const away = Math.hypot(target.x - home.x, target.z - home.z);
+      const strayed = away > rules.leash && away > Math.hypot(walker.x - home.x, walker.z - home.z);
       // Someone in the way: closer to where it is heading than it is itself.
       const crowded = [...others, ...(player ? [player] : [])].some(
         (other) =>
@@ -243,7 +285,7 @@ export function stepWanderer(
 
   // Turns smoothly toward its heading.
   const difference = turn(npc.yaw, npc.heading);
-  const step = TURN_RATE * (npc.mode === 'flee' ? 2 : 1) * delta;
+  const step = TURN_RATE * (npc.mode === 'flee' || npc.mode === 'fight' ? 2 : 1) * delta;
   npc.yaw += Math.abs(difference) < step ? difference : Math.sign(difference) * step;
   // Looks at the player while greeting, as far as its neck turns.
   const lookTarget =

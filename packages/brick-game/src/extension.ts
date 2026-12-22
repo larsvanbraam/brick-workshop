@@ -86,6 +86,8 @@ export interface Addon {
     /** What knocks people to pieces this frame, and what then happens (see `Wanderers`). */
     hazards?: () => readonly Hazard[];
     onKnocked?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
+    onHurt?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
+    onPunch?: (id: string, at: { x: number; y: number; z: number }) => void;
   };
   /** What to keep in the save game. */
   save: () => unknown;

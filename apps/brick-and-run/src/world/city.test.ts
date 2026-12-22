@@ -27,7 +27,16 @@ import { brickamiColumn } from './column.ts';
 import { spot } from './coast.ts';
 import { ICONS } from './icons.ts';
 import { lampLevel, streetLights } from './lights.ts';
-import { HUB, ICON_SPOTS, ROADS, TRAFFIC_COUNT, VEHICLE_SPAWNS } from './map.ts';
+import {
+  HOSPITALS,
+  HUB,
+  ICON_SPOTS,
+  ROADS,
+  STATIONS,
+  forecourt,
+  TRAFFIC_COUNT,
+  VEHICLE_SPAWNS,
+} from './map.ts';
 import { JUNCTIONS, distancesTo, laneSpot, nearestRoad, towards } from './roads.ts';
 import { POSTS, SIGNALS, crossingAt, lightAt, lightsAhead } from './signals.ts';
 import { BRICKAMI_SOURCE } from './source.ts';
@@ -180,6 +189,27 @@ describe('Brickami', () => {
         ),
     );
     expect(shapes.size).toBeGreaterThan(80);
+  });
+
+  it('has a hospital and a station on both sides of the bay, with room to wake up outside', () => {
+    const structures = brickamiStructures(SEED);
+    for (const squares of [HOSPITALS, STATIONS]) {
+      expect(new Set(squares.map((square) => forecourt(square).x > HUB.x - 200)).size).toBe(2);
+      for (const square of squares) {
+        const { x, z } = forecourt(square);
+        const column = brickamiColumn(SEED, Math.floor(x), Math.floor(z));
+        expect([column.biome, column.height]).toEqual(['pavement', 4]);
+        for (const { id, bounds } of structures)
+          expect(
+            x > bounds.x0 - 2 && x < bounds.x1 + 2 && z > bounds.z0 - 2 && z < bounds.z1 + 2,
+            id,
+          ).toBe(false);
+        // The whole square is off the road.
+        for (const cx of [square.x0, square.x1 - 1])
+          for (const cz of [square.z0, square.z1 - 1])
+            expect(nearestRoad(cx, cz)?.distance ?? 99).toBeGreaterThan(6.5);
+      }
+    }
   });
 
   it('has its one-off buildings, each near where the map says', () => {

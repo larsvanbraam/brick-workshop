@@ -25,6 +25,8 @@ export interface Weapon {
   /** Damage to a car, of 1, and the push it gets, in studs a second. */
   hurt: number;
   push: number;
+  /** How much of a person one hit takes, of 1. */
+  harm: number;
   /** How much of a wall's patience one hit takes: at 1 bricks fly, `breaks` studs either way. */
   wall: number;
   breaks: number;
@@ -56,6 +58,7 @@ export const FISTS: Weapon = {
   parts: [],
   every: 0.32,
   reach: 3,
+  harm: 0.25,
   hurt: 0.03,
   push: 3,
   wall: 0.08,
@@ -73,6 +76,7 @@ export const WEAPONS: readonly Weapon[] = [
     parts: [{ part: '4529', color: 72, at: [0, -26, 0], turn: STOOD }],
     every: 0.45,
     reach: 3.8,
+    harm: 0.4,
     hurt: 0.08,
     push: 8,
     wall: 0.2,
@@ -86,6 +90,7 @@ export const WEAPONS: readonly Weapon[] = [
     parts: one('604547', 71),
     every: 0.55,
     reach: 3.8,
+    harm: 0.5,
     hurt: 0.14,
     push: 6,
     wall: 1,
@@ -99,6 +104,7 @@ export const WEAPONS: readonly Weapon[] = [
     parts: one('3847', 71),
     every: 0.38,
     reach: 4.4,
+    harm: 0.5,
     hurt: 0.08,
     push: 4,
     wall: 0.3,
@@ -115,6 +121,7 @@ export const WEAPONS: readonly Weapon[] = [
     reach: 80,
     speed: 95,
     stray: 0.01,
+    harm: 0.5,
     hurt: 0.1,
     push: 3,
     wall: 0.34,
@@ -130,6 +137,7 @@ export const WEAPONS: readonly Weapon[] = [
     ammo: { found: 4, most: 12 },
     reach: 60,
     speed: 30,
+    harm: 0.1,
     hurt: 0.02,
     // Nobody keeps their grip on a banana.
     push: 18,
@@ -144,6 +152,7 @@ export const WEAPONS: readonly Weapon[] = [
     parts: one('3848', 71),
     every: 0.6,
     reach: 4.6,
+    harm: 0.75,
     hurt: 0.22,
     push: 7,
     wall: 1,
@@ -161,6 +170,7 @@ export const WEAPONS: readonly Weapon[] = [
     speed: 85,
     pellets: 7,
     stray: 0.07,
+    harm: 0.25,
     hurt: 0.06,
     push: 4,
     wall: 0.2,
@@ -175,6 +185,7 @@ export const WEAPONS: readonly Weapon[] = [
     every: 1.5,
     reach: 70,
     speed: 38,
+    harm: 0.4,
     hurt: 0.1,
     push: 6,
     wall: 0.4,
@@ -191,6 +202,7 @@ export const WEAPONS: readonly Weapon[] = [
     ammo: { found: 3, most: 9 },
     reach: 60,
     speed: 26,
+    harm: 0,
     hurt: 0,
     push: 0,
     wall: 0,
@@ -209,6 +221,7 @@ export const WEAPONS: readonly Weapon[] = [
     reach: 80,
     speed: 100,
     stray: 0.028,
+    harm: 0.2,
     hurt: 0.05,
     push: 2,
     wall: 0.12,
@@ -222,6 +235,7 @@ export const WEAPONS: readonly Weapon[] = [
     parts: one('59', 80),
     every: 0.7,
     reach: 6,
+    harm: 1,
     hurt: 0.35,
     push: 12,
     wall: 1,
@@ -246,6 +260,7 @@ export const WEAPONS: readonly Weapon[] = [
     ammo: { found: 4, most: 12 },
     reach: 130,
     speed: 48,
+    harm: 0,
     hurt: 0,
     push: 0,
     wall: 0,
@@ -261,6 +276,7 @@ export const WEAPONS: readonly Weapon[] = [
     parts: [{ part: '96874', color: 25, at: [0, -140, -8], turn: STOOD }],
     every: 0.9,
     reach: 8.5,
+    harm: 1,
     hurt: 0.7,
     push: 22,
     wall: 1,

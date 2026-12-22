@@ -78,7 +78,7 @@ export function floor(
  * Walls round a box, a colour for each course from the bottom, and inside a wall under every joint of
  * the floor to come that would otherwise hang in the air. Gives the height of their top.
  */
-function walls(
+export function walls(
   add: Add,
   box: Box,
   y: number,
@@ -100,7 +100,7 @@ function walls(
   return y + colors.length * 3;
 }
 
-const repeat = (colors: readonly number[], times: number) =>
+export const repeat = (colors: readonly number[], times: number) =>
   Array.from({ length: times }, () => colors).flat();
 
 /** A doorway in the middle of the front (+z), four studs wide and six bricks tall. */

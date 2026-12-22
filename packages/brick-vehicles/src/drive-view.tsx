@@ -397,6 +397,8 @@ export function Vehicles({
           if (!input.throttle)
             input.throttle = pad.forward || (spec.handling === 'ground' ? pad.rise : 0);
           if (spec.handling !== 'ground' && !input.rise) input.rise = pad.rise;
+          // LB, which runs on foot, is the handbrake.
+          if (spec.handling === 'ground' && pad.run) input.brake = true;
           live.look.yaw -= pad.lookX ** 3 * LOOK_RATE.yaw * delta;
           live.look.pitch = Math.max(
             -1.2,

@@ -204,3 +204,18 @@
   box-shadow: 0 0 3px rgb(0 0 0 / 0.7);
   pointer-events: none;
 }
+
+/* How much of the player is left, over what is in hand. */
+.grip.health {
+  bottom: 84px;
+  left: 64px;
+  transform: none;
+}
+
+.grip.health i {
+  background: #8fe0c8;
+}
+
+.grip.health.low i {
+  background: #ff6a4a;
+}
