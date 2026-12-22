@@ -52,7 +52,7 @@ import {
 } from './farmyard.ts';
 
 import {
-  corner,
+  cornerTower,
   curtain,
   drawbridge,
   gatehouse,
@@ -62,6 +62,20 @@ import {
   well,
 } from './keep.ts';
 
+import {
+  banner,
+  beacon,
+  booth,
+  corner,
+  dugout,
+  floods,
+  portal,
+  scoreboard,
+  stand,
+  turretTower,
+} from './arena.ts';
+
+const SEATS = { lower: 1, upper: 322, crown: 25 };
 const COAT = { wall: 15, second: 226, trim: 71, roof: 320, accent: 4 };
 const DESIGNS: Record<string, Design> = {
   bungalow: bungalow(COAT),
@@ -112,7 +126,7 @@ const DESIGNS: Record<string, Design> = {
   tanks: tanks(COAT),
   powerhouse: powerhouse(COAT),
   silo: silo(COAT),
-  corner: corner(),
+  corner: cornerTower(),
   curtain: curtain(36),
   drawbridge: drawbridge(),
   gatehouse: gatehouse(),
@@ -120,6 +134,18 @@ const DESIGNS: Record<string, Design> = {
   keep: keep(),
   wallStairs: wallStairs(),
   well: well(),
+  stand: stand(SEATS),
+  standGate: stand(SEATS, true),
+  standShort: stand(SEATS, false, 18),
+  standCorner: corner(SEATS),
+  turretTower: turretTower(25),
+  beacon: beacon(),
+  floods: floods(),
+  portal: portal(25),
+  scoreboard: scoreboard(),
+  dugout: dugout(1),
+  booth: booth(1),
+  banner: banner(1),
 };
 
 const base: Brick[] = [];

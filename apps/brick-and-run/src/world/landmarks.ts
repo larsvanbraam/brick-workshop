@@ -2,7 +2,7 @@ import { addRing, addRun } from '@brick-workshop/engine/examples/layout';
 import type { Rotation } from '@brick-workshop/engine';
 import type { Piece } from '@brick-workshop/game/world/houses.ts';
 
-/** Brickami's one-off builds: the stadium's stands, the airport's tower and planes, the harbour. */
+/** Brickami's one-off builds: the stadium's goals, the airport's tower and planes, the harbour. */
 
 function pile() {
   const pieces: Piece[] = [];
@@ -15,34 +15,6 @@ function pile() {
     rotation: Rotation = 0,
   ) => void pieces.push({ partId, color, x, y, z, rotation });
   return { pieces, add };
-}
-
-/** Tiers in a stand, each two studs deep. */
-export const TIERS = 7;
-
-/**
- * A length of stand facing +z, in eights: a wall under the front of each tier, a brick taller than
- * the last, with seats across its top.
- */
-export function buildStand(length: number, seats: readonly number[]): Piece[] {
-  const { pieces, add } = pile();
-  for (let tier = 0; tier < TIERS; tier++) {
-    const z = TIERS * 2 - 1 - tier * 2;
-    for (let course = 0; course <= tier; course++)
-      addRun(add, 'brick', course === tier ? 15 : 71, 'x', 0, course * 3, z, length);
-    for (let x = 0; x < length; x += 8)
-      add('3034', seats[(x / 8 + tier) % seats.length]!, x, (tier + 1) * 3, z - 1, 90);
-  }
-  return pieces;
-}
-
-/** A floodlight on a tall mast. */
-export function buildFloodlight(): Piece[] {
-  const { pieces, add } = pile();
-  for (let i = 0; i < 16; i++) add('3003', i % 5 === 4 ? 15 : 72, 1, i * 3, 1);
-  add('3031', 0, 0, 48, 0);
-  for (const x of [0, 2]) for (const z of [0, 2]) add('3941', 46, x, 49, z);
-  return pieces;
 }
 
 /** A goal: two posts and a bar. */

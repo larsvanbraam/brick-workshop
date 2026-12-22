@@ -136,8 +136,13 @@ export function StreetLights({
         const size = light.kind === 'flood' ? 3 : light.kind === 'glim' ? 0.7 : 1;
         matrix.makeScale(size, size, size).setPosition(sx, light.top * PLATE_HEIGHT, sz);
         rig.bulbs.setMatrixAt(index, matrix);
-        const wide = POOL[light.kind];
-        matrix.makeScale(wide, 1, wide).setPosition(sx, light.foot * PLATE_HEIGHT + 0.08, sz);
+        const pool = light.pool ?? { x: light.x, z: light.z, wide: POOL[light.kind] };
+        matrix.makeScale(pool.wide, 1, pool.wide).setPosition(
+          pool.x - frame / 2,
+          // Over the grass's studs, on the pitch.
+          light.foot * PLATE_HEIGHT + (light.pool ? 0.25 : 0.08),
+          frame / 2 - pool.z,
+        );
         rig.pools.setMatrixAt(index, matrix);
       });
       for (const mesh of [rig.bulbs, rig.pools]) {
@@ -153,6 +158,8 @@ export function StreetLights({
       const shown = MathUtils.smoothstep(SEEN - away, 0, SEEN - FULL);
       shade.setScalar(shown);
       rig.bulbs.setColorAt(index, shade);
+      // Those on the pitch lie over one another.
+      if (light.pool) shade.multiplyScalar(0.16);
       rig.pools.setColorAt(index, shade);
       if (away >= PULL) return;
       const weight = (1 - away / PULL) ** 3;

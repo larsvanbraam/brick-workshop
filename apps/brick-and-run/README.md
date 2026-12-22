@@ -10,6 +10,9 @@ container harbour, a football stadium, an airport and the hotels along the beach
 kind, The Big Brick and the tower with a piece missing among them (`src/world/icons.ts`, `towers.ts`). At Lost on Level
 Three you can drive all the way up to the roof. There is also a farm, a swamp, the Evergreebles, and a mountain one brick high.
 
+The Studium (`src/world/arena.ts`) is a two-tier bowl with a roof all the way round: walk in through any of its four gates and
+up to any seat, or drive in from Bracket Street. The score is always 2x4.
+
 - **Borrow any car** with `E`. If someone was in it, that is trouble.
 - **Test drive.** Vroom & Board, straight ahead of where you start, has supercars, the quickest thing on four
   wheels. The way out is through the glass (`src/world/dealer.ts`). Leaving the lot is trouble.

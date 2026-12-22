@@ -14,15 +14,7 @@ import {
   buildPalm,
   buildSignal,
 } from './buildings.ts';
-import {
-  SHIP,
-  buildCrane,
-  buildFloodlight,
-  buildGoal,
-  buildShip,
-  buildStand,
-  buildTower,
-} from './landmarks.ts';
+import { SHIP, buildCrane, buildGoal, buildShip, buildTower } from './landmarks.ts';
 import { brickamiColumn } from './column.ts';
 import { VENUES } from '../play/trade.ts';
 import { spot } from './coast.ts';
@@ -130,7 +122,7 @@ describe('Brickami', () => {
   it('has its landmarks where they belong, clear of the roads', () => {
     const structures = brickamiStructures(SEED);
     const all = (name: string) => structures.filter(({ id }) => id.startsWith(name));
-    expect(all('stand')).toHaveLength(12);
+    expect(all('stand').length).toBeGreaterThan(30);
     expect(all('terminal')).toHaveLength(7);
     expect(all('airliner')).toHaveLength(2);
     expect(all('crane').length).toBeGreaterThan(2);
@@ -335,8 +327,6 @@ describe('Brickami', () => {
       palm: buildPalm(8),
       lamp: buildLamp(),
       signal: buildSignal(),
-      stand: buildStand(24, [4, 15]),
-      floodlight: buildFloodlight(),
       goal: buildGoal(),
       control: buildTower(),
       airliner: buildAirliner(4),

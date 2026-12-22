@@ -105,10 +105,10 @@ function parking(x: number, z: number): Ground {
   return { biome: 'pavement', paint: bay && ((x % 8) + 8) % 8 === 0 ? 15 : 72 };
 }
 
-/** The Studium's ground: a striped pitch with its lines, and parking round the stands. */
+/** The Studium's ground: a striped pitch with its lines, and tiled squares before the main gates. */
 function stadiumGround(x: number, z: number): Ground {
   const [dx, dz] = [Math.abs(x + 0.5 - STADIUM.x), Math.abs(z + 0.5 - STADIUM.z)];
-  const { halfWidth: w, halfLength: l, margin, stand } = STADIUM;
+  const { halfWidth: w, halfLength: l, margin, bowl } = STADIUM;
   if (dx < w && dz < l) {
     const circle = Math.abs(Math.hypot(dx, dz) - 9) < 0.6;
     const area =
@@ -117,9 +117,15 @@ function stadiumGround(x: number, z: number): Ground {
     if (circle || area || edge) return { biome: 'field', paint: 15 };
     return { biome: 'field', paint: Math.floor((z - STADIUM.z + 200) / 8) % 2 ? 2 : 10 };
   }
-  if (dx < w + margin + stand + 3 && dz < l + margin + stand + 3)
-    return { biome: 'pavement', paint: 72 };
-  return parking(x, z);
+  // A red track round it, and red ways in through the gates.
+  if (dx < w + margin && dz < l + margin) return { biome: 'pavement', paint: 320 };
+  const end = dz - l - margin - bowl;
+  if (dx < 5 || (dz < 5 && end < 0)) return { biome: 'pavement', paint: 320 };
+  if (end < 2) return { biome: 'pavement', paint: 72 };
+  // Cars park to the south, either side of the way in.
+  if (z > STADIUM.z && end > 8 && dx > 22) return parking(x, z);
+  const tile = (Math.floor(dx / 4) + Math.floor(end / 4)) % 2;
+  return { biome: 'pavement', paint: tile ? 19 : 71 };
 }
 
 /** A column of Brickami. */

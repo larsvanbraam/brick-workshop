@@ -79,7 +79,7 @@ export const curtain = (length: number) =>
   });
 
 /** A corner tower under a pointed roof, with a doorway onto the walks to its +x and its +z. */
-export const corner = () =>
+export const cornerTower = () =>
   design(14, 14, 79, SLATE, (add) => {
     const size = 14;
     for (let course = 0; course < 7; course++)

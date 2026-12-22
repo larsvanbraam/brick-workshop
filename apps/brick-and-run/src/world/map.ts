@@ -323,11 +323,12 @@ export const AIRPORT = {
   apron: box(1080, 1526, 1430, 1632),
 } as const;
 
-/** The Studium: the pitch, whose stands stand round it, and the middle of it all. */
+/** The Studium: the pitch, its margin, and the bowl round it (see `arena.ts`). */
 export const STADIUM = (() => {
   const { x, z } = spot((beachStreet(1, 750) + beachStreet(2, 750)) / 2, 750);
-  const [cx, cz] = [Math.round(x), Math.round(z)];
-  return { x: cx, z: cz, halfWidth: 32, halfLength: 50, margin: 4, stand: 14 } as const;
+  // A stud over, which is as much room as the streets either side leave it.
+  const [cx, cz] = [Math.round(x) + 1, Math.round(z)];
+  return { x: cx, z: cz, halfWidth: 32, halfLength: 50, margin: 4, bowl: 24 } as const;
 })();
 
 /** Whether a stud is by the long beach, on the bay's far side. */

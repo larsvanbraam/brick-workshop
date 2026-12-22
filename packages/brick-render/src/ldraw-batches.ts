@@ -513,6 +513,41 @@ const triangleCount = (chunks: Chunks) =>
   (chunks.get('position') ?? []).reduce((sum, points) => sum + points.length / 9, 0);
 
 /**
+ * A flat lid over a part's hollow underside, for the looks that leave its walls and tubes out: two
+ * triangles, so a roof or a bridge seen from under it is not full of holes.
+ */
+function lidOf(underside: Chunks): Chunks {
+  const low = [Infinity, -Infinity, Infinity];
+  const high = [-Infinity, -Infinity, -Infinity];
+  for (const points of underside.get('position') ?? [])
+    for (let i = 0; i < points.length; i += 3) {
+      low[0] = Math.min(low[0], points[i]);
+      high[0] = Math.max(high[0], points[i]);
+      // LDraw's y points down: the open end is where it is largest.
+      high[1] = Math.max(high[1], points[i + 1]);
+      low[2] = Math.min(low[2], points[i + 2]);
+      high[2] = Math.max(high[2], points[i + 2]);
+    }
+  const [x0, x1, y, z0, z1] = [low[0], high[0], high[1], low[2], high[2]];
+  const lid: Chunks = new Map();
+  for (const [name, [first]] of underside) {
+    if (name === 'position') {
+      const corners = [x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0];
+      lid.set(name, [new Float32Array(corners)]);
+    } else if (name === 'normal')
+      lid.set(name, [new Float32Array(Array.from({ length: 6 }, () => [0, 1, 0]).flat())]);
+    else {
+      // Whatever else a vertex carries is the same all over the part.
+      const width = first.length / (underside.get('position')![0].length / 3);
+      const data = new Float32Array(6 * width);
+      for (let i = 0; i < 6; i++) data.set(first.subarray(0, width), i * width);
+      lid.set(name, [data]);
+    }
+  }
+  return lid;
+}
+
+/**
  * The body plus every stud not in `covered`, attribute by attribute. A look further out draws
  * the studs simplified (eight sides, then six) and without their edges, and a detailed body
  * (plants, round bricks) merged into coarser triangles.
@@ -525,7 +560,11 @@ function gather(split: Split, covered: ReadonlySet<string>, kind?: 'faces' | 'li
       : split.body;
   const parts = [body];
   for (const [stud, chunks] of split.studs) {
-    if (covered.has(stud)) continue;
+    if (covered.has(stud)) {
+      const far = sides || covered.has(NO_STUDS);
+      if (far && stud === UNDERSIDE && kind === 'faces') parts.push(lidOf(chunks));
+      continue;
+    }
     // The underside is no stud: it keeps its faces, as it is only left out whole.
     if (!sides || stud === UNDERSIDE) parts.push(chunks);
     else if (kind === 'faces')
