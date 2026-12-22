@@ -89,7 +89,7 @@ import {
   yacht,
 } from './manor.ts';
 import { ESTATE, estateGround } from './estate.ts';
-import { metroEntrance, metroStructures } from './metro.ts';
+import { metroEntrance, metroStructures, railBridge } from './metro.ts';
 import { nearestRoad } from './roads.ts';
 import { POSTS } from './signals.ts';
 
@@ -1001,6 +1001,22 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   civic(lots);
   backwoods(lots);
   estate(seed, lots);
+  // The metro's bridge: nothing else is built under it, or where it goes in.
+  const bridge = railBridge((x, z) => {
+    const { height, water } = brickamiColumn(seed, x, z);
+    return Math.max(height, water) * 3;
+  });
+  for (const { id, bounds } of bridge)
+    lots.add({
+      id,
+      x: bounds.x0,
+      z: bounds.z0,
+      width: bounds.x1 - bounds.x0,
+      depth: bounds.z1 - bounds.z0,
+      height: 0,
+      color: 0,
+      build: () => [],
+    });
   trafficLights(lots);
   stadium(lots);
   airport(seed, lots);
@@ -1011,7 +1027,9 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   lamps(seed, lots);
   palms(seed, lots);
   bridgeTowers(lots);
-  const structures = lots.all.map((lot): Structure => {
+  const reserved = new Set(bridge.map(({ id }) => id));
+  const built = lots.all.filter(({ id }) => !reserved.has(id));
+  const structures = built.map((lot): Structure => {
     const foot = lot.foot ?? CITY_LAYER * 3;
     let pieces: Brick[] | null = null;
     return {
@@ -1037,7 +1055,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
         }))),
     };
   });
-  structures.push(...metroStructures());
+  structures.push(...metroStructures(), ...bridge);
   cache.set(seed, structures);
   return structures;
 }

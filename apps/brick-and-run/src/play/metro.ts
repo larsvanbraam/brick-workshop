@@ -13,6 +13,8 @@ import type { Spot } from './jobs.ts';
 export const TICKET = 10;
 /** What the player gets for stopping a train where the passengers are. */
 export const STOP_PAY = 25;
+/** How fast a train goes over the bridge, in studs a second. */
+export const SCENIC = 21;
 /** How far off its mark a train may stop, in studs. */
 export const CLOSE_ENOUGH = 9;
 

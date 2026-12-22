@@ -20,7 +20,7 @@ import type { Square } from './map.ts';
 import { wildGround } from './wild.ts';
 import { nearestRoad } from './roads.ts';
 import { estateGround } from './estate.ts';
-import { isUnder, underGround } from './under.ts';
+import { cutting, isUnder, underGround } from './under.ts';
 import { signalPaint } from './signals.ts';
 
 /** Brickami's ground, column by column, from the drawn map. */
@@ -161,6 +161,8 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
   let water = 0;
   if (wild && coast >= beach) {
     ({ height, water, biome } = wildGround(seed, x, z, coast));
+    const cut = cutting(x, z, height);
+    if (cut !== height) [height, water, biome] = [cut, 0, 'rock'];
     // Level round the airstrip, for whoever misses it.
     if (near?.road.runway) {
       height = Math.round(CITY_LAYER + (height - CITY_LAYER) * smoothstep(13, 23, off));

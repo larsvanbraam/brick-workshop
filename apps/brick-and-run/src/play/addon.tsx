@@ -58,6 +58,7 @@ import { JUNCTIONS, nearestJunction, wayTo } from '../world/roads.ts';
 import {
   CLOSE_ENOUGH,
   Conductor,
+  SCENIC,
   STOP_PAY,
   middleOfTrain,
   nearestStop,
@@ -727,6 +728,9 @@ export function useRunAddon(host: AddonHost): Addon {
   };
   /** Where the player is held, in the dark, until the ground there has loaded. */
   const arriving = useRef<(Place & { until: number }) | null>(null);
+  /** The train the player drives, on its way between the tunnels and the bridge, and where it was. */
+  const crossing = useRef<{ speed: number; distance: number; from: number } | null>(null);
+  const lastTrain = useRef<Spot | null>(null);
   /** The stop a train was last brought to a halt at, and paid for. */
   const served = useRef<number | null>(null);
   /** Takes up the offer picked at the counter. */
@@ -1136,7 +1140,9 @@ export function useRunAddon(host: AddonHost): Addon {
         minZ: held.z - 1,
         maxZ: held.z + 1,
       });
-      if (ground.length || performance.now() > held.until) {
+      const { x, z } = toWorld(held, frame);
+      const drawn = host.isDrawn(chunkKey(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
+      if ((ground.length && drawn) || performance.now() > held.until) {
         arriving.current = null;
         setDark(false);
         setHops((count) => count + 1);
@@ -1148,7 +1154,43 @@ export function useRunAddon(host: AddonHost): Addon {
     const waiting = vehicle ? null : waitingAt(at);
     if (waiting === null) conductor.forget();
     else conductor.call(waiting);
+    const { current: change } = crossing;
     if (vehicle?.kind === 'metro') {
+      // Between the tunnels and the bridge the train is somewhere else from one moment to the next. It
+      // waits there in the dark until there is something to see.
+      const { train, path } = vehicle.rail!;
+      const last = lastTrain.current;
+      if (last && !change && Math.hypot(last.x - vehicle.x, last.z - vehicle.z) > 200) {
+        crossing.current = {
+          speed: train.speed,
+          distance: train.distance,
+          from: performance.now(),
+        };
+        setDark(true);
+      } else if (change) {
+        const ahead = Math.sign(change.speed) || 1;
+        // What is nearest, and on both sides of the line.
+        const loaded = [0, 26].every((studs) => {
+          const rail = path.pointAt(change.distance + ahead * studs);
+          const { x, z } = toWorld(rail, frame);
+          return [-24, 0, 24].every((side) =>
+            host.isDrawn(chunkKey(Math.floor(x / CHUNK), Math.floor((z + side) / CHUNK))),
+          );
+        });
+        const waited = performance.now() - change.from;
+        const over = (loaded && waited > 600) || waited > 4500;
+        train.distance = change.distance;
+        train.speed = over ? change.speed : 0;
+        if (over) {
+          crossing.current = null;
+          setDark(false);
+          setHops((count) => count + 1);
+        }
+      }
+      // In the open it takes it easy: there is something to see, and it has to be there in time.
+      if (!isUnder(at.z) && !crossing.current)
+        train.speed = Math.max(-SCENIC, Math.min(SCENIC, train.speed));
+      lastTrain.current = { x: vehicle.x, z: vehicle.z };
       const stop = nearestStop(middleOfTrain(vehicle));
       if (Math.abs(speed) > 3) {
         if (stop.off > 40) served.current = null;
@@ -1171,6 +1213,11 @@ export function useRunAddon(host: AddonHost): Addon {
       }
       if (Math.abs(speed) > 3) state.rides = true;
     } else {
+      lastTrain.current = null;
+      if (change) {
+        crossing.current = null;
+        setDark(false);
+      }
       state.rides = false;
       served.current = null;
     }

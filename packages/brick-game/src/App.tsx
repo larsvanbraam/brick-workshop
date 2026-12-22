@@ -380,10 +380,15 @@ function Game({
   );
   /** The ring of chunks past those loaded in full, drawn plainly from afar. */
   const [farStore] = useState(() => new FarStore());
-  const farArrived = useRef<FarMessage[]>([]);
-  const receiveFar = useCallback((chunk: FarMessage) => {
-    farArrived.current.push(chunk);
-  }, []);
+  /** Far looks waiting for their turn, the best one there is of each chunk. */
+  const [farArrived] = useState(() => new Map<string, FarMessage>());
+  const receiveFar = useCallback(
+    (chunk: FarMessage) => {
+      if (chunk.detail === 'ground' && farArrived.get(chunk.key)?.detail === 'bricks') return;
+      farArrived.set(chunk.key, chunk);
+    },
+    [farArrived],
+  );
   /**
    * A far chunk put in the ring, unless the walker has gone on too far for it meanwhile, or the
    * chunk already has the look with its pieces, which a plain one that took longer to arrive
@@ -475,7 +480,7 @@ function Game({
   // The loader lasts as long as the game; it is made before the planning below first runs.
   const loader = useRef<ChunkLoader | null>(null);
   useEffect(() => {
-    // One arrival a frame: a full chunk if one is waiting, else a far one.
+    // A frame takes a full chunk if one is waiting, else a few far ones.
     let frame = requestAnimationFrame(function next() {
       // Not more than a job or two ahead: arrivals wait in their own lists until the index has
       // caught up.
@@ -483,8 +488,16 @@ function Game({
         const chunk = arrived.current.shift();
         if (chunk) addChunk(chunk);
         else {
-          const far = farArrived.current.shift();
-          if (far) addFar(far);
+          // A few of these at once: on a fast ride whole rows of them come in together. Those the
+          // walker has left behind meanwhile take no turn.
+          let turns = 3;
+          for (const [key, far] of farArrived) {
+            farArrived.delete(key);
+            const [cx, cz] = centreRef.current;
+            if (chunkDistance(key, cx, cz) > farDrop(distanceRef.current)) continue;
+            addFar(far);
+            if (--turns <= 0) break;
+          }
         }
       }
       const deadline = performance.now() + 2.5;
@@ -496,7 +509,7 @@ function Game({
       frame = requestAnimationFrame(next);
     });
     return () => cancelAnimationFrame(frame);
-  }, [addChunk, addFar]);
+  }, [addChunk, addFar, farArrived]);
   useEffect(() => {
     const created = new ChunkLoader(seed, receive, receiveFar, game().createWorker);
     // Only the edits to the chunk asked for: what was put down in it and taken off it.
@@ -535,8 +548,14 @@ function Game({
       for (const key of farUnload) next.delete(key);
       farStore.set(next);
     }
-    loader.current.want(request, farRequest, bricksRequest);
-  }, [centre, distance, dropChunk, farStore]);
+    // What has been built and only waits to be put in is not asked for again.
+    const waiting = new Set(arrived.current.map(({ key }) => key));
+    loader.current.want(
+      request.filter((key) => !waiting.has(key)),
+      farRequest.filter((key) => !farArrived.has(key)),
+      bricksRequest.filter((key) => farArrived.get(key)?.detail !== 'bricks'),
+    );
+  }, [centre, distance, dropChunk, farStore, farArrived]);
   const onChunk = useCallback((cx: number, cz: number) => setCentre([cx, cz]), []);
   /** The chunks that must be there before the game starts: those round the start. */
   const startChunks = useMemo(
@@ -894,6 +913,9 @@ function Game({
     (box) => index.near({ ...box, minY: 0, maxY: 0 }),
     [index],
   );
+  /** Whether a chunk is drawn in full, which the scene knows. */
+  const drawnRef = useRef<(chunk: string) => boolean>(() => false);
+  const isDrawn = useCallback((chunk: string) => drawnRef.current(chunk), []);
   const place = useCallback<AddonHost['place']>((bricks) => commitRef.current([], bricks), []);
   const smash = useCallback<AddonHost['smash']>(
     (box, breakable) => {
@@ -918,6 +940,7 @@ function Game({
     moveTo,
     smash,
     piecesIn,
+    isDrawn,
     place,
     playing: live,
     locale,
@@ -1450,6 +1473,7 @@ function Game({
         <GameScene
           startChunks={startChunks}
           onFirstView={onFirstView}
+          drawn={drawnRef}
           chunks={chunks}
           farChunks={farStore}
           bricks={index.bricks}

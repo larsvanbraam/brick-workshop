@@ -1,6 +1,7 @@
 import { traceTrack } from '@brick-workshop/engine';
-import type { Brick, TrackPath } from '@brick-workshop/engine';
+import type { Brick } from '@brick-workshop/engine';
 import { layTrack } from '@brick-workshop/engine/examples/layout';
+import type { RailPath } from '@brick-workshop/vehicles/rail';
 import type { Biome } from '@brick-workshop/game/world/terrain.ts';
 
 /**
@@ -8,6 +9,9 @@ import type { Biome } from '@brick-workshop/game/world/terrain.ts';
  * really under it: they lie far south of the map, one loop with the stations on its two long sides,
  * and the stairs in the street lead there. In world studs; a train going forward runs west to east
  * along the north side (+x) and back along the south side.
+ *
+ * Between two stops it comes up: there the path carries on over the city, by the bridge in
+ * `viaduct.ts`, and then goes on underground where it left off.
  */
 
 /** Everything south of this is underground. */
@@ -34,17 +38,39 @@ export const HALF = 36;
 /** The way out in the back wall: half its width, and how far its stairs go. */
 export const EXIT = { half: 3, deep: 10 } as const;
 
-let built: { bricks: Brick[]; path: TrackPath } | null = null;
-/** The track's pieces and the path along them. Worked out once. */
+/** Where the line runs in the open: its middle, where it comes up and goes down, and its deck. */
+export const DECK = 15;
+export const RAILS = { z: 328, from: 1404, to: 780 } as const;
+/**
+ * The cutting into the mountain it comes out of: from where the deck meets the slope to the end of it,
+ * with a lid from `lid` on, `roof` layers up.
+ */
+export const TUNNEL = { x0: 1364, lid: 1380, x1: 1410, roof: 26 } as const;
+const OPEN = RAILS.from - RAILS.to;
+/** The stop the train comes up after, and how far along the loop it does. */
+const COMES_UP = 2;
+const LEAVES = SPACING * (COMES_UP + 1);
+
+/** How high the mountain is where the line is cut into it, or low enough to pass under the deck. */
+export function cutting(x: number, z: number, height: number) {
+  if (x >= TUNNEL.x1 || Math.abs(z + 0.5 - RAILS.z) > EDGE + 3) return height;
+  if (x < TUNNEL.x0) return Math.min(height, DECK - 2);
+  return Math.abs(z + 0.5 - RAILS.z) < EDGE + 1 ? DECK : height;
+}
+
+let built: { bricks: Brick[]; open: Brick[]; path: RailPath } | null = null;
+/** The track's pieces, below and in the open, and the path along them all. Worked out once. */
 export function metroLine() {
   if (built) return built;
   const bricks: Brick[] = [];
+  const open: Brick[] = [];
   const side = 'S'.repeat(SIDE / 16);
-  layTrack(
+  const into =
+    (list: Brick[], name: string): Parameters<typeof layTrack>[0] =>
     (partId, color, x, y, z, rotation = 0, options) => {
       const yaw = options?.yaw;
-      bricks.push({
-        id: `rail-${bricks.length}`,
+      list.push({
+        id: `${name}${list.length}`,
         partId,
         color,
         x,
@@ -53,15 +79,37 @@ export function metroLine() {
         rotation,
         ...(yaw ? { yaw } : {}),
       });
-    },
+    };
+  layTrack(
+    into(bricks, 'rail-'),
     72,
     // A plate over the bed, whose tiles go under it.
     { x: WEST, z: NORTH, y: BED * 3 + 1, angle: 0 },
     `${side}${'R'.repeat(8)}${side}${'R'.repeat(8)}`,
   );
-  built = { bricks, path: traceTrack({ bricks }) };
+  layTrack(
+    into(open, 'rail-open'),
+    72,
+    { x: RAILS.from, z: RAILS.z, y: DECK * 3 + 1, angle: 180 },
+    'S'.repeat(OPEN / 16),
+  );
+  const loop = traceTrack({ bricks });
+  const path: RailPath = {
+    length: loop.length + OPEN,
+    closed: true,
+    pointAt(distance) {
+      const at = ((distance % path.length) + path.length) % path.length;
+      if (at < LEAVES) return loop.pointAt(at);
+      if (at >= LEAVES + OPEN) return loop.pointAt(at - OPEN);
+      return { x: RAILS.from - (at - LEAVES), y: DECK * 3 + 1, z: RAILS.z, angle: 180 };
+    },
+  };
+  built = { bricks, open, path };
   return built;
 }
+
+/** A distance along the loop, with the stretch in the open counted in. */
+const overall = (loop: number) => (loop < LEAVES ? loop : loop + OPEN);
 
 /** A stop's middle on the track, which way its platform lies, and how far along the line it is. */
 export interface Stop {
@@ -78,7 +126,7 @@ export const STOPS: readonly Stop[] = Array.from({ length: STOP_COUNT }, (_, i):
     x: north ? WEST + along : EAST - along,
     z: north ? NORTH : SOUTH,
     out: north ? -1 : 1,
-    distance: north ? along : SIDE + Math.PI * RADIUS + along,
+    distance: overall(north ? along : SIDE + Math.PI * RADIUS + along),
   };
 });
 
@@ -136,9 +184,10 @@ export function underGround(x: number, z: number): UnderGround {
 /** How far along the line a spot underground is, near enough. */
 export function alongLine(x: number, z: number) {
   const middle = (NORTH + SOUTH) / 2;
-  if (x > EAST) return SIDE + Math.atan2(x - EAST, middle - z) * RADIUS;
-  if (x < WEST) return SIDE * 2 + Math.PI * RADIUS + Math.atan2(WEST - x, z - middle) * RADIUS;
-  return z < middle ? x - WEST : SIDE + Math.PI * RADIUS + (EAST - x);
+  if (x > EAST) return overall(SIDE + Math.atan2(x - EAST, middle - z) * RADIUS);
+  if (x < WEST)
+    return overall(SIDE * 2 + Math.PI * RADIUS + Math.atan2(WEST - x, z - middle) * RADIUS);
+  return overall(z < middle ? x - WEST : SIDE + Math.PI * RADIUS + (EAST - x));
 }
 
 /** Which two stops a distance along the line lies between, and how far from the one to the other. */

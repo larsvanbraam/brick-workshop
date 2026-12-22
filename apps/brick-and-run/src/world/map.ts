@@ -11,7 +11,7 @@ import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import { ESTATE } from './estate.ts';
 import { METRO_TRAIN } from '@brick-workshop/vehicles/metro-model';
-import { STOPS, metroLine } from './under.ts';
+import { RAILS, STOPS, metroLine } from './under.ts';
 import { FOREST_ROAD, SUMMIT, SUMMIT_ROAD } from './wild.ts';
 import { BEACH_SIDE, shoresAt, sketch, spot } from './coast.ts';
 
@@ -444,6 +444,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: 'North Key', ...spot(850, 270), icon: '🏝️' },
   { name: 'Loop Key', ...spot(842, 960), icon: '🏝️' },
   { name: 'Bricksby Manor', x: ESTATE.middle, z: 1484, icon: '🏰' },
+  { name: 'The Rail Deal', x: 1130, z: RAILS.z, icon: '🌉' },
   { name: 'The Big Brick', ...spot(beachStreet(1, 500), 500), icon: '🧱' },
   { name: 'The Missing Piece', ...polar(RINGS[2], 168), icon: '🕳️' },
   { name: 'Loose Fit Tower', ...polar(RINGS[3], 188), icon: '🏗️' },

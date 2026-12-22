@@ -132,6 +132,8 @@ export interface GameSceneProps {
   startChunks?: readonly string[];
   /** Called once the first chunks are drawn in full and the minifigure is on show. */
   onFirstView?: () => void;
+  /** Filled with a way to ask whether a chunk is on the screen in full yet. */
+  drawn?: { current: (chunk: string) => boolean };
   /** What the game adds: its own scene, people and outfit for the minifigure (see `Addon`). */
   addon?: Addon;
 }
@@ -163,6 +165,10 @@ export function GameScene(props: GameSceneProps) {
   const [drawings] = useState(() => new Map<string, ChunkDrawing>());
   // Which chunks are built and drawn in full, so their far look can give way.
   const [shown] = useState(() => new ShownChunks());
+  const { drawn } = props;
+  useEffect(() => {
+    if (drawn) drawn.current = (chunk) => shown.getSnapshot().has(chunk);
+  }, [drawn, shown]);
   // The debug window's batch figures, summed over every chunk's batch.
   const [summed] = useState(() => ({ current: new SummedBatches(drawings) }));
   const ownProbe = useRef<WalkProbe | null>(null);

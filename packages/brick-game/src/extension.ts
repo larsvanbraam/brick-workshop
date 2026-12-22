@@ -52,6 +52,8 @@ export interface AddonHost {
    * next loaded, unless the add-on's `standing` gives them again.
    */
   place: (bricks: readonly Brick[]) => void;
+  /** Whether a chunk, by its key, is on the screen in full: a while after it is there to walk on. */
+  isDrawn: (chunk: string) => boolean;
   playing: boolean;
   locale: Locale;
   /** What the add-on kept in the save game being resumed (see `Addon.save`), if any. */

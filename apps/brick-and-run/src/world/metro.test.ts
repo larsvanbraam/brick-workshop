@@ -21,7 +21,7 @@ import { metroEntrance } from './metro.ts';
 import { locate } from './minimap.ts';
 import { nearestRoad } from './roads.ts';
 import { brickamiStructures } from './structures.ts';
-import { PLATFORM, STOPS, alongLine, isUnder, metroLine } from './under.ts';
+import { DECK, PLATFORM, RAILS, STOPS, alongLine, isUnder, metroLine } from './under.ts';
 
 const SEED = 7;
 vi.setConfig({ testTimeout: 30_000 });
@@ -43,6 +43,7 @@ describe('the metro line', () => {
   it('runs on a level bed all the way, with room for the train', () => {
     for (let along = 0; along < path.length; along += 3) {
       const { x, z, angle } = path.pointAt(along);
+      if (!isUnder(z)) continue;
       const turn = (angle * Math.PI) / 180;
       for (const side of [-3.5, 0, 3.5])
         expect(column(x - Math.sin(turn) * side, z + Math.cos(turn) * side).height).toBe(2);
@@ -60,6 +61,7 @@ describe('the metro line', () => {
       roofs.some(({ bounds: b }) => x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1);
     for (let along = 0; along < path.length; along += 5) {
       const { x, z, angle } = path.pointAt(along);
+      if (!isUnder(z)) continue;
       const turn = (angle * Math.PI) / 180;
       for (const side of [-4.5, 0, 4.5])
         expect(covered(x - Math.sin(turn) * side, z + Math.cos(turn) * side), `${along}`).toBe(
@@ -80,6 +82,67 @@ describe('the metro line', () => {
       expect(at.x).toBeCloseTo((square.x0 + square.x1) / 2, 0);
     });
     expect(locate(500, 900)).toEqual({ x: 500, z: 900 });
+  });
+});
+
+describe('the metro bridge', () => {
+  const { path } = metroLine();
+  const open: { x: number; z: number }[] = [];
+  for (let along = 0; along < path.length; along += 2) {
+    const at = path.pointAt(along);
+    if (!isUnder(at.z)) open.push(at);
+  }
+
+  it('carries the line over the bay, between two stops', () => {
+    expect(open.length * 2).toBeGreaterThan(550);
+    const wet = open.filter(({ x, z }) => column(x, z).water > 0);
+    expect(wet.length * 2).toBeGreaterThan(200);
+    expect(studsTo(STOPS[2]!.distance, 3)).toBeCloseTo(224 + 624, 0);
+  });
+
+  it('has a deck or rock under all of it, and nothing in the way of the train', () => {
+    const near = brickamiStructures(SEED).filter(
+      ({ id, bounds: b }) =>
+        !id.startsWith('rail-open') && b.z0 < RAILS.z + 12 && b.z1 > RAILS.z - 12,
+    );
+    const pieces = near.flatMap((structure) =>
+      structure.pieces().map((piece) => ({ id: piece.id, ...getWorldBounds(piece) })),
+    );
+    for (const { x } of open) {
+      const ground = column(x, RAILS.z).height;
+      const held =
+        ground === DECK ||
+        pieces.some(
+          (b) =>
+            b.minX <= x &&
+            b.maxX >= x &&
+            b.minZ < RAILS.z &&
+            b.maxZ > RAILS.z &&
+            b.maxY === DECK * 3,
+        );
+      expect(held, `${x}`).toBe(true);
+      expect(ground, `${x}`).toBeLessThanOrEqual(DECK);
+    }
+    const from = Math.min(...open.map(({ x }) => x));
+    const to = Math.max(...open.map(({ x }) => x));
+    const hits = pieces.filter(
+      (b) =>
+        b.maxX > from + 1 &&
+        b.minX < to &&
+        b.maxZ > RAILS.z - 4 &&
+        b.minZ < RAILS.z + 4 &&
+        b.minY < DECK * 3 + 30 &&
+        b.maxY > DECK * 3 + 1,
+    );
+    expect(hits.slice(0, 4)).toEqual([]);
+  });
+
+  it('leaves the roads under it clear', () => {
+    for (const { id, bounds } of brickamiStructures(SEED))
+      if (id.startsWith('rail-pier'))
+        for (const x of [bounds.x0, bounds.x1])
+          for (const z of [bounds.z0, bounds.z1])
+            expect(nearestRoad(x, z)?.distance ?? 99, id).toBeGreaterThan(9);
   });
 });
 

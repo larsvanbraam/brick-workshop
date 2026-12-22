@@ -198,7 +198,13 @@ export function carPoses(path: RailPath, spec: RailSpec, train: RailTrain): CarP
       const point = path.pointAt(train.distance - offset + along);
       return { x: point.x, y: point.y * PLATE, z: point.z, yaw: yawOf(point.angle) };
     };
-    const [a, b] = [at(rear), at(front)];
+    const b = at(front);
+    let a = at(rear);
+    // Where a line breaks off to go on somewhere else, a car is wholly on the side its front is on.
+    if (Math.hypot(b.x - a.x, b.z - a.z) > (front - rear) * 2) {
+      const back = front - rear;
+      a = { ...b, x: b.x + Math.sin(b.yaw) * back, z: b.z + Math.cos(b.yaw) * back };
+    }
     // The body faces from the rear pivot to the front one, and sits that far behind the front pivot.
     const [dx, dz] = [b.x - a.x, b.z - a.z];
     const span = Math.hypot(dx, dz);

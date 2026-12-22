@@ -1,11 +1,13 @@
 import { getWorldBounds, trackEnds } from '@brick-workshop/engine';
 import { addRun } from '@brick-workshop/engine/examples/layout';
+import type { Brick } from '@brick-workshop/engine';
 import type { Piece } from '@brick-workshop/game/world/houses.ts';
 import type { Structure } from '@brick-workshop/game/world/terrain.ts';
 import type { Design } from './homes.ts';
 import { WIDE, floor, pile } from './icons.ts';
 import type { Add } from './icons.ts';
 import { METRO_STOPS, STAIRS } from './map.ts';
+import { hall, tunnelMouth, viaduct } from './viaduct.ts';
 import { BACK, EDGE, EXIT, HALF, PLATFORM, STOPS, metroLine } from './under.ts';
 
 /** What is built for the Brickami Metro: the ways in on the street, and the stations and tunnels. */
@@ -224,8 +226,9 @@ function station(index: number): Structure[] {
 
 /** The track, the roofs over the tunnels and a lamp every so often. */
 function tunnels(): Structure[] {
-  const { bricks, path } = metroLine();
-  return bricks.flatMap((brick, index): Structure[] => {
+  const { bricks, open } = metroLine();
+  return [...bricks, ...open].flatMap((brick, index): Structure[] => {
+    const below = index < bricks.length;
     const bounds = getWorldBounds(brick);
     const box = {
       x0: Math.floor(bounds.minX + 0.01),
@@ -250,7 +253,7 @@ function tunnels(): Structure[] {
       },
     ];
     const straight = box.x1 - box.x0 === 16 && box.z1 - box.z0 === 8;
-    if (straight) {
+    if (straight && below) {
       const middle = (box.z0 + box.z1) / 2;
       out.push(
         part(
@@ -271,8 +274,8 @@ function tunnels(): Structure[] {
         ),
       );
     }
-    if (index % 2 === 0) {
-      const at = path.pointAt(((index + 0.5) / bricks.length) * path.length);
+    if (index % 2 === 0 && below) {
+      const at = middleOfTrack(brick);
       const [x, z] = [Math.floor(at.x), Math.floor(at.z)];
       out.push(
         part(
@@ -286,6 +289,18 @@ function tunnels(): Structure[] {
     return out;
   });
 }
+
+/** The middle of a track section, between its two ends. */
+function middleOfTrack(brick: Brick) {
+  const [a, b] = trackEnds(brick);
+  return { x: (a!.x + b!.x) / 2, z: (a!.z + b!.z) / 2 };
+}
+
+/** The bridge, the tunnel it comes out of and the hall it goes into. */
+export const railBridge = (ground: (x: number, z: number) => number): Structure[] =>
+  [...viaduct(ground), ...tunnelMouth(), hall()].map(({ id, box, color, block, draw }) =>
+    part(id, box, color, draw, block),
+  );
 
 /** Over each bend: plates across it, as far as its walls. */
 function bends(): Structure[] {
