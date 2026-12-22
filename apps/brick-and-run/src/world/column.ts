@@ -18,7 +18,7 @@ import {
 } from './map.ts';
 import type { Square } from './map.ts';
 import { castleGround } from './castle.ts';
-import { ROUNDS, STANDS } from './airside.ts';
+import { AIRFIELD, ROUNDS, STANDS, offAirfield } from './airside.ts';
 import { wildGround } from './wild.ts';
 import { nearestRoad } from './roads.ts';
 import { estateGround } from './estate.ts';
@@ -205,6 +205,13 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
     if (near?.road.runway) {
       height = Math.round(CITY_LAYER + (height - CITY_LAYER) * smoothstep(13, 23, off));
       if (off < 16) [biome, water] = ['meadow', 0];
+    }
+    const outside = offAirfield(x, z);
+    if (outside < 14) {
+      height = Math.round(CITY_LAYER + (height - CITY_LAYER) * smoothstep(2, 14, outside));
+      if (outside < 3) [biome, water] = ['meadow', 0];
+      // A yellow line along the runway, to stop at.
+      if (!outside) [biome, paint] = ['pavement', z === AIRFIELD.z0 + 4 ? 14 : 71];
     }
   }
   if (district === 'swamp' && coast >= beach) {

@@ -46,16 +46,19 @@ import {
   cones,
   crates,
   freighter,
+  fuelPump,
+  hut,
   jet,
   jetBridge,
   propPlane,
+  shed,
   stairTruck,
   tanker,
   trailer,
   tug,
   windsock,
 } from './hangar.ts';
-import { STANDS, STAND_Z } from './airside.ts';
+import { AIRFIELD, STANDS, STAND_Z } from './airside.ts';
 import { HOSPITAL, STATION, buildHospital, buildStation } from './civic.ts';
 import { TOWERS } from './towers.ts';
 import { ICONS, buildGlass, glassHeight } from './icons.ts';
@@ -779,6 +782,23 @@ function airport(seed: number, lots: Lots) {
   for (const x of [330, 470, 640]) put(windsock(), x, 2168);
 }
 
+/** Snap Field: two sheds, somebody's hut, a pump and two planes with nowhere to be. */
+function snapField(lots: Lots) {
+  const { x0, x1, z0, z1 } = AIRFIELD;
+  let index = 0;
+  const put = ({ color, build, ...size }: Drawn, x: number, z: number, quarters = 0) =>
+    lots.add(landmark(`airfield${index++}`, { x, z }, size, color, build, { quarters }));
+  // Everything looks out at the runway.
+  put(shed(320), x0 + 4, z1 - 19, 2);
+  put(shed(2), x0 + 32, z1 - 19, 2);
+  put(hut(), x0 + 62, z1 - 11, 2);
+  put(fuelPump(), x0 + 80, z1 - 8, 2);
+  put(propPlane(4, 15), x0 + 60, z0 + 6);
+  put(propPlane(27, 14), x1 - 21, z0 + 6);
+  put(crates([70, 2]), x0 + 88, z1 - 14);
+  put(windsock(), x0 + 1, z0 + 6);
+}
+
 /** The harbour: a container ship alongside the quay, and a row of gantry cranes. */
 function harbour(seed: number, lots: Lots) {
   const quay = spot(664, 1545);
@@ -1317,6 +1337,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   trafficLights(lots);
   stadium(lots);
   airport(seed, lots);
+  snapField(lots);
   icons(seed, lots);
   streetFronts(seed, lots);
   harbour(seed, lots);

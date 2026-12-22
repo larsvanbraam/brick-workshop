@@ -538,6 +538,8 @@ const PARKED: readonly VehicleSpawn[] = [
     ...middleOf(AIRPORT.helipads[1]!),
     heading: 'south',
   },
+  // At the start of Snap Field's runway, with all of it ahead.
+  { id: 'airplane2', kind: 'airplane', x: 1778, z: 125, heading: 'west' },
   { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'west' },
   ...FANCY_CARS,
 ];
