@@ -171,3 +171,10 @@ export function towards(at: number, goal: number): number {
   }
   return best;
 }
+
+/** Every junction on the shortest way from one to another, both included. */
+export function wayTo(from: number, goal: number): number[] {
+  const way = [from];
+  while (way.at(-1) !== goal && way.length < JUNCTIONS.length) way.push(towards(way.at(-1)!, goal));
+  return way;
+}

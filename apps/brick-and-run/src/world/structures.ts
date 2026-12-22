@@ -69,6 +69,7 @@ import {
 } from './map.ts';
 import type { District, Square } from './map.ts';
 import { JOBS, LOST_BRICKS } from '../play/jobs.ts';
+import { STORY } from '../play/story.ts';
 import { STASH } from '../play/stash.ts';
 import { CLEARINGS } from './wild.ts';
 import {
@@ -175,7 +176,13 @@ const overlaps = (a: Placed, b: Placed, gap: number) =>
   b.z < a.z + a.depth + gap;
 
 /** Where someone waits with a job, or something lies to be found: nothing is built on top of them. */
-const KEPT_CLEAR = [...JOBS.map((job) => job.giver), ...LOST_BRICKS, ...STASH];
+const KEPT_CLEAR = [...JOBS, ...STORY]
+  .map((job): { x: number; z: number } => job.giver)
+  .concat(
+    LOST_BRICKS,
+    STASH,
+    STORY.flatMap(({ steps }) => steps.filter(({ kind }) => kind === 'hold')),
+  );
 
 /** Placed footprints by cell, so a new one only checks those near it. */
 class Lots {

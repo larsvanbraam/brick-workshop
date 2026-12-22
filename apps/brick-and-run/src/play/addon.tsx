@@ -21,6 +21,7 @@ import {
   PAINT_SHOPS,
   HOSPITALS,
   STATIONS,
+  HENCHMAN,
   forecourt,
   nearestSquare,
 } from '../world/map.ts';
@@ -33,11 +34,10 @@ import {
   begin,
   giverId,
   isCab,
-  jobById,
   nextFare,
   setsOffAlarm,
 } from './jobs.ts';
-import type { Fare, Job, Progress, Spot, Step } from './jobs.ts';
+import type { Fare, Job, Lead, Outcome, Progress, Spot, Step } from './jobs.ts';
 import { Arsenal } from './Arsenal.tsx';
 import { BLUEPRINTS, Buildings, MOST_KEPT, POCKETS, lotFor, salvage } from './build.ts';
 import { brickamiStructuresIn } from '../world/structures.ts';
@@ -52,6 +52,8 @@ import { Debris, Rubble } from './Debris.tsx';
 import { Fallen, TOPPLES, Toppled } from './Toppled.tsx';
 import { Pilots, SIGHT } from './pilots.ts';
 import type { PilotEvents } from './pilots.ts';
+import { FINALE, MANOR, STORY, jobById, jobsOpen } from './story.ts';
+import { JUNCTIONS, nearestJunction, wayTo } from '../world/roads.ts';
 import { Skyline } from './Skyline.tsx';
 import { StreetLights } from './StreetLights.tsx';
 import {
@@ -185,7 +187,11 @@ export function useRunAddon(host: AddonHost): Addon {
     health: 1,
     till: 0,
     no: '',
+    meter: 0,
   });
+  /** Where the car a job is about is, for the map, and which of a job's guards are in pieces. */
+  const [quarry, setQuarry] = useState<Spot | null>(null);
+  const [beaten, setBeaten] = useState<ReadonlySet<string>>(() => new Set());
   const [card, setCard] = useState<Card | null>(null);
   /** Where everyone about stands, in scene units, as the scene last put them. */
   const [positions] = useState(() => new Map<string, { x: number; y: number; z: number }>());
@@ -216,8 +222,13 @@ export function useRunAddon(host: AddonHost): Addon {
     heat: calm() as Heat,
     health: whole(),
     fare: null as Fare | null,
+    /** Which of the step's guards are in pieces. */
+    beaten: new Set() as ReadonlySet<string>,
   });
-  const events = useRef({ onBump: (..._bump: Parameters<PilotEvents['onBump']>) => {} });
+  const events = useRef({
+    onBump: (..._bump: Parameters<PilotEvents['onBump']>) => {},
+    onRam: (_prey: Vehicle, _by: Vehicle) => {},
+  });
   const [pilots] = useState(
     () =>
       new Pilots({
@@ -229,6 +240,7 @@ export function useRunAddon(host: AddonHost): Addon {
         events: {
           onBump: (...bump) => events.current.onBump(...bump),
           onFresh: ({ id }) => damage.mend(id),
+          onRam: (prey, by) => events.current.onRam(prey, by),
         },
       }),
   );
@@ -268,7 +280,7 @@ export function useRunAddon(host: AddonHost): Addon {
   const show = useCallback((next: Card) => setCard(next), []);
   useEffect(() => {
     if (!card) return;
-    const timer = setTimeout(() => setCard(null), 4200);
+    const timer = setTimeout(() => setCard(null), Math.max(4200, card.text.length * 65));
     return () => clearTimeout(timer);
   }, [card]);
   // In development, the console can stir things up: `brickAndRun.live.current.heat.points = 9`.
@@ -301,10 +313,23 @@ export function useRunAddon(host: AddonHost): Addon {
       },
     });
   }, [pilots, vehicles, probe, damage, positions, host.clock]);
-  const setJob = useCallback((next: Active | null) => {
-    live.current.active = next;
-    setActive(next);
-  }, []);
+  const setJob = useCallback(
+    (next: Active | null) => {
+      live.current.active = next;
+      setActive(next);
+      live.current.beaten = new Set();
+      setBeaten(live.current.beaten);
+      setQuarry(null);
+      if (!next) return pilots.dismiss();
+      const { steps } = next.job;
+      const now = steps[next.progress.step]!;
+      // Whoever the next step is about is already waiting there when the player drives up.
+      const about = now.car ? now : steps[next.progress.step + 1];
+      if (!pilots.part('actor0') || now.car) stage(pilots, vehicles, about, about !== now);
+      if (now.call) show({ title: now.call[0], text: `“${now.call[1]}”`, tone: 'good' });
+    },
+    [pilots, vehicles, show],
+  );
   const trouble = useCallback((kind: Parameters<typeof cause>[1]) => {
     const before = heatLevel(live.current.heat);
     live.current.heat = cause(live.current.heat, kind);
@@ -326,6 +351,12 @@ export function useRunAddon(host: AddonHost): Addon {
 
   useEffect(() => {
     let quiet = 0;
+    events.current.onRam = (prey, by) => {
+      hurt(prey, 0.075);
+      const at = { x: (prey.x + by.x) / 2, y: prey.y, z: (prey.z + by.z) / 2 };
+      rubble.burst(at, [prey.paint ?? 71, 71, 0], { x: 0, z: 0 }, 0.5);
+      chime('clang');
+    };
     events.current.onBump = (vehicle, at, closing, by, fault) => {
       // Whoever does the ramming comes off a little better.
       hurt(vehicle, knockDamage(closing));
@@ -335,6 +366,12 @@ export function useRunAddon(host: AddonHost): Addon {
       rubble.burst({ ...at, y: vehicle.y }, bits.slice(0, count), { x: 0, z: 0 }, 0.6);
       chime('clang');
       const now = performance.now();
+      if (vehicle.id.startsWith('actor')) {
+        // Cars in a job are there to be rammed: a few good ones do it, and nobody calls it in.
+        const wanted = live.current.active?.job.steps[live.current.active.progress.step];
+        if (fault && !(wanted?.kind === 'guard' && vehicle.id === 'actor0')) hurt(vehicle, 0.2);
+        return;
+      }
       if (!fault || now < quiet) return;
       quiet = now + 1200;
       trouble(vehicle.beacon ? 'bumpSeparator' : 'bump');
@@ -818,6 +855,11 @@ export function useRunAddon(host: AddonHost): Addon {
       const push = { x: by.velocityX * 0.7, z: by.velocityZ * 0.7 };
       rubble.burst(at, [14, 14, 14, 4, 4, 1, 1, 70], push);
       chime('place');
+      if (id.startsWith(GUARD)) {
+        live.current.beaten = new Set(live.current.beaten).add(id);
+        setBeaten(live.current.beaten);
+        return;
+      }
       // A blast speaks for itself.
       if (!by.velocityX && !by.velocityZ) return;
       trouble('bump');
@@ -830,11 +872,11 @@ export function useRunAddon(host: AddonHost): Addon {
   const crossUntil = useRef(0);
   /** Somebody takes a blow, and minds. */
   const onHurt = useCallback(
-    (_id: string, at: { x: number; y: number; z: number }, by: Hazard) => {
+    (id: string, at: { x: number; y: number; z: number }, by: Hazard) => {
       rubble.burst(at, [14, 4], { x: by.velocityX * 0.5, z: by.velocityZ * 0.5 }, 0.35);
       chime('place');
       const now = performance.now();
-      if (now < crossUntil.current) return;
+      if (id.startsWith(GUARD) || now < crossUntil.current) return;
       crossUntil.current = now + 5000;
       trouble('bump');
       const line = CROSS[Math.floor(Math.random() * CROSS.length)]!;
@@ -926,7 +968,13 @@ export function useRunAddon(host: AddonHost): Addon {
       const next = advance(
         job.job,
         job.progress,
-        { ...at, driving: vehicle !== null, heat: pilots.wanted },
+        {
+          ...at,
+          driving: vehicle !== null,
+          heat: pilots.wanted,
+          lead: job.job.steps[job.progress.step]!.car ? leadOf(pilots, damage, frame) : null,
+          beaten: state.beaten.size,
+        },
         delta,
       );
       if (next.outcome === 'going') job.progress = next.progress;
@@ -936,11 +984,12 @@ export function useRunAddon(host: AddonHost): Addon {
         chime('pick');
         if (job.job.id === 'fare' && state.fare)
           show({ title: 'Passenger aboard', text: `“${state.fare.line}”`, tone: 'good' });
-      } else if (next.outcome === 'late') {
+      } else if (next.outcome === 'done') finish(job, at);
+      else {
         setJob(null);
         chime('place');
-        show({ title: 'Too slow!', text: 'Somebody rebuilt it without you.', tone: 'bad' });
-      } else finish(job, at);
+        show({ ...FAILED[next.outcome], tone: 'bad' });
+      }
     }
 
     // What is drawn up goes a step ahead of the player, wherever they look.
@@ -1035,6 +1084,13 @@ export function useRunAddon(host: AddonHost): Addon {
         });
       });
 
+    // The map follows whoever is followed, in steps.
+    const lead = state.active?.job.steps[state.active.progress.step]?.car
+      ? leadOf(pilots, damage, frame)
+      : null;
+    if (lead && !lead.gone)
+      setQuarry((now) => (now && Math.hypot(now.x - lead.x, now.z - lead.z) < 12 ? now : lead));
+
     const next = {
       level: heatLevel(state.heat),
       held: Math.round((state.heat.held / SEPARATE_SECONDS) * 10) / 10,
@@ -1042,6 +1098,7 @@ export function useRunAddon(host: AddonHost): Addon {
       left: state.active?.progress.left == null ? null : Math.ceil(state.active.progress.left),
       wear: vehicle ? Math.round(damage.level(vehicle.id) * 20) / 20 : 0,
       health: Math.ceil(state.health.left * 20) / 20,
+      meter: Math.round((state.active?.progress.meter ?? 0) * 40) / 40,
       no: planned.current
         ? planned.current.afford
           ? (planned.current.lot.no ?? '')
@@ -1059,6 +1116,7 @@ export function useRunAddon(host: AddonHost): Addon {
       now.burning === next.burning &&
       now.health === next.health &&
       now.till === next.till &&
+      now.meter === next.meter &&
       now.no === next.no
         ? now
         : next,
@@ -1083,8 +1141,25 @@ export function useRunAddon(host: AddonHost): Addon {
     live.current.done = new Set(live.current.done).add(job.id);
     setDone(live.current.done);
     setJob(null);
+    if (job.id === FINALE) {
+      live.current.owned = new Set(live.current.owned).add(MANOR);
+      setOwned(live.current.owned);
+      chime('all');
+      // Every colour there is, and not one of them sorted.
+      const walker = probe.current?.walker;
+      if (walker)
+        for (let i = 0; i < 8; i++) {
+          const angle = (i / 8) * Math.PI * 2;
+          const from = {
+            x: walker.x + Math.cos(angle) * 5,
+            y: walker.y + 2,
+            z: walker.z + Math.sin(angle) * 5,
+          };
+          rubble.burst(from, [...PAINTS, 14, 25], { x: 0, z: 0 }, 1);
+        }
+    }
     show({
-      title: `${job.name}: ${job.pay} studs`,
+      title: `${job.name}: ${job.pay} studs${job.id === FINALE ? ' and a manor' : ''}`,
       text: `${job.giver.name}: ${job.thanks}`,
       tone: 'good',
     });
@@ -1097,7 +1172,7 @@ export function useRunAddon(host: AddonHost): Addon {
   const onFrame = useCallback((delta: number) => stepRef.current(delta), []);
 
   const talkTo = (id: string) => {
-    const job = JOBS.find((each) => giverId(each) === id);
+    const job = jobsOpen(live.current.done).find((each) => giverId(each) === id);
     if (!job) return;
     const { giver } = job;
     const voice = voiceFor(job.id.length * 977 + job.pay, giver.voice);
@@ -1107,10 +1182,11 @@ export function useRunAddon(host: AddonHost): Addon {
       return say(`${job.steps[state.active.progress.step]!.text}. Off you pop.`);
     if (state.active) return say('You look busy. Come back when you are done.');
     if (state.done.has(job.id)) return say(job.thanks);
+    // Whoever has heard it all before, and made a mess of it, is only told the last of it.
     const count = asked.get(id) ?? 0;
     say(job.ask[count]!);
     if (count + 1 < job.ask.length) return void asked.set(id, count + 1);
-    asked.set(id, 0);
+    asked.set(id, job.ask.length - 1);
     chime('start');
     setJob({ job, progress: begin(job) });
   };
@@ -1125,15 +1201,18 @@ export function useRunAddon(host: AddonHost): Addon {
     findRef.current = find;
   });
 
-  const goal = active ? active.job.steps[active.progress.step]! : null;
+  const doing = active ? active.job.steps[active.progress.step]! : null;
+  const goal = doing && (doing.kind === 'stop' ? { ...doing, ...quarry } : doing);
   const pins = useMemo<MapPin[]>(
     () => [
-      ...JOBS.filter((job) => !done.has(job.id) && job.id !== active?.job.id).map((job) => ({
-        x: job.giver.x,
-        z: job.giver.z,
-        icon: job.icon,
-        name: job.giver.name,
-      })),
+      ...jobsOpen(done)
+        .filter((job) => !done.has(job.id) && job.id !== active?.job.id)
+        .map((job) => ({
+          x: job.giver.x,
+          z: job.giver.z,
+          icon: job.icon,
+          name: job.giver.name,
+        })),
       ...VENUES.flatMap((venue): MapPin[] => {
         const mine = owned.has(venue.id);
         // The paint shops are on the map as it is.
@@ -1142,17 +1221,33 @@ export function useRunAddon(host: AddonHost): Addon {
         const price = venue.price && !mine ? ` (${venue.price})` : '';
         return [{ x: venue.x, z: venue.z, icon, name: `${venue.name}${price}` }];
       }),
-      ...(goal && active ? [{ x: goal.x, z: goal.z, icon: '📍', target: true }] : []),
+      ...(goal && active
+        ? [
+            quarry && doing?.kind !== 'stop'
+              ? { ...quarry, icon: '🚗', target: true }
+              : { x: goal.x, z: goal.z, icon: '📍', target: true },
+          ]
+        : []),
     ],
-    [done, active, goal, owned],
+    [done, active, goal, doing, quarry, owned],
   );
   const venue = counter && venueById(counter.id);
   const offers = venue
     ? offersAt(venue, { studs, carried, owned, tills: new Map([[venue.id, hud.till]]) })
     : [];
   const people = useMemo(
-    () => ({ positions, specs: giverSpecs, hazards, onKnocked, onHurt, onPunch }),
-    [positions, hazards, onKnocked, onHurt, onPunch],
+    () => ({
+      positions,
+      specs: (context: PeopleContext) => [
+        ...giverSpecs(jobsOpen(done), context),
+        ...guardSpecs(active?.job.steps[active.progress.step], beaten, context),
+      ],
+      hazards,
+      onKnocked,
+      onHurt,
+      onPunch,
+    }),
+    [positions, hazards, onKnocked, onHurt, onPunch, done, active, beaten],
   );
 
   return {
@@ -1180,7 +1275,9 @@ export function useRunAddon(host: AddonHost): Addon {
           seed={seed}
           onFrame={onFrame}
           frame={frame}
-          goal={goal}
+          goal={doing?.car ? null : goal}
+          vehicles={vehicles}
+          marked={doing?.car ? 'actor0' : null}
           found={found}
           owned={owned}
         />
@@ -1210,6 +1307,7 @@ export function useRunAddon(host: AddonHost): Addon {
             step={goal}
             left={hud.left}
             heat={hud.level}
+            meter={hud.meter}
           />
         )}
         {hud.level > 0 && (
@@ -1283,9 +1381,11 @@ export function useRunAddon(host: AddonHost): Addon {
     ),
     status: (
       <span className="studs">
-        {studs.toLocaleString()} studs · {bricks} bricks · {done.size} of {JOBS.length} jobs ·{' '}
-        {found.size} of {LOST_BRICKS.length} lost bricks · {carried.size} of {WEAPONS.length - 1}{' '}
-        weapons
+        {studs.toLocaleString()} studs · {bricks} bricks
+        <br />
+        story {STORY.filter(({ id }) => done.has(id)).length}/{STORY.length} · jobs{' '}
+        {JOBS.filter(({ id }) => done.has(id)).length}/{JOBS.length} · lost bricks {found.size}/
+        {LOST_BRICKS.length} · weapons {carried.size}/{WEAPONS.length - 1}
       </span>
     ),
     pins,
@@ -1306,9 +1406,9 @@ export function useRunAddon(host: AddonHost): Addon {
           garages: live.current.garages,
         },
       }) satisfies Kept,
-    owns: (id) => id.startsWith('job:'),
+    owns: (id) => id.startsWith('job:') || id.startsWith(GUARD),
     talkTo,
-    nameOf: (id) => JOBS.find((job) => giverId(job) === id)?.giver.name ?? null,
+    nameOf: (id) => jobById(id.replace('job:', ''))?.giver.name ?? null,
     action: () => null,
     changeHat: () => false,
   };
@@ -1410,22 +1510,121 @@ function UseHint() {
 const toWorld = (at: Spot, frame: number): Spot => ({ x: at.x + frame / 2, z: frame / 2 - at.z });
 
 /** Whoever has a job to give, standing where they wait. */
-function giverSpecs({ terrain, buildArea, keys, isLoaded }: PeopleContext): WandererSpec[] {
+function giverSpecs(
+  jobs: readonly Job[],
+  { terrain, buildArea, keys, isLoaded }: PeopleContext,
+): WandererSpec[] {
   const { canWalk } = wanderRules(terrain, buildArea, isLoaded);
-  return JOBS.filter(({ giver }) =>
-    keys.has(chunkKey(Math.floor(giver.x / CHUNK), Math.floor(giver.z / CHUNK))),
-  ).map((job) => ({
-    id: giverId(job),
-    x: job.giver.x - buildArea / 2,
-    z: buildArea / 2 - job.giver.z,
-    y: terrain.column(Math.floor(job.giver.x), Math.floor(job.giver.z)).height * LAYER - LAYER / 2,
-    look: { kind: 'minifig', outfit: job.giver.outfit },
-    seed: job.pay,
-    temper: 'friendly',
-    pace: 0.25,
-    rules: { leash: 1.5, canWalk },
-  }));
+  return jobs
+    .filter(({ giver }) =>
+      keys.has(chunkKey(Math.floor(giver.x / CHUNK), Math.floor(giver.z / CHUNK))),
+    )
+    .map((job) => ({
+      id: giverId(job),
+      x: job.giver.x - buildArea / 2,
+      z: buildArea / 2 - job.giver.z,
+      y:
+        terrain.column(Math.floor(job.giver.x), Math.floor(job.giver.z)).height * LAYER - LAYER / 2,
+      look: { kind: 'minifig', outfit: job.giver.outfit },
+      seed: job.pay,
+      temper: 'friendly',
+      pace: 0.25,
+      rules: { leash: 1.5, canWalk },
+    }));
 }
+
+const GUARD = 'guard:';
+/** Everyone guarding what a step is about, but for those already taken apart. */
+function guardSpecs(
+  step: Step | undefined,
+  beaten: ReadonlySet<string>,
+  { terrain, buildArea, keys, isLoaded }: PeopleContext,
+): WandererSpec[] {
+  const { canWalk } = wanderRules(terrain, buildArea, isLoaded);
+  return (step?.guards ?? []).flatMap(({ x, z }, index): WandererSpec[] => {
+    const id = `${GUARD}${index}`;
+    if (beaten.has(id) || !keys.has(chunkKey(Math.floor(x / CHUNK), Math.floor(z / CHUNK))))
+      return [];
+    return [
+      {
+        id,
+        x: x - buildArea / 2,
+        z: buildArea / 2 - z,
+        y: terrain.column(Math.floor(x), Math.floor(z)).height * LAYER - LAYER / 2,
+        look: { kind: 'minifig', outfit: HENCHMAN },
+        seed: 400 + index,
+        hostile: true,
+        talks: false,
+        temper: 'calm',
+        pace: 0.4,
+        rules: { leash: 6, canWalk },
+      },
+    ];
+  });
+}
+
+/** Puts the cars a step is about on the road; `early`, they wait there for it to begin. */
+function stage(
+  pilots: Pilots,
+  vehicles: readonly Vehicle[],
+  step: Step | undefined,
+  early: boolean,
+) {
+  const car = step?.car;
+  if (!step || !car) return pilots.dismiss();
+  // Already there, from the step before: off it goes.
+  if (
+    !early &&
+    pilots.part('actor0') &&
+    !pilots.part('actor0')!.gone &&
+    staged.get(pilots) === step
+  )
+    return pilots.direct('actor0', { waiting: false });
+  staged.set(pilots, step);
+  pilots.dismiss();
+  const lead = vehicles.find(({ id }) => id === 'actor0');
+  if (!lead) return;
+  lead.kind = car.kind ?? 'car';
+  lead.paint = car.paint;
+  pilots.cast('actor0', car, {
+    goals: (step.route ?? [step]).map(({ x, z }) => nearestJunction(x, z)),
+    loops: step.route !== undefined,
+    pace:
+      { tail: 14, stop: car.kind === 'racecar' ? 21 : 18, guard: 15 }[step.kind as string] ?? 12,
+    rush: step.kind !== 'tail',
+    waiting: early,
+    ...(step.kind === 'tail' ? {} : { waits: step.kind === 'stop' ? 110 : 62 }),
+  });
+  const way = wayTo(nearestJunction(car.x, car.z), nearestJunction(step.x, step.z));
+  step.ambush?.forEach((share, i) => {
+    const after = vehicles.find(({ id }) => id === `actor${i + 1}`);
+    if (!after) return;
+    pilots.cast(after.id, JUNCTIONS[way[Math.floor(way.length * share)]!]!, {
+      goals: [nearestJunction(car.x, car.z)],
+      pace: 21,
+      rush: true,
+      waiting: true,
+      prey: 'actor0',
+    });
+  });
+}
+/** The step whose cars are out, by whose they are. */
+const staged = new WeakMap<Pilots, Step>();
+
+/** The car the step is about, as it is now. */
+function leadOf(pilots: Pilots, damage: Damage, frame: number): Lead | null {
+  const part = pilots.part('actor0');
+  if (!part) return null;
+  const { vehicle, arrived, gone } = part;
+  return { ...toWorld(vehicle, frame), wear: damage.level(vehicle.id), arrived, gone };
+}
+
+const FAILED: Record<Exclude<Outcome, 'going' | 'step' | 'done'>, Omit<Card, 'tone'>> = {
+  late: { title: 'Too slow!', text: 'Somebody rebuilt it without you.' },
+  seen: { title: 'Spotted!', text: 'He waved. That is never a good sign.' },
+  lost: { title: 'Lost them', text: 'One car looks a lot like another when it snaps together.' },
+  wrecked: { title: 'In pieces', text: 'That was the one thing it was not supposed to be in.' },
+};
 
 /** Steps the game each frame, and draws where to go and the bricks still lost. */
 function RunScene({
@@ -1433,6 +1632,8 @@ function RunScene({
   onFrame,
   frame,
   goal,
+  vehicles,
+  marked,
   found,
   owned,
 }: {
@@ -1440,6 +1641,9 @@ function RunScene({
   onFrame: (delta: number) => void;
   frame: number;
   goal: Step | null;
+  vehicles: readonly Vehicle[];
+  /** The vehicle a job is about, by ID. */
+  marked: string | null;
   found: ReadonlySet<number>;
   owned: ReadonlySet<string>;
 }) {
@@ -1449,12 +1653,19 @@ function RunScene({
     if (import.meta.env.DEV) Object.assign(window, { brickAndRunScene: { scene, gl } });
   }, [scene, gl]);
   const beacon = useRef<Mesh>(null);
+  const arrow = useRef<Mesh>(null);
   const bricks = useRef<Group>(null);
   // Before the vehicles move, so they go by where the player is now.
   useFrame(({ clock }, delta) => {
     onFrame(Math.min(delta, 0.1));
     const time = clock.elapsedTime;
     if (beacon.current) beacon.current.rotation.y = time;
+    const car = marked === null ? undefined : vehicles.find(({ id }) => id === marked);
+    if (arrow.current) {
+      arrow.current.visible = car?.settled ?? false;
+      if (car) arrow.current.position.set(car.x, car.y + 7.5 + Math.sin(time * 4) * 0.4, car.z);
+      arrow.current.rotation.y = time * 2;
+    }
     if (bricks.current) for (const brick of bricks.current.children) brick.rotation.y = time * 1.4;
     invalidate();
   }, -1);
@@ -1525,6 +1736,11 @@ function RunScene({
           />
         </mesh>
       )}
+      {/* Over the car a job is about, and seen through whatever is in between. */}
+      <mesh ref={arrow} visible={false} rotation-x={Math.PI} raycast={() => null}>
+        <coneGeometry args={[0.9, 1.8, 4]} />
+        <meshBasicMaterial color="#ff8a5c" depthTest={false} transparent fog={false} />
+      </mesh>
       {lost}
       {markers}
     </>
@@ -1537,21 +1753,41 @@ function JobCard({
   step,
   left,
   heat,
+  meter,
 }: {
   icon: string;
   name: string;
   step: Step;
   left: number | null;
   heat: number;
+  meter: number;
 }) {
+  const label = step.kind && METERS[step.kind];
   return (
     <div className="job-card" role="status">
       <span aria-hidden>{icon}</span>
       <div>
         <small>{name}</small>
         <strong>{step.clean && heat > 0 ? 'Shake off the Separators first' : step.text}</strong>
+        {label && (
+          <div className={step.kind === 'tail' && meter > 0.5 ? 'meter low' : 'meter'}>
+            <small>{label}</small>
+            <span>
+              <i style={{ width: `${(step.kind === 'guard' ? 1 - meter : meter) * 100}%` }} />
+            </span>
+          </div>
+        )}
       </div>
       {left !== null && <time className={left <= 10 ? 'late' : undefined}>{left}</time>}
     </div>
   );
 }
+
+/** What the bar on a job's card stands for, by the kind of step. */
+const METERS: Record<NonNullable<Step['kind']>, string> = {
+  tail: 'Suspicion',
+  stop: 'Damage',
+  guard: 'Holding together',
+  hold: 'Nearly there',
+  fight: 'In pieces',
+};

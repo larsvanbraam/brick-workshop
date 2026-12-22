@@ -44,6 +44,32 @@
   color: #ff8a5c;
 }
 
+.job-card .meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.job-card .meter > span {
+  flex: 1;
+  min-width: 110px;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.18);
+}
+
+.job-card .meter i {
+  display: block;
+  height: 100%;
+  background: #8fe0c8;
+}
+
+.job-card .meter.low i {
+  background: #ff8a5c;
+}
+
 .heat {
   position: fixed;
   top: 92px;

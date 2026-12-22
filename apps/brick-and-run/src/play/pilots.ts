@@ -55,7 +55,32 @@ interface Route {
   along: number;
 }
 
+/** What a car does in a job, instead of driving about. */
+export interface Role {
+  /** The junctions it drives to, one after the other. */
+  goals: readonly number[];
+  /** Whether it starts over after the last. */
+  loops?: boolean;
+  pace: number;
+  /** Lets nothing hold it up: no lights, no queue. */
+  rush?: boolean;
+  /** Stays where it is until told, and stops whenever the player is further off than `waits`. */
+  waiting?: boolean;
+  waits?: number;
+  /** The car it is out to wreck, once that comes near. */
+  prey?: string;
+}
+
+interface Part extends Role {
+  at: number;
+  arrived: boolean;
+  gone: boolean;
+  /** Seconds before it rams again. */
+  rest: number;
+}
+
 interface State {
+  role: Part | null;
   vehicle: Vehicle;
   separator: boolean;
   /** One of the city's parked vehicles, aircraft too: it goes nowhere unless it is driven or shoved. */
@@ -101,6 +126,8 @@ export interface PilotEvents {
   ) => void;
   /** A car comes onto the road as another one: whatever happened to it before is forgotten. */
   onFresh?: (vehicle: Vehicle) => void;
+  /** One car in a job rams another. */
+  onRam?: (prey: Vehicle, by: Vehicle) => void;
 }
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -141,9 +168,10 @@ export class Pilots {
     this.time = options.time ?? signalTime;
     for (const vehicle of options.vehicles) {
       const separator = vehicle.id.startsWith('separator');
-      const parked = !separator && !vehicle.id.startsWith('traffic');
+      const parked = !separator && !/^(traffic|actor)/.test(vehicle.id);
       if (VEHICLES[vehicle.kind].handling === 'rail') continue;
       this.states.set(vehicle.id, {
+        role: null,
         vehicle,
         separator,
         parked,
@@ -213,6 +241,45 @@ export class Pilots {
     state.route = { from, to: junction, along: roadLength(from, junction) - out };
   }
 
+  /** Gives a car a part to play, on the road out of the junction nearest a spot in world studs. */
+  cast(id: string, at: { x: number; z: number }, role: Role) {
+    const state = this.states.get(id);
+    if (!state) return;
+    const from = nearestJunction(at.x, at.z);
+    const goal = role.goals.find((each) => each !== from) ?? JUNCTIONS[from]!.next[0]!;
+    const to = towards(from, goal);
+    const along = Math.min(14, roadLength(from, to) / 2);
+    this.events.onFresh?.(state.vehicle);
+    state.role = { ...role, at: 0, arrived: false, gone: false, rest: 0 };
+    state.taken = false;
+    state.out = 0;
+    state.vehicle.occupied = true;
+    this.setDown(state, { from, to, along });
+  }
+
+  /** Changes what a car in a job does. */
+  direct(id: string, change: Partial<Role>) {
+    const role = this.states.get(id)?.role;
+    if (role) Object.assign(role, change);
+  }
+
+  /** How a car in a job is getting on. */
+  part(id: string) {
+    const state = this.states.get(id);
+    if (!state?.role) return null;
+    const { arrived, gone } = state.role;
+    return { vehicle: state.vehicle, arrived, gone: gone || state.taken };
+  }
+
+  /** The job is over: its cars leave, but for one the player is in. */
+  dismiss() {
+    for (const state of this.states.values()) {
+      if (!state.role) continue;
+      state.role = null;
+      if (!state.taken) this.hide(state);
+    }
+  }
+
   /** The Separators on the road, nearest first, by their distance from the player. */
   separators() {
     const { player } = this;
@@ -248,6 +315,7 @@ export class Pilots {
     state.taken = false;
     state.stunned = 0;
     state.out = 7;
+    if (state.role) state.role.gone = true;
     this.hide(state);
   }
 
@@ -330,6 +398,9 @@ export class Pilots {
         stepVehicle(this.walk, vehicle, IDLE, delta);
       return;
     }
+    if (state.role && !state.taken) return this.act(state, state.role, player, away, delta);
+    // Only ever seen in a job.
+    if (!state.taken && vehicle.id.startsWith('actor')) return;
     if (state.taken) {
       // Left by the player: it rolls to a stop and stays, until they are long gone.
       vehicle.occupied = false;
@@ -379,24 +450,31 @@ export class Pilots {
         clear &&= spot.x < x0 - 8 || spot.x > x1 + 8 || spot.z < z0 - 8 || spot.z > z1 + 8;
       if (!clear) continue;
       this.events.onFresh?.(state.vehicle);
-      state.route = { from: from.id, to, along };
-      state.stunned = state.waited = state.reverse = state.stuck = 0;
-      Object.assign(state.vehicle, {
-        x,
-        z,
-        y: this.heightAt(x, z, 0),
-        yaw: Math.atan2(-spot.dx, spot.dz),
-        speed: CRUISE / 2,
-        steer: 0,
-        pitch: 0,
-        roll: 0,
-        velocityY: 0,
-        grounded: true,
-        settled: true,
-      });
+      this.setDown(state, { from: from.id, to, along });
       return true;
     }
     return false;
+  }
+
+  /** Stands a car on a road, moving off. */
+  private setDown(state: State, route: Route) {
+    const spot = laneSpot(route.from, route.to, route.along);
+    const { x, z } = this.toScene(spot.x, spot.z);
+    state.route = route;
+    state.stunned = state.waited = state.reverse = state.stuck = state.lost = 0;
+    Object.assign(state.vehicle, {
+      x,
+      z,
+      y: this.heightAt(x, z, 0),
+      yaw: Math.atan2(-spot.dx, spot.dz),
+      speed: state.role?.waiting ? 0 : CRUISE / 2,
+      steer: 0,
+      pitch: 0,
+      roll: 0,
+      velocityY: 0,
+      grounded: true,
+      settled: true,
+    });
   }
 
   /** How a car is moving over the ground: along its heading, or whichever way it was shoved. */
@@ -562,6 +640,7 @@ export class Pilots {
       );
     };
     state.queued = false;
+    if (state.role?.rush) return false;
     if (ahead(player.x, player.z, player.y)) return true;
     // Patrol cars push through, and traffic held up for long squeezes past, so no two cars wait
     // for each other for ever.
@@ -619,7 +698,10 @@ export class Pilots {
     const at = this.toWorld(vehicle.x, vehicle.z);
     const lost = (nearestRoad(at.x, at.z)?.distance ?? Infinity) > 11;
     state.lost = lost ? state.lost + delta : 0;
-    if (state.lost > 0 && Math.hypot(vehicle.x - player.x, vehicle.z - player.z) > 28) {
+    if (state.role) {
+      // In a job it has to get there, so it is put back on its road where it left it.
+      if (state.lost > 2.5 && state.route) return this.setDown(state, state.route);
+    } else if (state.lost > 0 && Math.hypot(vehicle.x - player.x, vehicle.z - player.z) > 28) {
       if (this.appear(state)) state.lost = 0;
       else this.hide(state);
       return;
@@ -642,6 +724,68 @@ export class Pilots {
     vehicle.wheelTurn += step / 0.9;
     vehicle.grounded = true;
     vehicle.velocityY = 0;
+  }
+
+  /** Plays its part in a job. */
+  private act(state: State, role: Part, player: Player, away: number, delta: number) {
+    const { vehicle } = state;
+    if (role.gone) return;
+    vehicle.occupied = true;
+    if (role.prey) return this.hunt(state, role, player, delta);
+    const goal = role.goals[role.at]!;
+    const here = this.toWorld(vehicle.x, vehicle.z);
+    const { x, z } = JUNCTIONS[goal]!;
+    if (Math.hypot(x - here.x, z - here.z) < 13) {
+      if (role.at + 1 < role.goals.length) role.at++;
+      else if (role.loops) role.at = 0;
+      else role.arrived = true;
+    }
+    const still = role.waiting || role.arrived || (role.waits !== undefined && away > role.waits);
+    this.cruise(state, player, delta, still ? 0 : role.pace, role.goals[role.at]!);
+  }
+
+  /** Lies in wait for a car, goes after it and rams it. */
+  private hunt(state: State, role: Part, player: Player, delta: number) {
+    const { vehicle } = state;
+    const prey = this.states.get(role.prey!)?.vehicle;
+    if (!prey?.settled) return;
+    const [dx, dz] = [prey.x - vehicle.x, prey.z - vehicle.z];
+    const away = Math.hypot(dx, dz);
+    if (role.waiting) {
+      if (away > 60) return;
+      role.waiting = false;
+    }
+    role.rest -= delta;
+    const contact = role.rest <= 0 ? touch(vehicle, prey) : null;
+    if (contact) {
+      role.rest = 2.6;
+      const target = this.states.get(prey.id)!;
+      const { nx, nz } = contact;
+      if (!prey.driven) this.shove(target, nx * 5, nz * 5, spinFrom(prey, contact, 3), 1);
+      this.shove(state, nx * -4, nz * -4, 0, 1);
+      this.events.onRam?.(prey, vehicle);
+      return;
+    }
+    // Drops back after a hit, to come again.
+    const pace = role.rest > 0 ? role.pace * 0.45 : role.pace;
+    // Where it is going, not where it is: that is behind it by the time anyone gets there.
+    const at = this.toWorld(prey.x, prey.z);
+    const goal = this.states.get(prey.id)!.route?.to ?? nearestJunction(at.x, at.z);
+    const loaded = hasGround(this.walk, vehicle.x, vehicle.z);
+    if (away > CLOSE || !loaded || role.rest > 0)
+      return this.cruise(state, player, delta, pace, goal);
+    const turn = wrap(Math.atan2(-dx, -dz) - vehicle.yaw);
+    const steer = Math.max(-1, Math.min(1, -turn * 2.2));
+    stepVehicle(this.walk, vehicle, { ...IDLE, throttle: 1, steer }, delta);
+    this.rejoin(state, goal);
+  }
+
+  /** Back to the road from wherever a chase ends. */
+  private rejoin(state: State, goal: number) {
+    const here = this.toWorld(state.vehicle.x, state.vehicle.z);
+    const nearest = nearestJunction(here.x, here.z);
+    state.route = { from: nearest, to: towards(nearest, goal), along: 0 };
+    if (state.route.to === nearest) state.route.to = JUNCTIONS[nearest]!.next[0]!;
   }
 
   /** After the player: by road while far, straight at them once close. */
@@ -673,10 +817,6 @@ export class Pilots {
         state.reverse = 0.9;
       }
     }
-    // Back to the road from wherever the chase ends.
-    const here = this.toWorld(vehicle.x, vehicle.z);
-    const nearest = nearestJunction(here.x, here.z);
-    state.route = { from: nearest, to: towards(nearest, goal), along: 0 };
-    if (state.route.to === nearest) state.route.to = JUNCTIONS[nearest]!.next[0]!;
+    this.rejoin(state, goal);
   }
 }

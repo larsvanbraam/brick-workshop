@@ -31,6 +31,24 @@ export interface Step extends Spot {
   by?: 'wheels' | 'foot';
   /** Reaching it only counts without heat. */
   clean?: boolean;
+  /**
+   * More to it than getting there. `tail`: keep behind a car until it gets here, unseen. `stop`: wreck
+   * a car that runs, by way of `route`. `guard`: see a car safely here. `hold`: stay here on foot.
+   * `fight`: take apart everyone who guards it.
+   */
+  kind?: 'tail' | 'stop' | 'guard' | 'hold' | 'fight';
+  /** The car it is about: where it waits, and what it looks like. */
+  car?: Spot & { paint: number; kind?: 'car' | 'racecar' };
+  /** Where a car that runs goes, round and round. */
+  route?: readonly Spot[];
+  /** Cars lying in wait for the one guarded: how far along its way each is, of 1. */
+  ambush?: readonly number[];
+  /** Seconds to hold it for. */
+  hold?: number;
+  /** Where its guards stand. */
+  guards?: readonly Spot[];
+  /** What somebody says as it starts, by phone: who, and what. */
+  call?: readonly [who: string, line: string];
 }
 
 export interface Giver extends Spot {
@@ -48,6 +66,8 @@ export interface Job {
   steps: readonly Step[];
   thanks: string;
   pay: number;
+  /** The job that has to be done before this one is offered. */
+  after?: string;
 }
 
 export interface Progress {
@@ -55,9 +75,21 @@ export interface Progress {
   step: number;
   /** Seconds left on the step, or null when it has no clock. */
   left: number | null;
+  /** How far a tail is blown, or a hold is done: 0 to 1. */
+  meter: number;
 }
 
-const wears = (
+/** The car a step is about, as it is now. */
+export interface Lead extends Spot {
+  /** Its damage, 1 when it burns. */
+  wear: number;
+  /** It has got to where it was going. */
+  arrived: boolean;
+  /** Wrecked, or driven off by the player. */
+  gone: boolean;
+}
+
+export const wears = (
   head: string,
   torso: number,
   legs: number,
@@ -74,16 +106,16 @@ const wears = (
 });
 
 /** A spot in the lane beside a ring road, a little past one of its corners. */
-const curb = (ring: number, degrees: number, side = 8): Spot => {
+export const curb = (ring: number, degrees: number, side = 8): Spot => {
   const { x, z } = polar(RINGS[ring]! + side, degrees);
   return { x: Math.round(x) + 0.5, z: Math.round(z) + 0.5 };
 };
 /** The pavement corner of a crossing, a few studs off both streets. */
-const corner = ({ x, z }: Spot, dx = 9, dz = 9): Spot => ({
+export const corner = ({ x, z }: Spot, dx = 9, dz = 9): Spot => ({
   x: Math.round(x + dx) + 0.5,
   z: Math.round(z + dz) + 0.5,
 });
-const road = (ring: number, degrees: number): Spot => polar(RINGS[ring]!, degrees);
+export const road = (ring: number, degrees: number): Spot => polar(RINGS[ring]!, degrees);
 
 export const JOBS: readonly Job[] = [
   {
@@ -227,7 +259,6 @@ export const JOBS: readonly Job[] = [
   },
 ];
 
-export const jobById = (id: string) => JOBS.find((job) => job.id === id) ?? null;
 export const giverId = (job: Job) => `job:${job.id}`;
 
 /** How close counts as there. */
@@ -237,35 +268,93 @@ export const begin = (job: Pick<Job, 'id' | 'steps'>): Progress => ({
   id: job.id,
   step: 0,
   left: job.steps[0]?.seconds ?? null,
+  meter: 0,
 });
 
-export type Outcome = 'going' | 'step' | 'done' | 'late';
+/** Nearer than this a tail is seen, and further than this it is lost, in studs. */
+export const TAIL = { near: 17, far: 78 } as const;
+/** Seconds it takes to be seen, to lose them, and to be forgotten about again. */
+const SEEN = 3.5;
+const LOST = 7;
+const FORGOTTEN = 6;
+
+export type Outcome = 'going' | 'step' | 'done' | 'late' | 'seen' | 'lost' | 'wrecked';
+
+export interface Whereabouts extends Spot {
+  driving: boolean;
+  heat: number;
+  /** The car the step is about, once there is one. */
+  lead?: Lead | null;
+  /** How many of the step's guards are in pieces. */
+  beaten?: number;
+}
+
+/** A step `delta` seconds on: whether it is done or has gone wrong, and how far its meter is. */
+function carryOn(step: Step, meter: number, at: Whereabouts, delta: number): [Outcome, number] {
+  const near = Math.hypot(at.x - step.x, at.z - step.z) < ARRIVE;
+  const { lead } = at;
+  switch (step.kind) {
+    case 'tail': {
+      if (!lead) return ['going', meter];
+      if (lead.gone) return ['seen', 1];
+      const away = Math.hypot(at.x - lead.x, at.z - lead.z);
+      const [close, far] = [away < TAIL.near, away > TAIL.far];
+      const change = close ? 1 / SEEN : far ? 1 / LOST : -1 / FORGOTTEN;
+      const next = Math.max(0, meter + change * delta);
+      if (next >= 1) return [close ? 'seen' : 'lost', 1];
+      return [lead.arrived && !far ? 'step' : 'going', next];
+    }
+    case 'stop':
+      return [lead && (lead.gone || lead.wear >= 1) ? 'step' : 'going', lead?.wear ?? 0];
+    case 'guard':
+      if (!lead) return ['going', meter];
+      if (lead.wear >= 1 || (lead.gone && !at.driving)) return ['wrecked', 1];
+      return [lead.arrived ? 'step' : 'going', lead.wear];
+    case 'hold': {
+      const next =
+        near && !at.driving ? meter + delta / step.hold! : Math.max(0, meter - delta / 8);
+      return [next >= 1 ? 'step' : 'going', Math.min(1, next)];
+    }
+    case 'fight': {
+      const beaten = at.beaten ?? 0;
+      return [beaten >= step.guards!.length ? 'step' : 'going', beaten / step.guards!.length];
+    }
+    default: {
+      const there =
+        near &&
+        (step.by === undefined || (step.by === 'wheels') === at.driving) &&
+        !(step.clean && at.heat > 0);
+      return [there ? 'step' : 'going', 0];
+    }
+  }
+}
 
 /** A job `delta` seconds on, with where the player is and how. */
 export function advance(
   job: Pick<Job, 'id' | 'steps'>,
   progress: Progress,
-  at: Spot & { driving: boolean; heat: number },
+  at: Whereabouts,
   delta: number,
 ): { progress: Progress; outcome: Outcome } {
   const step = job.steps[progress.step]!;
   const left = progress.left === null ? null : progress.left - delta;
   if (left !== null && left <= 0) return { progress, outcome: 'late' };
-  const there =
-    Math.hypot(at.x - step.x, at.z - step.z) < ARRIVE &&
-    (step.by === undefined || (step.by === 'wheels') === at.driving) &&
-    !(step.clean && at.heat > 0);
-  if (!there) return { progress: { ...progress, left }, outcome: 'going' };
+  const [outcome, meter] = carryOn(step, progress.meter, at, delta);
+  if (outcome !== 'step') return { progress: { ...progress, left, meter }, outcome };
   const next = progress.step + 1;
   if (next >= job.steps.length) return { progress, outcome: 'done' };
   return {
-    progress: { ...progress, step: next, left: job.steps[next]!.seconds ?? null },
+    progress: { ...progress, step: next, left: job.steps[next]!.seconds ?? null, meter: 0 },
     outcome: 'step',
   };
 }
 
 /** Steps whose arrival sets the Separators off, by job and step. */
-const ALARMS: Record<string, readonly number[]> = { clutch: [0], instructions: [0] };
+const ALARMS: Record<string, readonly number[]> = {
+  clutch: [0],
+  instructions: [0],
+  safe: [1],
+};
 export const setsOffAlarm = (id: string, step: number) => ALARMS[id]?.includes(step) ?? false;
 
 /** What passengers say when they get into a Snappy Cab. */

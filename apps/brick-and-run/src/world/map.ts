@@ -475,6 +475,8 @@ export const CAB_PAINT = 14;
 export const SEPARATOR_PAINT = 25;
 export const TRAFFIC_COUNT = TRAFFIC_PAINTS.length;
 export const SEPARATOR_COUNT = 4;
+/** The car a job is about, and up to three after it. */
+export const ACTOR_COUNT = 4;
 
 const HEADGEAR = ['3901', '62696', '92081', '3625', '86035', '40233', '85974'] as const;
 const FACES = ['3626cp01', '3626bp02', '3626bp04', '3626bp08', '3626bp05'] as const;
@@ -504,6 +506,17 @@ const SEPARATOR: MinifigOutfit = {
   headgear: { part: '3624', color: 0 },
 };
 
+/** One of Max Clearance's people: all in black, and none of them the same way up twice. */
+export const HENCHMAN: MinifigOutfit = {
+  head: '3626bp05',
+  skin: 14,
+  torso: 0,
+  arms: 0,
+  hips: 72,
+  legs: 0,
+  headgear: { part: '3624', color: 0 },
+};
+
 /** Traffic and patrol cars wait off the map until their pilots put them on a road. */
 export const VEHICLE_SPAWNS: readonly VehicleSpawn[] = [
   ...PARKED,
@@ -524,6 +537,16 @@ export const VEHICLE_SPAWNS: readonly VehicleSpawn[] = [
     z: -580,
     heading: 'south',
     paint: 15,
+  })),
+  // Whoever a job is about: the car it follows, and those lying in wait (see `story.ts`).
+  ...Array.from({ length: ACTOR_COUNT }, (_, index): VehicleSpawn => ({
+    id: `actor${index}`,
+    kind: 'car',
+    x: -900 - index * 20,
+    z: -580,
+    heading: 'north',
+    paint: 0,
+    occupant: index ? HENCHMAN : motorist(6),
   })),
   ...Array.from({ length: SEPARATOR_COUNT }, (_, index): VehicleSpawn => ({
     id: `separator${index}`,

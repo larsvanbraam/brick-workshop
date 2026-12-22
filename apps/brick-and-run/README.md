@@ -34,6 +34,9 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
   you down, rest brings you back, and with nothing left you wake up at the nearest hospital, 5% lighter.
 - **Studs** buy weapons at Arms and Legs, houses with a bed and a drive that keeps a car, and the paint
   shops, which then fill a till and paint you for nothing. Stand in a marker; what you fire with, buys.
+- **The story** is seven jobs, one after the other, marked ⭐ on the map (`src/play/story.ts`). Besides
+  getting somewhere, a step can be to tail a car, stop one, guard one, hold a spot or beat its guards.
+  The last one wins the manor.
 - **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
 - **Yellow cabs** come with passengers: get in one and the fares start.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.

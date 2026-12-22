@@ -38,6 +38,8 @@ export interface WandererSpec {
   look: WandererLook;
   seed: number;
   temper?: Temper;
+  /** Goes for the player on sight, whatever its temper. */
+  hostile?: boolean;
   /** Strolling pace, a fraction of the walker's walking speed. */
   pace?: number;
   /** Rules of their own (a pen for farm animals) in place of the shared ones. */
@@ -69,6 +71,8 @@ export interface Hazard {
 const REBUILD = 3.5;
 /** Seconds somebody stays angry for after a blow. */
 const GRUDGE = 16;
+/** How near the player has to come to somebody hostile, in studs. */
+const ON_SIGHT = 24;
 
 /** Further than this from the player, in studs, they stand still and are not drawn. */
 const ACTIVE_RANGE = 90;
@@ -80,6 +84,7 @@ interface Person {
   /** The height it moved in at. */
   home: number;
   talks: boolean;
+  hostile: boolean;
   pet: boolean;
   call?: AnimalCall;
   /** Seconds left in pieces after a knock. */
@@ -199,6 +204,7 @@ export function Wanderers({
         rules: spec.rules,
         home: y,
         talks: spec.talks ?? (look.kind === 'minifig' || spec.pet !== undefined),
+        hostile: spec.hostile ?? false,
         pet: spec.pet !== undefined,
         call: spec.call,
         apart: 0,
@@ -260,6 +266,7 @@ export function Wanderers({
         onKnocked?.(id, { x: walker.x, y: walker.y, z: walker.z }, broken);
         continue;
       }
+      if (person.hostile && at && distance < ON_SIGHT) npc.angry = GRUDGE;
       // Left alone, they pull themselves together again.
       if (npc.angry <= 0) person.left = Math.min(1, person.left + delta * 0.1);
       const speaker = talk?.speaker === id;
