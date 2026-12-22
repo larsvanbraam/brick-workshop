@@ -38,6 +38,8 @@ export interface Weapon {
   blast?: boolean;
   /** Comes back. */
   returns?: boolean;
+  /** What is said on finding it, for one with a story. */
+  legend?: string;
 }
 
 const UPRIGHT = [1, 0, 0, 0, 1, 0, 0, 0, 1] as const;
@@ -240,6 +242,26 @@ export const WEAPONS: readonly Weapon[] = [
     push: 12,
     wall: 1,
     breaks: 2.4,
+  },
+  {
+    id: 'excalibrick',
+    name: 'Excalibrick',
+    rarity: 'legendary',
+    kind: 'swing',
+    // A blade of gold, and for a pommel the brick it is named after.
+    parts: [
+      { part: '59', color: 297, at: [0, 0, 0], turn: UPRIGHT },
+      { part: '3005', color: 4, at: [0, 12, 0], turn: UPRIGHT },
+    ],
+    every: 0.45,
+    reach: 7,
+    harm: 1,
+    hurt: 0.5,
+    push: 16,
+    wall: 1,
+    breaks: 3.2,
+    legend:
+      'Whoso pulleth this brick from this brick is rightwise ruler of all Brickami. It was not even glued.',
   },
   {
     id: 'rocket',

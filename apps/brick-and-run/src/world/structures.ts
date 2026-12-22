@@ -16,6 +16,7 @@ import {
 import type { BlockPlan, Rooftop } from './buildings.ts';
 import { brickamiColumn, inland } from './column.ts';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
+import { CASTLE, CORNER, GATE, KEEP_AT, MOAT } from './castle.ts';
 import { drawnCoast, spot } from './coast.ts';
 import { DEALER, FLAG, SHOWROOM, SHOWROOM_AT, buildFlag, buildShowroom } from './dealer.ts';
 import {
@@ -90,6 +91,16 @@ import {
   parasol,
   yacht,
 } from './manor.ts';
+import {
+  corner,
+  curtain,
+  drawbridge,
+  gatehouse,
+  greatHall,
+  keep,
+  wallStairs,
+  well,
+} from './keep.ts';
 import { ESTATE, estateGround } from './estate.ts';
 import { FARM, MILL, cropAt } from './farm.ts';
 import {
@@ -1142,6 +1153,44 @@ function civic(lots: Lots) {
   HOUSE_YARDS.forEach((yard, i) => put(`home${i}`, yard, homes[i]!));
 }
 
+/** Castle Clutchalot: its walls and towers, the gate to the north, and what stands in the courtyard. */
+function castle(lots: Lots) {
+  const { x0, z0, size, layer } = CASTLE;
+  let index = 0;
+  /** At studs in from the outside of the walls' north corner. */
+  const put = (
+    { color, build, ...lot }: Drawn,
+    x: number,
+    z: number,
+    quarters = 0,
+    foot: number = layer,
+  ) =>
+    lots.add(
+      landmark(`castle${index++}`, { x: x0 + x, z: z0 + z }, lot, color, build, {
+        quarters,
+        foot: foot * 3,
+      }),
+    );
+  const [near, far] = [-CORNER.out, size + CORNER.out - CORNER.size];
+  put(corner(), near, near);
+  put(corner(), near, far, 1);
+  put(corner(), far, far, 2);
+  put(corner(), far, near, 3);
+  const from = near + CORNER.size;
+  const between = far - from;
+  put(curtain(between), from, size - 4);
+  put(curtain(between), size - 4, from, 1);
+  put(curtain(between), 0, from, 3);
+  const gate = (size - GATE.width) / 2;
+  for (const x of [from, gate + GATE.width]) put(curtain(gate - from), x, 0, 2);
+  put(gatehouse(), gate, -GATE.out, 2);
+  put(drawbridge(), size / 2 - 5, -MOAT.width, 0, MOAT.bed);
+  put(wallStairs(), size - 7, 14, 1);
+  put(greatHall(), 5, 14, 1);
+  put(keep(), KEEP_AT.x, KEEP_AT.z, 2);
+  put(well(), 37, 17);
+}
+
 /** Vroom & Board: the showroom at the back of its lot, and two flags by the way in. */
 function dealer(lots: Lots) {
   lots.add(landmark('showroom0', SHOWROOM_AT, SHOWROOM, 15, buildShowroom, { quarters: 2 }));
@@ -1161,6 +1210,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   civic(lots);
   dealer(lots);
   backwoods(lots);
+  castle(lots);
   estate(seed, lots);
   farm(seed, lots);
   // The metro's bridge: nothing else is built under it, or where it goes in.

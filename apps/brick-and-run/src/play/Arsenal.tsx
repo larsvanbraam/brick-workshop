@@ -66,6 +66,9 @@ export interface ArsenalProps {
   onFind: (weapon: Weapon) => boolean;
 }
 
+/** How high over its stone's foot the grip of a sword stuck in one is. */
+const STUCK = 6;
+
 /** A weapon as a model standing in the scene, upright and pointing at -z, about its grip. */
 function model(weapon: Weapon, models: Record<string, Group>) {
   const outer = new Group();
@@ -88,7 +91,7 @@ export function Arsenal(props: ArsenalProps) {
   const [models, setModels] = useState<Record<string, Group> | null>(null);
   useEffect(() => {
     let cancelled = false;
-    loadLDrawModels([...TOOL_PARTS, '3062b', '4589'])
+    loadLDrawModels([...TOOL_PARTS, '3005', '3062b', '4589'])
       .then((loaded) => {
         if (!cancelled) setModels(loaded);
       })
@@ -382,7 +385,9 @@ export function Arsenal(props: ArsenalProps) {
             (rig.rings[rarity] ??= new MeshBasicMaterial({ color: RINGS[rarity] })),
           );
           ring.raycast = () => {};
-          lying.add(turning, ring);
+          lying.add(turning);
+          if (stashed.stuck) turning.rotation.x = Math.PI;
+          else lying.add(ring);
           lying.position.set(x, ground + 0.15, z);
           rig.lying.set(stashed, lying);
           rig.root.add(lying);
@@ -391,9 +396,13 @@ export function Arsenal(props: ArsenalProps) {
         lying.visible = there;
         if (!there) continue;
         const turning = lying.getObjectByName('turning')!;
-        turning.position.y = 1.7 + Math.sin(now * 2 + stashed.x) * 0.2;
-        turning.rotation.y = now * 1.2;
-        if (ready && away < 1.8 && Math.abs(walker.y - ground) < 3)
+        if (stashed.stuck) turning.position.y = STUCK;
+        else {
+          turning.position.y = 1.7 + Math.sin(now * 2 + stashed.x) * 0.2;
+          turning.rotation.y = now * 1.2;
+        }
+        // The stone is in the way of getting any closer.
+        if (ready && away < (stashed.stuck ? 2.8 : 1.8) && Math.abs(walker.y - ground) < 3)
           if (live.current.onFind(stashed.weapon)) rig.taken.set(stashed, now);
       }
     }

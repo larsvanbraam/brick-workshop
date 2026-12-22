@@ -28,7 +28,7 @@ describe('weapons', () => {
   it('are drawn from parts the library ships', () => {
     for (const { id, parts } of WEAPONS)
       for (const { part } of parts)
-        expect([...TOOL_PARTS, '3062b', '4589'], `${id}: ${part}`).toContain(part);
+        expect([...TOOL_PARTS, '3062b', '4589', '3005'], `${id}: ${part}`).toContain(part);
     expect(new Set(WEAPONS.map(({ id }) => id)).size).toBe(WEAPONS.length);
   });
 
@@ -83,7 +83,9 @@ describe('the stash', () => {
   });
 
   it('lies on open, level ground, off the roads', () => {
-    for (const { weapon: lying, x, z, layer = CITY_LAYER } of STASH) {
+    for (const { weapon: lying, x, z, layer = CITY_LAYER, stuck } of STASH) {
+      // On a roof, which `castle.test.ts` climbs.
+      if (stuck) continue;
       const name = `${lying.id} at ${x},${z}`;
       const column = brickamiColumn(SEED, Math.floor(x), Math.floor(z));
       expect(column.water, name).toBe(0);

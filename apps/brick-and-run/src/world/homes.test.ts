@@ -51,6 +51,17 @@ import {
   tractorShed,
 } from './farmyard.ts';
 
+import {
+  corner,
+  curtain,
+  drawbridge,
+  gatehouse,
+  greatHall,
+  keep,
+  wallStairs,
+  well,
+} from './keep.ts';
+
 const COAT = { wall: 15, second: 226, trim: 71, roof: 320, accent: 4 };
 const DESIGNS: Record<string, Design> = {
   bungalow: bungalow(COAT),
@@ -101,6 +112,14 @@ const DESIGNS: Record<string, Design> = {
   tanks: tanks(COAT),
   powerhouse: powerhouse(COAT),
   silo: silo(COAT),
+  corner: corner(),
+  curtain: curtain(36),
+  drawbridge: drawbridge(),
+  gatehouse: gatehouse(),
+  greatHall: greatHall(),
+  keep: keep(),
+  wallStairs: wallStairs(),
+  well: well(),
 };
 
 const base: Brick[] = [];

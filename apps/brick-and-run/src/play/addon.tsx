@@ -113,7 +113,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane|showroom|flag)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane|showroom|flag|castle)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -920,7 +920,9 @@ export function useRunAddon(host: AddonHost): Addon {
     if (first)
       show({
         title: lying.name,
-        text: `${lying.rarity[0]!.toUpperCase()}${lying.rarity.slice(1)}. Somebody is going to miss this.`,
+        text:
+          lying.legend ??
+          `${lying.rarity[0]!.toUpperCase()}${lying.rarity.slice(1)}. Somebody is going to miss this.`,
         tone: 'good',
       });
     return true;

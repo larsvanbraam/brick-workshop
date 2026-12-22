@@ -9,6 +9,7 @@
 
 import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { CASTLE_MIDDLE } from './castle.ts';
 import { DEALER, FANCY_CARS } from './dealer.ts';
 import { ESTATE } from './estate.ts';
 import { FARM, MILL } from './farm.ts';
@@ -440,6 +441,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: 'Coral Gaps', ...polar(435, 130), icon: '🏠' },
   { name: 'Mount Brickmore', ...SUMMIT, icon: '🏔️' },
   { name: 'The Plastic Pines', ...spot(215, 285), icon: '🌲' },
+  { name: 'Castle Clutchalot (sword sold separately)', ...CASTLE_MIDDLE, icon: '🏰' },
   { name: 'Loch Click', ...spot(555, 135), icon: '🎣' },
   { name: 'Snap Field', ...spot(310, 66), icon: '🛩️' },
   { name: 'Windwall Works', ...spot(420, 1490), icon: '🏭' },

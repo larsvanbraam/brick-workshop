@@ -17,6 +17,7 @@ import {
   districtOf,
 } from './map.ts';
 import type { Square } from './map.ts';
+import { castleGround } from './castle.ts';
 import { wildGround } from './wild.ts';
 import { nearestRoad } from './roads.ts';
 import { estateGround } from './estate.ts';
@@ -165,6 +166,8 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
     ({ height, water, biome } = wildGround(seed, x, z, coast));
     const cut = cutting(x, z, height);
     if (cut !== height) [height, water, biome] = [cut, 0, 'rock'];
+    const castle = castleGround(x, z, height);
+    if (castle) ({ height, water, biome = biome, paint } = castle);
     // Level round the airstrip, for whoever misses it.
     if (near?.road.runway) {
       height = Math.round(CITY_LAYER + (height - CITY_LAYER) * smoothstep(13, 23, off));

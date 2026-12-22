@@ -129,6 +129,7 @@ export function roundCourse(
   z: number,
   color: number,
   course: number,
+  open: (x: number, z: number) => boolean = () => false,
 ) {
   const rows = disc(size);
   const inside = (cx: number, cz: number) => {
@@ -137,7 +138,9 @@ export function roundCourse(
   };
   // Corners count as touching the outside, so the rim holds together all the way round.
   const rim = (cx: number, cz: number) =>
-    inside(cx, cz) && [-1, 0, 1].some((ox) => [-1, 0, 1].some((oz) => !inside(cx + ox, cz + oz)));
+    inside(cx, cz) &&
+    !open(cx, cz) &&
+    [-1, 0, 1].some((ox) => [-1, 0, 1].some((oz) => !inside(cx + ox, cz + oz)));
   const along = course % 2 ? 'z' : 'x';
   for (let line = 0; line < size; line++) {
     let from = -1;

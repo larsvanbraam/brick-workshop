@@ -25,7 +25,7 @@ Three you can drive all the way up to the roof. There is also a farm, a swamp, t
   airport. An airliner needs most of the runway, and buildings do not get out of the way.
 - **Farm.** The Stud Farm, west of town along Gator Trail, has two tractors: slow, and hard to argue
   with. The gates are open. The cows do not seem to have noticed.
-- **Weapons** lie about the city: fourteen, from your own fists to The Great Separator. The better it is,
+- **Weapons** lie about the city: fifteen, from your own fists to The Great Separator. The better it is,
   the fewer there are and the further out of the way. A click or `G` uses one, `Q` or the wheel changes.
   Dynamite and rockets go off like a car does.
 - **Bump cars.** Every car takes its share of a knock: it slides, spins and shunts the next one.
@@ -58,7 +58,9 @@ Three you can drive all the way up to the roof. There is also a farm, a swamp, t
 
 The north of the mainland is wild: Mount Brickmore, 60 bricks tall, with a road up to the lookout on its
 summit, in a forest with a lake (`src/world/wild.ts`). From further off than the world is drawn, a
-coarse shape stands in for it (`src/play/Skyline.tsx`). Loop Key is a private island, with Bricksby Manor,
+coarse shape stands in for it (`src/play/Skyline.tsx`). Off the forest road stands Castle Clutchalot
+(`src/world/castle.ts` for the ground, `keep.ts` for what stands on it): over the drawbridge, round the walls and
+up the keep, where there is a sword in a stone. Loop Key is a private island, with Bricksby Manor,
 its gardens, pool and yacht (`src/world/estate.ts` for the ground, `manor.ts` for what stands on it).
 The manor is for sale. The farm works the same way: `src/world/farm.ts` has its ground and what grows where,
 `farmyard.ts` its buildings, and `src/play/Windmill.tsx` turns the mill's sails.

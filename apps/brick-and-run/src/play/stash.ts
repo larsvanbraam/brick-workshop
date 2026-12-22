@@ -1,6 +1,7 @@
 import { random } from '@brick-workshop/game/world/noise.ts';
 import { spot } from '../world/coast.ts';
 import { CITY_LAYER, HUB, ROADS, STADIUM } from '../world/map.ts';
+import { SWORD } from '../world/castle.ts';
 import { SUMMIT, SUMMIT_LAYER } from '../world/wild.ts';
 import { SIGNALS } from '../world/signals.ts';
 import { FISTS, WEAPONS } from './weapons.ts';
@@ -8,7 +9,7 @@ import type { Rarity, Weapon } from './weapons.ts';
 
 /**
  * Where weapons lie about the city. The everyday ones are on pavements all over; the better one is,
- * the fewer there are, and the best two are each in one place, a long way from anywhere.
+ * the fewer there are, and the best three are each in one place, a long way from anywhere.
  */
 
 export interface Stashed {
@@ -17,6 +18,8 @@ export interface Stashed {
   z: number;
   /** Brick layers of the ground it lies on, if that is not the city's. */
   layer?: number;
+  /** Stands point down in a stone, instead of turning over its ring. */
+  stuck?: boolean;
 }
 
 /** How many of each lie about, by rarity. The rare ones and up have places of their own. */
@@ -28,10 +31,12 @@ export const COPIES: Readonly<Record<Rarity, number>> = {
 };
 
 /** Out of the way places, for what is worth going out of the way for. */
-const HIDDEN: Readonly<Record<string, readonly { x: number; z: number; layer?: number }[]>> = {
+const HIDDEN: Readonly<Record<string, readonly Omit<Stashed, 'weapon'>[]>> = {
   dynamite: [spot(100, 1745), spot(690, 1830)],
   stutter: [{ x: STADIUM.x, z: STADIUM.z }, spot(238, 82)],
   greatsword: [spot(912, 168), spot(815, 1258)],
+  // On the roof of the castle's keep, up six storeys of stairs.
+  excalibrick: [{ ...SWORD, stuck: true }],
   rocket: [spot(1120, 1762)],
   separator: [{ x: SUMMIT.x - 8, z: SUMMIT.z + 6, layer: SUMMIT_LAYER }],
 };
@@ -73,11 +78,10 @@ export const STASH: readonly Stashed[] = (() => {
     const places = HIDDEN[weapon.id];
     if (places) {
       found.push(
-        ...places.map(({ x, z, layer }) => ({
+        ...places.map(({ x, z, ...rest }) => ({
           weapon,
-          x: Math.floor(x) + 0.5,
-          z: Math.floor(z) + 0.5,
-          ...(layer === undefined ? {} : { layer }),
+          ...(rest.stuck ? { x, z } : { x: Math.floor(x) + 0.5, z: Math.floor(z) + 0.5 }),
+          ...rest,
         })),
       );
       continue;

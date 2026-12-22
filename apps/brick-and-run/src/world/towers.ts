@@ -31,8 +31,8 @@ function ribs(
   return y + RIB_TOP;
 }
 
-/** One course of a wall round a box, in a colour for every stud of it. */
-function painted(
+/** One course of a wall round a box, in a colour for every stud of it: -1 leaves one out. */
+export function painted(
   add: Add,
   { x, z, w, d }: Box,
   y: number,
@@ -50,7 +50,9 @@ function painted(
       const color = colorAt(from, side);
       let to = from;
       while (to < length - inset && colorAt(to, side) === color) to++;
-      if (axis === 'x') addRun(add, 'brick', color, 'x', x + from, y, fixed, to - from);
+      if (color < 0) {
+        // A doorway, or whatever else goes there.
+      } else if (axis === 'x') addRun(add, 'brick', color, 'x', x + from, y, fixed, to - from);
       else addRun(add, 'brick', color, 'z', fixed, y, z + from, to - from);
       from = to;
     }
