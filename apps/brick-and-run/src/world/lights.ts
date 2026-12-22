@@ -10,13 +10,14 @@ export interface StreetLight {
   z: number;
   top: number;
   foot: number;
-  kind: 'lamp' | 'tower' | 'flood';
+  kind: 'lamp' | 'tower' | 'flood' | 'glim';
 }
 
 const KINDS = [
   [/^lamp\d+$/, 'lamp'],
   [/^tower\d+$/, 'tower'],
   [/^light\d+$/, 'flood'],
+  [/^glim\d+$/, 'glim'],
 ] as const;
 
 const known = new Map<number, readonly StreetLight[]>();

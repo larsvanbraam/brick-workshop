@@ -1,5 +1,7 @@
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
-import { HOUSE_YARDS, PAINT_SHOPS, SHOP_YARDS } from '../world/map.ts';
+import { STOPS } from '../world/under.ts';
+import { TICKET, street } from './metro.ts';
+import { HOUSE_YARDS, METRO_STOPS, PAINT_SHOPS, SHOP_YARDS } from '../world/map.ts';
 import { ESTATE } from '../world/estate.ts';
 import type { Square } from '../world/map.ts';
 import { FISTS, WEAPONS, pickUp } from './weapons.ts';
@@ -12,7 +14,7 @@ import type { Carried, Weapon } from './weapons.ts';
 
 export interface Venue {
   id: string;
-  kind: 'shop' | 'house' | 'business';
+  kind: 'shop' | 'house' | 'business' | 'metro';
   name: string;
   icon: string;
   /** Where its marker is, in world studs. */
@@ -24,6 +26,9 @@ export interface Venue {
   /** A business: studs it makes in a minute of play, and its forecourt. */
   pays?: number;
   square?: Square;
+  /** The metro: which stop, and whether this is on its platform rather than in the street. */
+  stop?: number;
+  below?: boolean;
 }
 
 /** Minutes' takings a till holds before it is full. */
@@ -66,6 +71,14 @@ export const VENUES: readonly Venue[] = [
     z: ESTATE.front.z0 + 7,
     garage: { x: ESTATE.middle + 24, z: ESTATE.front.z0 + 7 },
   },
+  ...METRO_STOPS.flatMap(({ name, square }, stop): Venue[] => {
+    const metro = { kind: 'metro', name: `Metro: ${name}`, icon: '🚇', price: 0, stop } as const;
+    const { x, z, out } = STOPS[stop]!;
+    return [
+      { ...metro, id: `metro${stop}`, ...street(square) },
+      { ...metro, id: `under${stop}`, x: x + 9, z: z + out * 14, below: true },
+    ];
+  }),
   ...PAINT_SHOPS.map(({ name, square }, i): Venue => ({
     id: `paint${i}`,
     kind: 'business',
@@ -124,6 +137,8 @@ export interface Offer {
   price: number;
   /** Why it cannot be had, if it cannot. */
   no?: string;
+  /** Worth saying that it costs nothing. */
+  free?: boolean;
   /** There is no use for another, whatever it costs. */
   full?: boolean;
 }
@@ -147,6 +162,29 @@ export function offersAt(venue: Venue, purse: Purse): Offer[] {
         ...(again && !full ? { detail: `${weapon.ammo!.found} more shots` } : {}),
       });
     });
+  if (venue.kind === 'metro')
+    return [
+      venue.below
+        ? { id: 'up', name: 'Up to the street', detail: venue.name.slice(7), price: 0 }
+        : {
+            id: 'down',
+            name: 'Drive the train yourself',
+            detail: 'From the platform downstairs',
+            price: 0,
+            free: true,
+          },
+      // The next stop first, and so on round the loop.
+      ...METRO_STOPS.map((_, i) => (venue.stop! + 1 + i) % METRO_STOPS.length)
+        .filter((stop) => stop !== venue.stop)
+        .map((stop, i) =>
+          afford({
+            id: `ride${stop}`,
+            name: `Ticket to ${METRO_STOPS[stop]!.name}`,
+            detail: i ? `${i + 1} stops` : 'Next stop',
+            price: TICKET,
+          }),
+        ),
+    ];
   if (!purse.owned.has(venue.id))
     return [
       afford({

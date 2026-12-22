@@ -22,6 +22,7 @@ import {
   HOSPITALS,
   STATIONS,
   HENCHMAN,
+  METRO_STOPS,
   forecourt,
   nearestSquare,
 } from '../world/map.ts';
@@ -54,6 +55,19 @@ import { Pilots, SIGHT } from './pilots.ts';
 import type { PilotEvents } from './pilots.ts';
 import { FINALE, MANOR, STORY, jobById, jobsOpen } from './story.ts';
 import { JUNCTIONS, nearestJunction, wayTo } from '../world/roads.ts';
+import {
+  CLOSE_ENOUGH,
+  Conductor,
+  STOP_PAY,
+  middleOfTrain,
+  nearestStop,
+  nextStop,
+  platform,
+  street,
+  throughStairs,
+  waitingAt,
+} from './metro.ts';
+import { PLATFORM, STOPS, isUnder } from '../world/under.ts';
 import { Skyline } from './Skyline.tsx';
 import { StreetLights } from './StreetLights.tsx';
 import {
@@ -87,7 +101,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|estate|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -188,8 +202,16 @@ export function useRunAddon(host: AddonHost): Addon {
     till: 0,
     no: '',
     meter: 0,
+    line: '',
   });
   /** Where the car a job is about is, for the map, and which of a job's guards are in pieces. */
+  /** Whether the player is down in the metro, and how often they have been taken somewhere. */
+  const [below, setBelow] = useState(false);
+  const [hops, setHops] = useState(0);
+  const [dark, setDark] = useState(false);
+  const [conductor] = useState(
+    () => new Conductor(vehicles.find((vehicle) => vehicle.kind === 'metro')!),
+  );
   const [quarry, setQuarry] = useState<Spot | null>(null);
   const [beaten, setBeaten] = useState<ReadonlySet<string>>(() => new Set());
   const [card, setCard] = useState<Card | null>(null);
@@ -222,6 +244,8 @@ export function useRunAddon(host: AddonHost): Addon {
     heat: calm() as Heat,
     health: whole(),
     fare: null as Fare | null,
+    /** Whether the train the player drives has moved since they got in. */
+    rides: false,
     /** Which of the step's guards are in pieces. */
     beaten: new Set() as ReadonlySet<string>,
   });
@@ -249,6 +273,14 @@ export function useRunAddon(host: AddonHost): Addon {
     pilots.attach();
     return () => pilots.dispose();
   }, [pilots]);
+  useEffect(() => {
+    const train = vehicles.find((vehicle) => vehicle.kind === 'metro');
+    if (!train) return;
+    train.pilot = (_, delta) => conductor.step(walk, delta);
+    return () => {
+      delete train.pilot;
+    };
+  }, [vehicles, conductor, walk]);
 
   // Minifigures sink. A few studs out the sea politely hands them back, harder the further they go.
   useEffect(() => {
@@ -289,6 +321,7 @@ export function useRunAddon(host: AddonHost): Addon {
     Object.assign(window, {
       brickAndRun: {
         clock: host.clock,
+        walk,
         live,
         pilots,
         vehicles,
@@ -666,6 +699,36 @@ export function useRunAddon(host: AddonHost): Addon {
     live.current.counter = next;
     setCounter(next);
   };
+  /** Takes the player to a stop: its platform, or the street over it. */
+  const travel = (stop: number, to: 'street' | 'platform') => {
+    const { name, square } = METRO_STOPS[stop]!;
+    const at = to === 'street' ? street(square) : platform(stop);
+    const layer = to === 'street' ? CITY_LAYER : PLATFORM;
+    host.moveTo(at.x - frame / 2, layer * LAYER + 0.3, frame / 2 - at.z);
+    const look = probe.current?.look;
+    // Out of the stairs, facing the street; or the track, from the platform.
+    if (look) look.yaw = to === 'platform' && STOPS[stop]!.out > 0 ? Math.PI : 0;
+    arriving.current = {
+      x: at.x - frame / 2,
+      y: layer * LAYER + 0.3,
+      z: frame / 2 - at.z,
+      until: performance.now() + 8000,
+    };
+    setDark(true);
+    turnTo(null);
+    show({
+      title: name,
+      text:
+        to === 'street'
+          ? 'Please take your legs with you.'
+          : 'Here comes the train. Get in and drive it: that is free.',
+      tone: 'good',
+    });
+  };
+  /** Where the player is held, in the dark, until the ground there has loaded. */
+  const arriving = useRef<(Place & { until: number }) | null>(null);
+  /** The stop a train was last brought to a halt at, and paid for. */
+  const served = useRef<number | null>(null);
   /** Takes up the offer picked at the counter. */
   const accept = () => {
     const state = live.current;
@@ -684,6 +747,19 @@ export function useRunAddon(host: AddonHost): Addon {
       carry(next, bought.id);
       chime('pick');
       return;
+    }
+    if (venue.kind === 'metro') {
+      if (offer.id === 'up' || offer.id === 'down')
+        return travel(venue.stop!, offer.id === 'up' ? 'street' : 'platform');
+      if (heatLevel(state.heat))
+        return show({
+          title: 'Not now',
+          text: 'The Separators are holding the doors.',
+          tone: 'bad',
+        });
+      earn(-offer.price);
+      chime('start');
+      return travel(Number(offer.id.slice(4)), 'street');
     }
     if (offer.id === 'buy') {
       earn(-offer.price);
@@ -1046,6 +1122,59 @@ export function useRunAddon(host: AddonHost): Addon {
       break;
     }
 
+    // The metro: stairs lead down and up, trains come when called, and stopping one well pays.
+    const under = isUnder(at.z);
+    if (under !== below) setBelow(under);
+    const held = arriving.current;
+    if (held) {
+      Object.assign(walker, { x: held.x, y: held.y, z: held.z, velocityY: 0 });
+      const ground = walk.query({
+        minX: held.x - 1,
+        maxX: held.x + 1,
+        minY: held.y - 1.5,
+        maxY: held.y,
+        minZ: held.z - 1,
+        maxZ: held.z + 1,
+      });
+      if (ground.length || performance.now() > held.until) {
+        arriving.current = null;
+        setDark(false);
+        setHops((count) => count + 1);
+      }
+    } else if (!vehicle) {
+      const through = throughStairs(at);
+      if (through) travel(through.stop, through.to);
+    }
+    const waiting = vehicle ? null : waitingAt(at);
+    if (waiting === null) conductor.forget();
+    else conductor.call(waiting);
+    if (vehicle?.kind === 'metro') {
+      const stop = nearestStop(middleOfTrain(vehicle));
+      if (Math.abs(speed) > 3) {
+        if (stop.off > 40) served.current = null;
+      } else if (
+        Math.abs(speed) < 0.3 &&
+        stop.off < CLOSE_ENOUGH &&
+        served.current !== stop.index
+      ) {
+        // Where the player got in does not count.
+        if (served.current !== null || state.rides) {
+          earn(STOP_PAY);
+          chime('done');
+          show({
+            title: METRO_STOPS[stop.index]!.name,
+            text: `${STOP_PAY} studs. Nobody fell over, mostly because nobody can sit.`,
+            tone: 'good',
+          });
+        }
+        served.current = stop.index;
+      }
+      if (Math.abs(speed) > 3) state.rides = true;
+    } else {
+      state.rides = false;
+      served.current = null;
+    }
+
     // Paint shops: roll in, stop, come out another colour.
     if (vehicle && Math.abs(speed) < 2 && (vehicle.kind === 'car' || vehicle.kind === 'racecar'))
       for (const [i, { square }] of PAINT_SHOPS.entries()) {
@@ -1099,6 +1228,7 @@ export function useRunAddon(host: AddonHost): Addon {
       wear: vehicle ? Math.round(damage.level(vehicle.id) * 20) / 20 : 0,
       health: Math.ceil(state.health.left * 20) / 20,
       meter: Math.round((state.active?.progress.meter ?? 0) * 40) / 40,
+      line: vehicle?.kind === 'metro' ? lineTo(vehicle) : '',
       no: planned.current
         ? planned.current.afford
           ? (planned.current.lot.no ?? '')
@@ -1117,6 +1247,7 @@ export function useRunAddon(host: AddonHost): Addon {
       now.health === next.health &&
       now.till === next.till &&
       now.meter === next.meter &&
+      now.line === next.line &&
       now.no === next.no
         ? now
         : next,
@@ -1215,7 +1346,8 @@ export function useRunAddon(host: AddonHost): Addon {
         })),
       ...VENUES.flatMap((venue): MapPin[] => {
         const mine = owned.has(venue.id);
-        // The paint shops are on the map as it is.
+        // The paint shops and the metro are on the map as it is.
+        if (venue.kind === 'metro') return [];
         if (venue.kind === 'business' && !mine) return [];
         const icon = venue.kind === 'business' ? '💰' : mine ? '🔑' : venue.icon;
         const price = venue.price && !mine ? ` (${venue.price})` : '';
@@ -1310,6 +1442,18 @@ export function useRunAddon(host: AddonHost): Addon {
             meter={hud.meter}
           />
         )}
+        {!active && hud.line && (
+          <div className="job-card" role="status">
+            <span aria-hidden>🚇</span>
+            <div>
+              <small>Brickami Metro</small>
+              <strong>{hud.line}</strong>
+            </div>
+          </div>
+        )}
+        {(dark || hops > 0) && (
+          <div key={dark ? 'dark' : hops} className={dark ? 'hop dark' : 'hop'} aria-hidden />
+        )}
         {hud.level > 0 && (
           <div className={hud.cooling ? 'heat cooling' : 'heat'} role="status">
             <span aria-label={`Heat ${hud.level} of ${MAX_HEAT}`}>
@@ -1391,6 +1535,7 @@ export function useRunAddon(host: AddonHost): Addon {
     pins,
     people,
     standing,
+    indoors: below,
     save: () =>
       ({
         studs: live.current.studs,
@@ -1447,6 +1592,7 @@ function Counter({
               <small>{offer.no ?? offer.detail}</small>
             </span>
             {offer.price > 0 && !offer.full && <b>{offer.price}</b>}
+            {offer.free && <b>free</b>}
           </li>
         ))}
       </ul>
@@ -1626,6 +1772,16 @@ const FAILED: Record<Exclude<Outcome, 'going' | 'step' | 'done'>, Omit<Card, 'to
   wrecked: { title: 'In pieces', text: 'That was the one thing it was not supposed to be in.' },
 };
 
+/** What a train's driver has to know: which stop is next, and how far. */
+function lineTo(train: Vehicle) {
+  const middle = middleOfTrain(train);
+  const { index, off } = nearestStop(middle);
+  if (off < CLOSE_ENOUGH) return METRO_STOPS[index]!.name;
+  const next = nextStop(middle);
+  const studs = Math.round(next.studs / 10) * 10;
+  return `Next stop: ${METRO_STOPS[next.index]!.name}, ${studs} studs`;
+}
+
 /** Steps the game each frame, and draws where to go and the bricks still lost. */
 function RunScene({
   seed,
@@ -1678,15 +1834,23 @@ function RunScene({
     ] as const;
   const markers = useMemo(
     () =>
-      VENUES.map(({ id, kind, x, z }) => (
+      VENUES.map(({ id, kind, x, z, below }) => (
         <mesh
           key={id}
-          position={[x - frame / 2, 4 * LAYER + 0.7, frame / 2 - z]}
+          position={[x - frame / 2, (below ? PLATFORM : CITY_LAYER) * LAYER + 0.7, frame / 2 - z]}
           raycast={() => null}
         >
           <cylinderGeometry args={[2, 2, 1.4, 20, 1, true]} />
           <meshBasicMaterial
-            color={kind === 'shop' ? '#ff8a2b' : owned.has(id) ? '#8fe0c8' : '#ffd83d'}
+            color={
+              kind === 'metro'
+                ? '#4da3ff'
+                : kind === 'shop'
+                  ? '#ff8a2b'
+                  : owned.has(id)
+                    ? '#8fe0c8'
+                    : '#ffd83d'
+            }
             transparent
             opacity={0.5}
             depthWrite={false}

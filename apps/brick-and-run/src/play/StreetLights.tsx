@@ -17,6 +17,7 @@ import {
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { DayClock } from '@brick-workshop/game/sky.ts';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
+import { isUnder } from '../world/under.ts';
 import { lampLevel, streetLights } from '../world/lights.ts';
 import type { StreetLight } from '../world/lights.ts';
 import { FLASH } from './Blasts.tsx';
@@ -40,7 +41,7 @@ const FOLLOW = 5;
 const BLAZE = new Color('#ffb35c');
 const WARM = '#ffc878';
 const DARK = new Color(0, 0, 0);
-const POOL = { lamp: 12, tower: 10, flood: 28 } as const;
+const POOL = { lamp: 12, tower: 10, flood: 28, glim: 13 } as const;
 
 export function StreetLights({
   seed,
@@ -109,7 +110,7 @@ export function StreetLights({
   useFrame((_, delta) => {
     const walker = probe.current?.walker;
     if (!walker) return;
-    const level = lampLevel(clock.time);
+    const level = isUnder(frame / 2 - walker.z) ? 1 : lampLevel(clock.time);
     rig.group.visible = true;
     rig.bulbs.visible = rig.pools.visible = level > 0;
     rig.glow.opacity = level * 0.9;
@@ -132,7 +133,7 @@ export function StreetLights({
         .slice(0, MOST);
       seen.near.forEach((light, index) => {
         const [sx, sz] = [light.x - frame / 2, frame / 2 - light.z];
-        const size = light.kind === 'flood' ? 3 : 1;
+        const size = light.kind === 'flood' ? 3 : light.kind === 'glim' ? 0.7 : 1;
         matrix.makeScale(size, size, size).setPosition(sx, light.top * PLATE_HEIGHT, sz);
         rig.bulbs.setMatrixAt(index, matrix);
         const wide = POOL[light.kind];

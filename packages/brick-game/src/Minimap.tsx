@@ -62,6 +62,7 @@ export class MapStore {
   }
 }
 
+const asIs = (x: number, z: number) => ({ x, z });
 /** Reads the walker and the camera's heading each frame, inside the canvas. */
 export function MapProbe({
   probe,
@@ -80,8 +81,7 @@ export function MapProbe({
     state.camera.getWorldDirection(direction);
     store.publish({
       heading: Math.atan2(-direction.z, direction.x),
-      x: walker.x + buildArea / 2,
-      z: buildArea / 2 - walker.z,
+      ...(game().map?.locate ?? asIs)(walker.x + buildArea / 2, buildArea / 2 - walker.z),
       yaw: state.camera.rotation.y,
     });
   });

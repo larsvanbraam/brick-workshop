@@ -59,6 +59,8 @@ import {
   ROAD_WIDTH,
   HOSPITALS,
   HOUSE_YARDS,
+  METRO_STOPS,
+  STAIRS,
   SHOP_YARDS,
   STATIONS,
   SQUARES,
@@ -87,6 +89,7 @@ import {
   yacht,
 } from './manor.ts';
 import { ESTATE, estateGround } from './estate.ts';
+import { metroEntrance, metroStructures } from './metro.ts';
 import { nearestRoad } from './roads.ts';
 import { POSTS } from './signals.ts';
 
@@ -980,6 +983,11 @@ function civic(lots: Lots) {
     townhouse({ wall: 320, second: 72, trim: 19, roof: 72, accent: 4 }, 3),
     villa({ wall: 15, second: 323, trim: 71, roof: 71, accent: 29 }),
   ];
+  METRO_STOPS.forEach(({ square, color }, i) => {
+    const { color: seen, build, ...size } = metroEntrance(color);
+    const at = { x: square.x0 + 4, z: square.z0 + STAIRS.front - STAIRS.deep - 2 };
+    lots.add(landmark(`metro${i}`, at, size, seen, build));
+  });
   HOUSE_YARDS.forEach((yard, i) => put(`home${i}`, yard, homes[i]!));
 }
 
@@ -1029,6 +1037,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
         }))),
     };
   });
+  structures.push(...metroStructures());
   cache.set(seed, structures);
   return structures;
 }

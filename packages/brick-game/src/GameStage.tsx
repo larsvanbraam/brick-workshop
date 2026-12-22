@@ -144,6 +144,7 @@ export function GameStage({
   motionBlur,
   tiltShift,
   probe,
+  indoors,
 }: {
   /** The scene's frame: positions are centred on a board this size. */
   size: number;
@@ -167,6 +168,8 @@ export function GameStage({
   tiltShift: TiltShiftSetting;
   /** The walker, whom the depth tilt-shift keeps in focus. */
   probe: { current: WalkProbe | null };
+  /** Under a roof: lit the same day and night, with no sky and a dark distance. */
+  indoors: boolean;
 }) {
   const { gl, scene, invalidate } = useThree();
   const rig = useMemo(() => {
@@ -341,6 +344,16 @@ export function GameStage({
     stars.visible = sky.stars > 0.01;
     fog.color.copy(sky.horizon);
     scene.environmentIntensity = sky.environment;
+    dome.visible = !indoors;
+    if (indoors) {
+      key.intensity = 0;
+      fill.color.set('#ffe9cf');
+      fill.groundColor.set('#5a5148');
+      fill.intensity = 0.85;
+      fog.color.set('#0c0d12');
+      scene.environmentIntensity = 0.14;
+      stars.visible = false;
+    }
     // The lava glows all day; it only shows once the sun is down.
     glow.intensity = volcano ? 8 + 60 * sky.stars : 0;
     // A campfire shows at dusk and flickers; crystals glow the same day and night underground.

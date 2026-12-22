@@ -70,6 +70,30 @@
   background: #ff8a5c;
 }
 
+/* Between the street and the platform: out of the dark. */
+.hop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  animation: hop 1.1s ease-out;
+}
+
+/* Until there is somewhere to stand. */
+.hop.dark {
+  opacity: 1;
+  animation: none;
+}
+
+@keyframes hop {
+  0%,
+  25% {
+    opacity: 1;
+  }
+}
+
 .heat {
   position: fixed;
   top: 92px;

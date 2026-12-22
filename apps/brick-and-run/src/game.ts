@@ -1,7 +1,7 @@
 import type { GameConfig } from '@brick-workshop/game/game.ts';
 import { useRunAddon } from './play/addon.tsx';
 import { LANDMARKS, VEHICLE_SPAWNS } from './world/map.ts';
-import { MAP_BOUNDS, MAP_STEP, drawBrickami } from './world/minimap.ts';
+import { MAP_BOUNDS, MAP_STEP, drawBrickami, locate } from './world/minimap.ts';
 import { CITY_PARTS } from './world/parts.ts';
 import { BRICKAMI_SOURCE } from './world/source.ts';
 
@@ -19,7 +19,7 @@ export const BRICK_AND_RUN: GameConfig = {
   seed: 7,
   slug: 'brick-and-run',
   building: false,
-  map: { bounds: MAP_BOUNDS, step: MAP_STEP, draw: drawBrickami, landmarks: LANDMARKS },
+  map: { bounds: MAP_BOUNDS, step: MAP_STEP, draw: drawBrickami, locate, landmarks: LANDMARKS },
   saveSlots: true,
   vehicles: VEHICLE_SPAWNS,
   // Nobody outruns the Separators by simply taking off. With the debug window open one can.

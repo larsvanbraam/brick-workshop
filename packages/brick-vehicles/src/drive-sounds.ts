@@ -189,7 +189,7 @@ export class DriveSounds {
     for (const oscillator of oscillators) oscillator.start(now);
     // Engines with a starter crank it over before they catch; the train sets off with a hiss.
     let running = now;
-    if (kind === 'train') this.hiss(0.9, 0.25);
+    if (kind === 'train' || kind === 'metro') this.hiss(0.9, 0.25);
     else if (kind !== 'helicopter') running = now + this.crank(kind);
     this.engine = {
       kind,
@@ -297,6 +297,8 @@ export class DriveSounds {
         0.02,
       );
     }
+    if (kind === 'metro' && this.joints.advance(distance) && Math.abs(state.speed) > 0.5)
+      this.clack(speed);
     if (kind === 'train') {
       if (this.puffs.advance(distance) && Math.abs(state.speed) > 0.2)
         this.puff(Math.min(1, speed + 0.3 * state.throttle));
@@ -497,4 +499,6 @@ const TONES: Record<VehicleKind, { idle: number; top: number; bright: number; vo
   airliner: { idle: 42, top: 95, bright: 1500, volume: 0.24 },
   // The steam engine's low rumble under its puffs.
   train: { idle: 36, top: 70, bright: 300, volume: 0.1 },
+  // An electric hum that climbs with speed.
+  metro: { idle: 70, top: 260, bright: 700, volume: 0.09 },
 };

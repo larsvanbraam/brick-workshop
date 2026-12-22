@@ -102,7 +102,7 @@ describe('Brickami', () => {
   it('starts on dry ground and parks vehicles clear of buildings', () => {
     const spawn = findSpawn(new Terrain(SEED, BRICKAMI_SOURCE));
     expect(brickamiColumn(SEED, Math.floor(spawn.x), Math.floor(spawn.z)).water).toBe(0);
-    const parked = VEHICLE_SPAWNS.filter((vehicle) => vehicle.x > 0);
+    const parked = VEHICLE_SPAWNS.filter((vehicle) => vehicle.x > 0 && !vehicle.rail);
     expect(VEHICLE_SPAWNS.length - parked.length).toBeGreaterThan(TRAFFIC_COUNT);
     for (const { id, kind, x, z } of parked) {
       expect(['road', 'pavement'], id).toContain(
@@ -197,19 +197,21 @@ describe('Brickami', () => {
 
   it('has its shops and houses for sale, each with a marker and a drive in the clear', () => {
     const structures = brickamiStructures(SEED);
-    for (const { id, x, z, garage } of VENUES)
+    for (const { id, x, z, garage, below } of VENUES)
       for (const at of [{ x, z, room: 1.5 }, ...(garage ? [{ ...garage, room: 4 }] : [])]) {
         const column = brickamiColumn(SEED, Math.floor(at.x), Math.floor(at.z));
-        expect([column.biome, column.height], id).toEqual(['pavement', 4]);
+        expect([column.biome, column.height], id).toEqual(['pavement', below ? 7 : 4]);
         expect(nearestRoad(at.x, at.z)?.distance ?? 99, id).toBeGreaterThan(6.5 + at.room);
         for (const { id: other, bounds } of structures)
-          expect(
-            at.x > bounds.x0 - at.room &&
-              at.x < bounds.x1 + at.room &&
-              at.z > bounds.z0 - at.room &&
-              at.z < bounds.z1 + at.room,
-            `${id} and ${other}`,
-          ).toBe(false);
+          // A platform has a roof, high over it.
+          if (!/^(underroof|glim)/.test(other))
+            expect(
+              at.x > bounds.x0 - at.room &&
+                at.x < bounds.x1 + at.room &&
+                at.z > bounds.z0 - at.room &&
+                at.z < bounds.z1 + at.room,
+              `${id} and ${other}`,
+            ).toBe(false);
       }
     for (const yard of [...SHOP_YARDS, ...HOUSE_YARDS])
       for (const cx of [yard.x0, yard.x1 - 1])

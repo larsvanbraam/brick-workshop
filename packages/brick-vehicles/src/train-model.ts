@@ -90,46 +90,53 @@ export function steamTrainCars(wagons = 2): TrainCar[] {
           brick.x < span.from + span.length &&
           !stairs(brick),
       );
-      const place = (brick: Brick, aroundZ = 0, part = brick.partId): Placement => {
-        const { x, y, z, matrix } = getLDrawTransform(brick);
-        return {
-          part,
-          color: brick.color,
-          // x leads along the train and z is across it: x becomes -z, z becomes x.
-          at: [z, y, -(x - middle * 20) - aroundZ] as const,
-          turn: times(QUARTER, matrix),
-        };
-      };
-      const body = mine.filter((brick) => brick.partId !== BOGIE).map((brick) => place(brick));
-      const bogies = mine
-        .filter((brick) => brick.partId === BOGIE)
-        .map((brick): Bogie => {
-          // The pivot is the middle of the stretch of train the bogie takes up.
-          const along = brick.x + BOGIE_LENGTH / 2 - middle;
-          const holder = place(brick, -along * 20, HOLDER);
-          const turn = holder.turn ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
-          // The wheelset hangs below the holder's origin, down the part's own y axis.
-          const [x, y, z] = holder.at;
-          const pivot = [
-            x + turn[1]! * WHEELSET_DROP,
-            y + turn[4]! * WHEELSET_DROP,
-            z + turn[7]! * WHEELSET_DROP,
-          ] as const;
-          return {
-            along,
-            parts: [holder],
-            wheels: { pivot, parts: [{ part: WHEELSET, color: 0, at: [0, 0, 0], turn }] },
-          };
-        })
-        .sort((a, b) => a.along - b.along);
       return {
         kind: span.kind,
         offset: steamTrainLength(wagons) - middle,
-        body,
-        bogies,
+        ...carParts(mine, middle),
         index,
       };
     })
     .reverse()
     .map(({ kind, offset, body, bogies }) => ({ kind, offset, body, bogies }));
+}
+
+/** One car's bricks, laid along +x with its middle at `middle`, as its body and its bogies. */
+export function carParts(
+  mine: readonly Brick[],
+  middle: number,
+): { body: Placement[]; bogies: Bogie[] } {
+  const place = (brick: Brick, aroundZ = 0, part = brick.partId): Placement => {
+    const { x, y, z, matrix } = getLDrawTransform(brick);
+    return {
+      part,
+      color: brick.color,
+      // x leads along the train and z is across it: x becomes -z, z becomes x.
+      at: [z, y, -(x - middle * 20) - aroundZ] as const,
+      turn: times(QUARTER, matrix),
+    };
+  };
+  const body = mine.filter((brick) => brick.partId !== BOGIE).map((brick) => place(brick));
+  const bogies = mine
+    .filter((brick) => brick.partId === BOGIE)
+    .map((brick): Bogie => {
+      // The pivot is the middle of the stretch of train the bogie takes up.
+      const along = brick.x + BOGIE_LENGTH / 2 - middle;
+      const holder = place(brick, -along * 20, HOLDER);
+      const turn = holder.turn ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      // The wheelset hangs below the holder's origin, down the part's own y axis.
+      const [x, y, z] = holder.at;
+      const pivot = [
+        x + turn[1]! * WHEELSET_DROP,
+        y + turn[4]! * WHEELSET_DROP,
+        z + turn[7]! * WHEELSET_DROP,
+      ] as const;
+      return {
+        along,
+        parts: [holder],
+        wheels: { pivot, parts: [{ part: WHEELSET, color: 0, at: [0, 0, 0], turn }] },
+      };
+    })
+    .sort((a, b) => a.along - b.along);
+  return { body, bogies };
 }

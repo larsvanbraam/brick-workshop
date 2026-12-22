@@ -19,7 +19,8 @@ export type VehicleKind =
   | 'helicopter'
   | 'airplane'
   | 'airliner'
-  | 'train';
+  | 'train'
+  | 'metro';
 
 /** How a vehicle moves: on its wheels, hovering, flying on its wings, or along rails. */
 export type Handling = 'ground' | 'helicopter' | 'airplane' | 'rail';
@@ -243,6 +244,27 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = Object.freez
     turnSpeed: 0,
     lean: 0,
     follow: 26,
+  },
+  metro: {
+    kind: 'metro',
+    name: 'metro',
+    handling: 'rail',
+    length: 18,
+    width: 8,
+    height: 10.4,
+    deck: 4,
+    wheelbase: 13,
+    track: 6,
+    step: CLIMB,
+    maxSpeed: 34,
+    reverseSpeed: 12,
+    acceleration: 7,
+    braking: 15,
+    drag: 2.2,
+    turnRate: 0,
+    turnSpeed: 0,
+    lean: 0,
+    follow: 30,
   },
 });
 
@@ -1128,6 +1150,7 @@ const WHEEL_RADIUS: Readonly<Record<VehicleKind, number>> = {
   airplane: 0.9,
   airliner: 1.2,
   train: 1.2,
+  metro: 1.2,
 };
 
 /** Whether a vehicle is standing still on the ground, so getting out leaves it where it is. */
@@ -1199,7 +1222,18 @@ export function parkedBoxes(vehicle: Vehicle): WalkBox[] {
  * How far a point is from the vehicle's body, in studs along the ground (0 inside it): how close
  * the walker is to getting in.
  */
-export function distanceTo(vehicle: Vehicle, x: number, z: number) {
+export function distanceTo(vehicle: Vehicle, x: number, z: number): number {
+  // Any of a metro train's cars will do: they are all the same from the platform.
+  if (vehicle.kind === 'metro' && vehicle.rail) {
+    const { path, spec: rail, train } = vehicle.rail;
+    // From a step back from the platform's edge, too.
+    const nearest = Math.min(
+      ...carPoses(path, rail, train).map((car) =>
+        distanceTo({ ...vehicle, ...car, rail: undefined }, x, z),
+      ),
+    );
+    return Math.max(0, nearest - 2);
+  }
   const spec = VEHICLES[vehicle.kind];
   const dx = x - vehicle.x;
   const dz = z - vehicle.z;
@@ -1241,7 +1275,7 @@ export function exitSpots(vehicle: Vehicle): { x: number; z: number }[] {
  * step, and of its two sides takes the higher, which is the platform's.
  */
 export function exitPlace(world: WalkWorld, vehicle: Vehicle, airborne: boolean) {
-  const reach = vehicle.rail ? 4.6 : 1.4;
+  const reach = vehicle.rail ? 5 : 1.4;
   const heightAt = (x: number, z: number) =>
     airborne ? vehicle.y : world.standingHeight(x, z, vehicle.y);
   const fits = (x: number, z: number) => {

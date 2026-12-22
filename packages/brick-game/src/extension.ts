@@ -101,6 +101,8 @@ export interface Addon {
    * Their IDs have no `@` in them, so that they belong to the chunk they stand in (see `chunkOf`).
    */
   standing?: (chunk: string) => readonly Brick[];
+  /** Whether the player is under a roof the sky has no say in: no sun, and dark in the distance. */
+  indoors?: boolean;
   /** What to keep in the save game. */
   save: () => unknown;
   /** Whether a wanderer is the add-on's, so talking to them is up to it. */

@@ -46,6 +46,8 @@ export interface GameMap {
   step: number;
   /** The picture as RGBA pixels, `(x1 - x0) / step` by `(z1 - z0) / step`. */
   draw: (seed: number) => Uint8ClampedArray;
+  /** Where on the map somebody is shown, for a world with places that are not on it. */
+  locate?: (x: number, z: number) => { x: number; z: number };
   landmarks: readonly Landmark[];
 }
 

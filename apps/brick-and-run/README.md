@@ -37,6 +37,9 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
 - **The story** is seven jobs, one after the other, marked ⭐ on the map (`src/play/story.ts`). Besides
   getting somewhere, a step can be to tail a car, stop one, guard one, hold a spot or beat its guards.
   The last one wins the manor.
+- **The metro** has eight stops, marked 🚇. Walk down the stairs, or stand in the marker: driving the
+  train is free (and stopping it well at a platform pays), a ticket straight to another stop is 10
+  studs. Its loop lies far south of the map (`src/world/under.ts`), where the stairs lead.
 - **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
 - **Yellow cabs** come with passengers: get in one and the fares start.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.

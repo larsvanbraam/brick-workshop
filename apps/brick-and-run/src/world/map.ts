@@ -10,6 +10,8 @@
 import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import { ESTATE } from './estate.ts';
+import { METRO_TRAIN } from '@brick-workshop/vehicles/metro-model';
+import { STOPS, metroLine } from './under.ts';
 import { FOREST_ROAD, SUMMIT, SUMMIT_ROAD } from './wild.ts';
 import { BEACH_SIDE, shoresAt, sketch, spot } from './coast.ts';
 
@@ -369,6 +371,23 @@ export const HOUSE_YARDS: readonly Square[] = [
   squareAt(polar(344, 210), 34, 26),
   beside(spot(beachStreet(3, 1200), 1200), 1, 34, 26),
 ];
+/** The way down to the metro: stairs four studs wide in the middle of a square, going north. */
+export const STAIRS = { half: 2, front: 14, deep: 10 } as const;
+/** The Brickami Metro's stops, in the order its trains call at them (see `under.ts`). */
+export const METRO_STOPS: readonly { name: string; color: number; square: Square }[] = [
+  { name: 'Snapped-On Marina', color: 1, square: squareAt({ x: 1384, z: 1277 }, 16, 20) },
+  { name: 'Coral Gaps', color: 25, square: squareAt({ x: 1699, z: 965 }, 16, 20) },
+  { name: 'Last Stop Lane', color: 2, square: squareAt({ x: 1620, z: 628 }, 16, 20) },
+  { name: 'Clearance Sale Mile', color: 5, square: squareAt({ x: 542, z: 546 }, 16, 20) },
+  { name: 'The Studium', color: 14, square: squareAt({ x: 486, z: 803 }, 16, 20) },
+  { name: 'Stud Beach', color: 322, square: squareAt({ x: 432, z: 1290 }, 16, 20) },
+  {
+    name: 'Loose Connection International',
+    color: 27,
+    square: squareAt({ x: 591, z: 1790 }, 16, 20),
+  },
+  { name: 'Dropped Brick Docks', color: 4, square: squareAt({ x: 1580, z: 2168 }, 16, 20) },
+];
 /** The paint shop: drive onto its forecourt for a new colour. */
 export const PAINT_SHOPS: readonly { name: string; square: Square }[] = [
   { name: "Spray It Don't Say It", square: squareAt(polar(240, 150), 24, 22) },
@@ -386,6 +405,7 @@ export const SQUARES: readonly Square[] = [
   ...HOUSE_YARDS,
   ...PAINT_SHOPS.map((shop) => shop.square),
   HELIPAD,
+  ...METRO_STOPS.map((stop) => stop.square),
 ];
 
 export const middleOf = (square: Square) => ({
@@ -436,6 +456,11 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: 'Coconut Groove', ...spot(beachStreet(1.5, 900), 900), icon: '🌳' },
   ...STATIONS.map((yard) => ({ name: 'Separation Station', ...middleOf(yard), icon: '🚓' })),
   ...HOSPITALS.map((yard) => ({ name: 'Reassembly General', ...middleOf(yard), icon: '🏥' })),
+  ...METRO_STOPS.map((stop) => ({
+    name: `Metro: ${stop.name}`,
+    ...middleOf(stop.square),
+    icon: '🚇',
+  })),
   ...PAINT_SHOPS.map((shop) => ({ name: shop.name, ...middleOf(shop.square), icon: '🎨' })),
 ];
 
@@ -460,6 +485,18 @@ const PARKED: readonly VehicleSpawn[] = [
   { id: 'racecar', kind: 'racecar', ...southCross(2, 4), heading: 'west' },
   { id: 'helicopter', kind: 'helicopter', ...middleOf(HELIPAD), heading: 'south' },
   { id: 'helicopter2', kind: 'helicopter', x: 1105, z: 1439, heading: 'south' },
+  {
+    id: 'metro',
+    kind: 'metro',
+    x: STOPS[0]!.x,
+    z: STOPS[0]!.z,
+    heading: 'east',
+    rail: {
+      path: metroLine().path,
+      spec: METRO_TRAIN,
+      distance: STOPS[0]!.distance + METRO_TRAIN.length / 2,
+    },
+  },
   // Three of the airliners at the terminal, facing out toward the runways.
   ...[4, 272, 25].map((paint, i): VehicleSpawn => {
     const { x, z } = spot(1160 + (i + 1) * 42, 1550);

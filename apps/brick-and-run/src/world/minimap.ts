@@ -1,5 +1,7 @@
 import { COLORS } from '@brick-workshop/engine';
 import type { Biome } from '@brick-workshop/game/world/terrain.ts';
+import { METRO_STOPS, middleOf } from './map.ts';
+import { alongLine, betweenStops, isUnder } from './under.ts';
 import { brickamiColumn } from './column.ts';
 import { brickamiStructures } from './structures.ts';
 
@@ -10,6 +12,17 @@ export const MAP_BOUNDS = { x0: 50, z0: 0, x1: 2080, z1: 2440 } as const;
 export const MAP_STEP = 5;
 const WIDTH = (MAP_BOUNDS.x1 - MAP_BOUNDS.x0) / MAP_STEP;
 const HEIGHT = (MAP_BOUNDS.z1 - MAP_BOUNDS.z0) / MAP_STEP;
+
+/** Where the map shows somebody: underground, between the stops they are between. */
+export function locate(x: number, z: number) {
+  if (!isUnder(z)) return { x, z };
+  const { from, to, share } = betweenStops(alongLine(x, z));
+  const [a, b] = [from, to].map((stop) => middleOf(METRO_STOPS[stop]!.square)) as [
+    { x: number; z: number },
+    { x: number; z: number },
+  ];
+  return { x: a.x + (b.x - a.x) * share, z: a.z + (b.z - a.z) * share };
+}
 
 const GROUND: Partial<Record<Biome, number>> = {
   sea: 0x1f5c78,
@@ -48,7 +61,7 @@ export function drawBrickami(seed: number): Uint8ClampedArray {
       put(px, py, GROUND[column.biome] ?? 0x888888, shade);
     }
   for (const { bounds, color, block } of brickamiStructures(seed)) {
-    if (block === false) continue;
+    if (block === false || isUnder(bounds.z0)) continue;
     for (let z = bounds.z0; z < bounds.z1; z += MAP_STEP)
       for (let x = bounds.x0; x < bounds.x1; x += MAP_STEP)
         put(

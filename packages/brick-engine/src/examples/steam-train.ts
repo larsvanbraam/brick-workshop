@@ -100,7 +100,13 @@ const HITCH_Z = 2;
  * bogie's studs, and the upper one over it. At a coupled end one stud of the upper course is
  * left open for the drawbar (`couple`).
  */
-function chassis(add: ExampleBrickAdder, y: number, length: number, color: number, links: Links) {
+export function chassis(
+  add: ExampleBrickAdder,
+  y: number,
+  length: number,
+  color: number,
+  links: Links,
+) {
   for (let z = 0; z < TRAIN_WIDTH; z++) addRun(add, 'plate', color, 'x', 0, y + 8, z, length);
   const open = (x: number, z: number) =>
     z === HITCH_Z &&
@@ -131,7 +137,7 @@ export const WAGON_BOGIES = [0, 6] as const;
 export const BOGIE_LENGTH = 3;
 
 /** The bogies of a car: each stands on the rails and carries the chassis on two studs. */
-function bogies(add: ExampleBrickAdder, y: number, color: number, ...at: number[]) {
+export function bogies(add: ExampleBrickAdder, y: number, color: number, ...at: number[]) {
   for (const x of at) add('2878c01', color, x, y, 0, 90);
 }
 

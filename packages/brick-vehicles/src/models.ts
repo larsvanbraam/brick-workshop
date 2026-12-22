@@ -1,3 +1,4 @@
+import { metroCars } from './metro-model';
 import { airlinerPlacements } from './airliner-model';
 import { steamTrainCars } from './train-model';
 import type { Vehicle, VehicleKind } from './vehicle';
@@ -426,6 +427,29 @@ function trainModel(): VehicleModel {
   return train;
 }
 
+/** The metro train, driven from the front car's window. Built on first use. */
+let metro: VehicleModel | null = null;
+function metroModel(): VehicleModel {
+  if (metro) return metro;
+  const [front, ...cars] = metroCars(RED);
+  metro = {
+    kind: 'metro',
+    body: front!.body,
+    moving: [],
+    bogies: front!.bogies,
+    trailers: cars.map((car, index) => ({ offset: (index + 1) * 19, ...car })),
+    rider: {
+      seat: [0, -170, -100],
+      lean: 0,
+      legs: 0,
+      arms: -0.5,
+      hidden: true,
+      eye: [0, -140, -188],
+    },
+  };
+  return metro;
+}
+
 export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze({
   bike: BIKE,
   motorcycle: MOTORCYCLE,
@@ -435,6 +459,9 @@ export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze
   airplane: AIRPLANE,
   get airliner() {
     return airlinerModel();
+  },
+  get metro() {
+    return metroModel();
   },
   get train() {
     return trainModel();

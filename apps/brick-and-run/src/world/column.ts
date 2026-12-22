@@ -7,9 +7,11 @@ import {
   HARBOUR,
   HELIPAD,
   HUB,
+  METRO_STOPS,
   PAVEMENT,
   ROAD_WIDTH,
   SQUARES,
+  STAIRS,
   STADIUM,
   byTheBeach,
   districtOf,
@@ -18,6 +20,7 @@ import type { Square } from './map.ts';
 import { wildGround } from './wild.ts';
 import { nearestRoad } from './roads.ts';
 import { estateGround } from './estate.ts';
+import { isUnder, underGround } from './under.ts';
 import { signalPaint } from './signals.ts';
 
 /** Brickami's ground, column by column, from the drawn map. */
@@ -55,6 +58,14 @@ function pickPaint(square: Square, x: number, z: number): number {
     if ((dx > 3 && dx < 5 && dz < 6) || (dz < 1 && dx <= 3)) return 15;
   }
   return edge ? 14 : 72;
+}
+
+/** Layers down the metro's stairs are at a stud of their square: 0 beside them. */
+export function stairsDown(square: Square, x: number, z: number) {
+  const across = Math.abs(x + 0.5 - (square.x0 + square.x1) / 2);
+  const along = square.z0 + STAIRS.front - z;
+  if (across > STAIRS.half || along <= 0 || along > STAIRS.deep) return 0;
+  return Math.min(CITY_LAYER - 1, Math.ceil(along / 2.5));
 }
 
 type Box = Omit<Square, 'lawn'>;
@@ -112,6 +123,7 @@ function stadiumGround(x: number, z: number): Ground {
 /** A column of Brickami. */
 export function brickamiColumn(seed: number, x: number, z: number): Column {
   const climate = { warmth: 0.7, moisture: 0.4 };
+  if (isUnder(z)) return { ...underGround(x, z), water: 0, ...climate };
   const near = nearestRoad(x, z);
   const off = near ? near.distance - ROAD_WIDTH / 2 : Infinity;
   const raw = inland(seed, x, z);
@@ -185,6 +197,10 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
     height = CITY_LAYER;
     biome = square.lawn ? 'yard' : 'pavement';
     paint = pickPaint(square, x, z);
+    if (METRO_STOPS.some((stop) => stop.square === square)) {
+      const down = stairsDown(square, x, z);
+      if (down) [height, paint] = [CITY_LAYER - down, 71];
+    }
   }
 
   if (near) {

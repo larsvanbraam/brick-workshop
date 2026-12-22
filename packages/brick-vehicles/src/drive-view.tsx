@@ -474,7 +474,7 @@ export function Vehicles({
 
     // A steam locomotive's chimney puffs while it works, harder the faster it goes.
     for (const vehicle of vehicles) {
-      const rig = vehicle.rail ? rigs.get(vehicle.id) : undefined;
+      const rig = vehicle.kind === 'train' ? rigs.get(vehicle.id) : undefined;
       if (!rig || !vehicle.settled) continue;
       const working = vehicle.driven ? 5 + Math.abs(vehicle.speed) * 0.7 : vehicle.engine * 1.5;
       if (working > 0.05) {
@@ -502,7 +502,8 @@ export function Vehicles({
         lookAround.pitch -= lookAround.pitch * ease;
       }
       const shown = live.shown.get(current.id) ?? current.y;
-      if (live.view === 'first' && rig) {
+      // Nothing follows a metro train through its tunnel: that is always seen from the cab.
+      if ((live.view === 'first' || current.kind === 'metro') && rig) {
         // From the driver's eyes, turning and tipping with the vehicle.
         const { seat, eye: lookout } = MODELS[current.kind].rider;
         const [sx, sy, sz] = lookout ?? seat;

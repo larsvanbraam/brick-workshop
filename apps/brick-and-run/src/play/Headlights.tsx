@@ -28,6 +28,7 @@ const LAMPS: Partial<Record<VehicleKind, { side: number; height: number }>> = {
   car: { side: 1.5, height: 3.1 },
   racecar: { side: 1.2, height: 1.6 },
   motorcycle: { side: 0, height: 2.7 },
+  metro: { side: 1.5, height: 4.7 },
 };
 const BEAM = '#fff0cf';
 const UP = new Vector3(0, 1, 0);
@@ -75,7 +76,10 @@ export function Headlights({ vehicles, clock }: { vehicles: readonly Vehicle[]; 
     [],
   );
   useFrame(() => {
-    const level = lampLevel(clock.time);
+    // Underground they are always on.
+    const level = vehicles.some(({ kind, driven }) => driven && kind === 'metro')
+      ? 1
+      : lampLevel(clock.time);
     rig.lamps.visible = rig.patches.visible = level > 0;
     rig.beam.intensity = 0;
     if (!level) return;

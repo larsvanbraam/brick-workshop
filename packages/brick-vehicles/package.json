@@ -8,6 +8,10 @@
       "types": "./src/airliner-model.ts",
       "import": "./src/airliner-model.ts"
     },
+    "./metro-model": {
+      "types": "./src/metro-model.ts",
+      "import": "./src/metro-model.ts"
+    },
     "./vehicle": {
       "types": "./src/vehicle.ts",
       "import": "./src/vehicle.ts"
