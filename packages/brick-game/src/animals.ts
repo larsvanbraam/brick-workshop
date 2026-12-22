@@ -149,6 +149,8 @@ export interface Pasture {
   z0: number;
   x1: number;
   z1: number;
+  /** What grazes there and how many of each, in place of a whole farm's worth. */
+  herds?: readonly (readonly [keyof typeof SPECIES, number])[];
 }
 
 /** Ground animals may stand on: dry, and neither crops, road nor pavement. */
@@ -259,7 +261,7 @@ export function farmAnimals(terrain: Terrain, farm: Pasture): Animal[] {
   const homes: { x: number; z: number }[] = [];
   // Inset from the farm's edge, where the land blends back.
   const pasture = { x0: farm.x0 + 3, z0: farm.z0 + 3, x1: farm.x1 - 3, z1: farm.z1 - 3 };
-  for (const [name, size] of HERDS) {
+  for (const [name, size] of farm.herds ?? HERDS) {
     for (let attempt = 0; attempt < 200; attempt++) {
       const x = pasture.x0 + Math.floor(next() * (pasture.x1 - pasture.x0));
       const z = pasture.z0 + Math.floor(next() * (pasture.z1 - pasture.z0));

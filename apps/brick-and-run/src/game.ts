@@ -1,5 +1,6 @@
 import type { GameConfig } from '@brick-workshop/game/game.ts';
 import { useRunAddon } from './play/addon.tsx';
+import { PASTURES } from './world/farm.ts';
 import { LANDMARKS, VEHICLE_SPAWNS } from './world/map.ts';
 import { MAP_BOUNDS, MAP_STEP, drawBrickami, locate } from './world/minimap.ts';
 import { CITY_PARTS } from './world/parts.ts';
@@ -22,6 +23,7 @@ export const BRICK_AND_RUN: GameConfig = {
   map: { bounds: MAP_BOUNDS, step: MAP_STEP, draw: drawBrickami, locate, landmarks: LANDMARKS },
   saveSlots: true,
   vehicles: VEHICLE_SPAWNS,
+  pastures: PASTURES,
   // Nobody outruns the Separators by simply taking off. With the debug window open one can.
   flying: false,
   vehiclePace: 1.5,
@@ -33,12 +35,14 @@ export const BRICK_AND_RUN: GameConfig = {
       'The Separators pulled my neighbour apart. He is fine. He is a shed now.',
       'I parked right there. Or was that a different right there?',
       'Never walk barefoot in this town.',
+      'I work at the Stud Farm. It is mostly cows.',
       'I waited an hour on the Long Weight Causeway. The name did warn me.',
     ],
     nl: [
       'Ik ben hier voor het weer komen wonen. Het staat altijd aan.',
       'Mijn huur is vier plaatjes omhoog gegaan.',
       'De Scheiders hebben mijn buurman uit elkaar gehaald. Hij is nu een schuur.',
+      'Ik werk op de boerderij. Het zijn vooral koeien.',
       'Loop hier nooit op blote voeten.',
     ],
   },

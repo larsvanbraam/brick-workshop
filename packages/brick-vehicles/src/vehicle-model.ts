@@ -189,7 +189,11 @@ export function poseVehicle(rig: VehicleRig, vehicle: Vehicle, y: number, showDr
     // LDraw's y points down, so a positive turn about it turns the front to the right.
     steer.rotation.y = model.steer ? vehicle.steer * model.steer : 0;
     const angle =
-      model.spin === 'wheel' ? vehicle.wheelTurn : model.spin === 'engine' ? vehicle.propeller : 0;
+      model.spin === 'wheel'
+        ? vehicle.wheelTurn * (model.gear ?? 1)
+        : model.spin === 'engine'
+          ? vehicle.propeller
+          : 0;
     spin.rotation.set(
       model.axis === 'x' ? angle : 0,
       model.axis === 'y' ? angle : 0,

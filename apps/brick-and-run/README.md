@@ -7,7 +7,7 @@ The city, Brickami, is an original map in the spirit of Miami: a mainland whose 
 a round marina, a beach side of pastel hotels across the bay, two islands between them and six
 bridges. It is laid out in districts: offices round the marina, a shopping mile, the works and the
 container harbour, a football stadium, an airport and the hotels along the beach. Six buildings are one of a
-kind, The Big Brick and the tower with a piece missing among them. There is also a swamp, the Evergreebles, and a mountain one brick high.
+kind, The Big Brick and the tower with a piece missing among them. There is also a farm, a swamp, the Evergreebles, and a mountain one brick high.
 
 - **Borrow any car** with `E`. If someone was in it, that is trouble.
 - **Build.** What you smash ends up in your pockets as bricks. `B` turns them into a ramp that launches
@@ -20,6 +20,8 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
   and cross at the zebra crossings, while the cars there are stopped.
 - **Fly.** The helicopter by the marina, the little plane on the runway, or one of three airliners at the
   airport. An airliner needs most of the runway, and buildings do not get out of the way.
+- **Farm.** The Stud Farm, west of town along Gator Trail, has two tractors: slow, and hard to argue
+  with. The gates are open. The cows do not seem to have noticed.
 - **Weapons** lie about the city: fourteen, from your own fists to The Great Separator. The better it is,
   the fewer there are and the further out of the way. A click or `G` uses one, `Q` or the wheel changes.
   Dynamite and rockets go off like a car does.
@@ -53,7 +55,8 @@ The north of the mainland is wild: Mount Brickmore, 60 bricks tall, with a road 
 summit, in a forest with a lake (`src/world/wild.ts`). From further off than the world is drawn, a
 coarse shape stands in for it (`src/play/Skyline.tsx`). Loop Key is a private island, with Bricksby Manor,
 its gardens, pool and yacht (`src/world/estate.ts` for the ground, `manor.ts` for what stands on it).
-The manor is for sale.
+The manor is for sale. The farm works the same way: `src/world/farm.ts` has its ground and what grows where,
+`farmyard.ts` its buildings, and `src/play/Windmill.tsx` turns the mill's sails.
 
 Homes and shops come in a dozen kinds (`src/world/homes.ts`), mixed by district: stilt houses by the
 water, awnings and diners on the shopping mile. Hotels and factories do too (`src/world/works.ts`).

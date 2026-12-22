@@ -1,6 +1,6 @@
 import { COLORS } from '@brick-workshop/engine';
 import type { Biome } from '@brick-workshop/game/world/terrain.ts';
-import { METRO_STOPS, middleOf } from './map.ts';
+import { METRO_STOPS, districtOf, middleOf } from './map.ts';
 import { alongLine, betweenStops, isUnder } from './under.ts';
 import { brickamiColumn } from './column.ts';
 import { brickamiStructures } from './structures.ts';
@@ -52,13 +52,13 @@ export function drawBrickami(seed: number): Uint8ClampedArray {
   };
   for (let py = 0; py < HEIGHT; py++)
     for (let px = 0; px < WIDTH; px++) {
-      const column = brickamiColumn(
-        seed,
-        MAP_BOUNDS.x0 + px * MAP_STEP + 2,
-        MAP_BOUNDS.z0 + py * MAP_STEP + 2,
-      );
+      const [x, z] = [MAP_BOUNDS.x0 + px * MAP_STEP + 2, MAP_BOUNDS.z0 + py * MAP_STEP + 2];
+      const column = brickamiColumn(seed, x, z);
       const shade = column.water ? 0.85 + column.height * 0.07 : 0.88 + column.height * 0.012;
-      put(px, py, GROUND[column.biome] ?? 0x888888, shade);
+      // The farm's fields in the colour of what grows there.
+      const crop = column.biome === 'field' && districtOf(x, z) === 'farm';
+      const ground = crop ? hexOf.get(column.paint ?? 70) : GROUND[column.biome];
+      put(px, py, ground ?? 0x888888, shade);
     }
   for (const { bounds, color, block } of brickamiStructures(seed)) {
     if (block === false || isUnder(bounds.z0)) continue;

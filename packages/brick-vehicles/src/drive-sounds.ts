@@ -52,6 +52,7 @@ interface Engine {
  *   rasp for the motorcycle and race car, a drone for the airplane. The car, motorcycle and race
  *   car change gear, dropping revs at each change; each engine cranks over before it catches.
  * - Tyres squeal when cornering hard or sliding on the handbrake; an airplane rushes with wind.
+ * - The tractor's engine is slow enough to count: it knocks, faster as it pulls.
  * - The helicopter's rotor chops and its turbine whines, both spinning up and winding down.
  * - The steam train puffs in time with its wheels, its bogies clack over the rail joints, it
  *   hisses as it sets off, and its horn is a whistle.
@@ -132,11 +133,11 @@ export class DriveSounds {
     let whine: Engine['whine'] = null;
     let wind: Engine['wind'] = null;
     let squeal: Engine['squeal'] = null;
-    if (kind === 'helicopter') {
-      // The rotor's chop: noise through a low band, pulsed by a slow oscillator.
+    if (kind === 'helicopter' || kind === 'tractor') {
+      // The rotor's chop, and a tractor's knock: noise through a low band, pulsed by a slow oscillator.
       const band = context.createBiquadFilter();
       band.type = 'bandpass';
-      band.frequency.value = 180;
+      band.frequency.value = kind === 'tractor' ? 110 : 180;
       band.Q.value = 0.9;
       chop = context.createGain();
       chop.gain.value = 0;
@@ -150,6 +151,8 @@ export class DriveSounds {
       sources.push(rotor, beat);
       oscillators.push(beat);
       highGain.gain.value = 0.1;
+    }
+    if (kind === 'helicopter') {
       // The turbine's whine, rising as the rotor spins up.
       const tone = context.createOscillator();
       tone.type = 'sine';
@@ -274,8 +277,10 @@ export class DriveSounds {
         : tone.volume * (0.55 + 0.25 * r + 0.2 * state.throttle);
     at(engine.gain.gain, volume, 0.12);
     if (engine.chop && engine.beat) {
-      at(engine.chop.gain, 0.5 * state.revs);
-      at(engine.beat.frequency, 13 * state.revs);
+      // A rotor starts from nothing; a tractor knocks while it stands still, too.
+      const tractor = kind === 'tractor';
+      at(engine.chop.gain, tractor ? 0.6 : 0.5 * state.revs);
+      at(engine.beat.frequency, tractor ? 6 + 8 * r : 13 * state.revs);
     }
     if (engine.whine) {
       at(engine.whine.tone.frequency, 900 + 1500 * state.revs, 0.3);
@@ -495,6 +500,7 @@ const TONES: Record<VehicleKind, { idle: number; top: number; bright: number; vo
   motorcycle: { idle: 70, top: 230, bright: 1400, volume: 0.2 },
   racecar: { idle: 90, top: 320, bright: 1800, volume: 0.2 },
   helicopter: { idle: 30, top: 55, bright: 400, volume: 0.15 },
+  tractor: { idle: 30, top: 62, bright: 420, volume: 0.24 },
   airplane: { idle: 60, top: 130, bright: 900, volume: 0.2 },
   airliner: { idle: 42, top: 95, bright: 1500, volume: 0.24 },
   // The steam engine's low rumble under its puffs.

@@ -38,6 +38,18 @@ import {
   parasol,
   yacht,
 } from './manor.ts';
+import {
+  bale,
+  barn,
+  farmSign,
+  farmhouse,
+  grainSilo,
+  haycart,
+  mill,
+  rails,
+  scarecrow,
+  tractorShed,
+} from './farmyard.ts';
 
 const COAT = { wall: 15, second: 226, trim: 71, roof: 320, accent: 4 };
 const DESIGNS: Record<string, Design> = {
@@ -68,6 +80,17 @@ const DESIGNS: Record<string, Design> = {
   maze: maze(34),
   jetty: jetty(42),
   yacht: yacht(),
+  barn: barn(),
+  farmhouse: farmhouse(),
+  silo10: grainSilo(10, 22),
+  silo8: grainSilo(8, 15),
+  tractorShed: tractorShed(),
+  rails: rails(24),
+  bale: bale(),
+  haycart: haycart(),
+  scarecrow: scarecrow(),
+  farmSign: farmSign(),
+  mill: mill(),
   balconies3: balconyHotel(COAT, 3),
   balconies6: balconyHotel(COAT, 6),
   rounded3: roundedHotel(COAT, 3),

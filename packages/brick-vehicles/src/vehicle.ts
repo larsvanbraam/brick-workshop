@@ -16,6 +16,7 @@ export type VehicleKind =
   | 'motorcycle'
   | 'car'
   | 'racecar'
+  | 'tractor'
   | 'helicopter'
   | 'airplane'
   | 'airliner'
@@ -152,6 +153,28 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = Object.freez
     turnSpeed: 5,
     lean: 0.03,
     follow: 18,
+  },
+  // Slow, and hard to stop: it turns short on its small front wheels.
+  tractor: {
+    kind: 'tractor',
+    name: 'tractor',
+    handling: 'ground',
+    length: 9.8,
+    width: 6.6,
+    height: 6.6,
+    deck: 4.4,
+    wheelbase: 5.5,
+    track: 5.8,
+    step: CLIMB,
+    maxSpeed: 8,
+    reverseSpeed: 4,
+    acceleration: 5,
+    braking: 14,
+    drag: 6,
+    turnRate: 1.7,
+    turnSpeed: 2.5,
+    lean: 0.02,
+    follow: 16,
   },
   helicopter: {
     kind: 'helicopter',
@@ -1146,6 +1169,8 @@ const WHEEL_RADIUS: Readonly<Record<VehicleKind, number>> = {
   motorcycle: 1.33,
   car: 0.9,
   racecar: 1.5,
+  // Its big rear wheels: the front ones are geared to these (see `Moving.gear`).
+  tractor: 2.7,
   helicopter: 1,
   airplane: 0.9,
   airliner: 1.2,

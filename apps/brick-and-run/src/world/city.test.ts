@@ -105,9 +105,8 @@ describe('Brickami', () => {
     const parked = VEHICLE_SPAWNS.filter((vehicle) => vehicle.x > 0 && !vehicle.rail);
     expect(VEHICLE_SPAWNS.length - parked.length).toBeGreaterThan(TRAFFIC_COUNT);
     for (const { id, kind, x, z } of parked) {
-      expect(['road', 'pavement'], id).toContain(
-        brickamiColumn(SEED, Math.floor(x), Math.floor(z)).biome,
-      );
+      const ground = kind === 'tractor' ? ['field'] : ['road', 'pavement'];
+      expect(ground, id).toContain(brickamiColumn(SEED, Math.floor(x), Math.floor(z)).biome);
       for (const structure of brickamiStructures(SEED)) {
         const { x0, z0, x1, z1 } = structure.bounds;
         const gap = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));

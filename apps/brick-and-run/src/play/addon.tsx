@@ -93,6 +93,7 @@ import type { Struck, Vec } from './shots.ts';
 import { VENUES, fitsGarage, offersAt, readEstate, trade, venueAt, venueById } from './trade.ts';
 import type { GaragedCar, Offer, Venue } from './trade.ts';
 import { TrafficLights } from './TrafficLights.tsx';
+import { Windmill } from './Windmill.tsx';
 import { signalTime } from '../world/signals.ts';
 
 /** What Brick & Run adds to the game: traffic, heat, jobs, cab fares, paint shops and lost bricks. */
@@ -108,7 +109,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -1598,6 +1599,7 @@ export function useRunAddon(host: AddonHost): Addon {
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
         {playing && active && <Markers marks={marks} />}
         <Skyhook pilots={pilots} probe={probe} covered={sheltered} />
+        <Windmill frame={frame} probe={probe} broken={broken} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
         <Headlights vehicles={vehicles} clock={host.clock} />
         <Skyline seed={seed} frame={frame} clock={host.clock} />

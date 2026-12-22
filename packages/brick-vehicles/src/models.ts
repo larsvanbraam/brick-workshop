@@ -41,6 +41,8 @@ export interface Moving {
   parts: readonly Placement[];
   /** What turns it: rolling with the wheels, or the engine driving a rotor or propeller. */
   spin?: 'wheel' | 'engine';
+  /** How much faster than the wheels it turns, where it is smaller than they are; 1 if left out. */
+  gear?: number;
   /** The axis it spins about. */
   axis?: 'x' | 'y' | 'z';
   /** Turns about the upright by this much, in radians, at full steering. */
@@ -238,6 +240,56 @@ const RACECAR: VehicleModel = {
     ]),
   ],
   rider: { seat: [0, -84, 22], lean: 0, legs: -Math.PI / 2, arms: -1.1 },
+};
+
+/**
+ * A farm tractor: a narrow bonnet with a grille, lamps and an exhaust the driver can just see over, and the driver up on an open
+ * seat between two mudguards. The big wheels at the back do the work, the small ones at the front steer.
+ */
+const REAR = { radius: 54, x: 58, z: 45 } as const;
+const FRONT = { radius: 31, x: 50, z: -65 } as const;
+const TRACTOR: VehicleModel = {
+  kind: 'tractor',
+  body: [
+    // The engine and the gearbox, and an axle under each end.
+    piece('2877', LIGHT_GREY, [0, -56, -85]),
+    piece('3002', DARK_GREY, [0, -56, -45], ACROSS),
+    piece('3003', DARK_GREY, [0, -56, 5]),
+    piece('3001', DARK_GREY, [0, -56, 45]),
+    piece('3710', DARK_GREY, [0, -32, FRONT.z]),
+    piece('3022', BLACK, [0, -32, 65]),
+    // The bonnet, with the exhaust and the air intake through its top.
+    piece('4070', WHITE, [-10, -80, -85]),
+    piece('4070', WHITE, [10, -80, -85]),
+    piece('3002', RED, [0, -80, -45], ACROSS),
+    piece('3069b', RED, [0, -88, -85]),
+    piece('3022', RED, [0, -88, -55]),
+    piece('3069b', RED, [0, -88, -25]),
+    piece('3062b', DARK_GREY, [10, -112, -65]),
+    piece('4589', BLACK, [10, -136, -65]),
+    piece('3062b', BLACK, [-10, -112, -45]),
+    // The deck, the wheel and the seat.
+    piece('3031', RED, [0, -64, 25]),
+    piece('3829c01', DARK_GREY, [0, -72, -5]),
+    piece('4079', BLACK, [0, -72, 35]),
+    ...[-1, 1].flatMap((s) => [
+      piece('3010', RED, [s * 30, -88, 25], ACROSS),
+      piece('3004', RED, [s * 30, -112, 45], ACROSS),
+      piece('3020', RED, [s * 40, -120, 45], ACROSS),
+      piece('3024', TRANS_RED, [s * 50, -128, 75]),
+    ]),
+  ],
+  moving: [
+    ...pair(
+      FRONT.x,
+      -FRONT.radius,
+      FRONT.z,
+      (s) => [piece('3482c01', YELLOW, [0, 0, 0], side(s))],
+      0.55,
+    ).map((wheel) => ({ ...wheel, gear: REAR.radius / FRONT.radius })),
+    ...pair(REAR.x, -REAR.radius, REAR.z, (s) => [piece('3482c02', YELLOW, [0, 0, 0], side(s))]),
+  ],
+  rider: { seat: [0, -122, 37], lean: 0, legs: -Math.PI / 2, arms: -1.1 },
 };
 
 /** The racing motorcycle's frame and fairing as LEGO sells it (18895c01), stood on its tyres. */
@@ -455,6 +507,7 @@ export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze
   motorcycle: MOTORCYCLE,
   car: CAR,
   racecar: RACECAR,
+  tractor: TRACTOR,
   helicopter: HELICOPTER,
   airplane: AIRPLANE,
   get airliner() {
@@ -473,6 +526,7 @@ const BODYWORK: Partial<Record<VehicleKind, number>> = {
   car: BLUE,
   racecar: RED,
   motorcycle: ORANGE,
+  tractor: RED,
   airliner: RED,
   bike: GREEN,
 };

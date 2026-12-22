@@ -27,4 +27,6 @@ export const VEHICLE_PARTS = Object.freeze([
   '4745',
   '2878',
   '70720c01',
+  '3482c01',
+  '3482c02',
 ]);

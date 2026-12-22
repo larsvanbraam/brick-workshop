@@ -1,7 +1,7 @@
 /**
  * Brickami's map: a warm coastal city on two shores of a bay, with two islands between them. On the
  * mainland, avenues fan out from a round marina, with a mountain in its woods to the north and the works
- * and docks to the south; a swamp fills the west. Across the bay lies the beach side, its streets
+ * and docks to the south; the west is a farm, and south of that a swamp. Across the bay lies the beach side, its streets
  * bending with the shore. Miami is the inspiration for the mood; the roads, bridges and districts
  * are Brickami's own. Everything is in world studs, x running west and z running south on the map, and heights
  * in brick layers (the sea's surface is layer 3).
@@ -10,6 +10,7 @@
 import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import { ESTATE } from './estate.ts';
+import { FARM, MILL } from './farm.ts';
 import { METRO_TRAIN } from '@brick-workshop/vehicles/metro-model';
 import { RAILS, STOPS, metroLine } from './under.ts';
 import { FOREST_ROAD, SUMMIT, SUMMIT_ROAD } from './wild.ts';
@@ -262,6 +263,7 @@ export type District =
   | 'park'
   | 'docks'
   | 'swamp'
+  | 'farm'
   | 'wild'
   | 'shops'
   | 'estate'
@@ -296,7 +298,9 @@ export function districtOf(x: number, z: number): District {
     if (y > 1645 || sx > 575) return 'docks';
     return sx < 270 ? 'suburb' : 'clutchworks';
   }
-  return sx < 330 ? 'swamp' : 'suburb';
+  // The swamp's north has been drained, for the farm.
+  if (sx < 330) return y < 864 ? 'farm' : 'swamp';
+  return 'suburb';
 }
 
 /** A box on the sketch, in world studs. */
@@ -440,6 +444,8 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: 'Little Havabrick', ...spot(215, 1490), icon: '☕' },
   { name: 'Dropped Brick Docks', ...spot(420, 1790), icon: '📦' },
   { name: 'The Evergreebles', ...spot(190, 1000), icon: '🐊' },
+  { name: 'The Stud Farm', x: FARM.yard.x1 - 10, z: 741, icon: '🚜' },
+  { name: 'Run of the Mill', x: MILL.x, z: MILL.z, icon: '🌾' },
   { name: 'Mount Stepsore (one brick high)', ...spot(240, 780), icon: '⛰️' },
   { name: 'North Key', ...spot(850, 270), icon: '🏝️' },
   { name: 'Loop Key', ...spot(842, 960), icon: '🏝️' },
@@ -503,6 +509,9 @@ const PARKED: readonly VehicleSpawn[] = [
     const { x, z } = spot(1160 + (i + 1) * 42, 1550);
     return { id: `airliner${i}`, kind: 'airliner', x: x - 14, z: z + 16, heading: 'south', paint };
   }),
+  // One in the yard, and one left in the stubble at going-home time.
+  { id: 'tractor', kind: 'tractor', x: 1736, z: 734, heading: 'east' },
+  { id: 'tractor2', kind: 'tractor', x: 1742, z: 682, heading: 'south', paint: 1 },
   { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'west' },
 ];
 

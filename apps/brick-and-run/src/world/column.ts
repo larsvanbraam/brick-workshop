@@ -20,6 +20,7 @@ import type { Square } from './map.ts';
 import { wildGround } from './wild.ts';
 import { nearestRoad } from './roads.ts';
 import { estateGround } from './estate.ts';
+import { copse, farmGround } from './farm.ts';
 import { cutting, isUnder, underGround } from './under.ts';
 import { signalPaint } from './signals.ts';
 
@@ -156,6 +157,7 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
     ({ biome, paint } = off < 20 ? { biome: 'pavement' } : parking(x, z));
   else if (district === 'clutchworks') biome = off < 26 ? 'pavement' : 'yard';
   else if (district === 'suburb') biome = off < 22 ? 'yard' : 'meadow';
+  else if (district === 'farm') biome = copse(seed, x, z) ? 'meadow' : 'yard';
   else if (district === 'estate') biome = off < 5 ? 'yard' : 'meadow';
   else if (district === 'deco') biome = off < 24 ? 'pavement' : 'yard';
   let water = 0;
@@ -186,10 +188,12 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
     ({ biome, paint } = tarmac);
   }
 
-  const made = district === 'estate' && coast > beach ? estateGround(x, z) : null;
+  let made: ReturnType<typeof farmGround> = null;
+  if (district === 'estate' && coast > beach) made = estateGround(x, z);
+  if (district === 'farm' && coast > beach) made = farmGround(seed, x, z, off, coast);
   if (made) {
     ({ biome, paint } = made);
-    height = CITY_LAYER - (made.sunk ?? 0);
+    height = CITY_LAYER + (made.up ?? 0) - (made.sunk ?? 0);
     water = made.sunk ? CITY_LAYER : 0;
   }
 
