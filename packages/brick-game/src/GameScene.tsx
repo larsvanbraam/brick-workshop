@@ -371,7 +371,7 @@ function queueBuild<T>(job: () => Promise<T>): Promise<T> {
   return next;
 }
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-const BUILD_SLICES = { budget: 6, pause: nextFrame };
+const BUILD_SLICES = { budget: 4, pause: nextFrame };
 /** Room for a typical chunk, about a thousand pieces and 110,000 vertices, so it seldom grows. */
 const CHUNK_RESERVE = { instances: 2048, vertices: 131_072, indices: 262_144 };
 /** Parts baked once for every chunk: the same few dozen parts and colors fill them all. */

@@ -387,6 +387,11 @@ const PARKED: readonly VehicleSpawn[] = [
   { id: 'bike', kind: 'bike', x: HUB.x + 152, z: HUB.z + 8, heading: 'east' },
   { id: 'racecar', kind: 'racecar', ...southCross(2, 4), heading: 'west' },
   { id: 'helicopter', kind: 'helicopter', ...middleOf(HELIPAD), heading: 'south' },
+  // Three of the airliners at the terminal, facing out toward the runways.
+  ...[4, 272, 25].map((paint, i): VehicleSpawn => {
+    const { x, z } = spot(1160 + (i + 1) * 42, 1550);
+    return { id: `airliner${i}`, kind: 'airliner', x: x - 14, z: z + 16, heading: 'south', paint };
+  }),
   { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'west' },
 ];
 

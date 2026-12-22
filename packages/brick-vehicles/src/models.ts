@@ -1,3 +1,4 @@
+import { airlinerPlacements } from './airliner-model';
 import { steamTrainCars } from './train-model';
 import type { Vehicle, VehicleKind } from './vehicle';
 
@@ -62,6 +63,8 @@ export interface Rider {
   armsOut?: number;
   /** The legs swing this far each way with the wheels, pedalling. */
   pedal?: number;
+  /** Out of sight behind the windows: the cabin is for bricks, not for legs that bend one way. */
+  hidden?: boolean;
   /** Where the first-person camera goes when the driver's own eyes are boxed in (a train's cab). */
   eye?: Vec3;
 }
@@ -378,6 +381,26 @@ const AIRPLANE: VehicleModel = {
 };
 
 /**
+ * An airliner in the red of a line nobody remembers booking with. Built on first use, like the
+ * train. In first person the camera is over the nose, where the cockpit's windows look out.
+ */
+let airliner: VehicleModel | null = null;
+const airlinerModel = (): VehicleModel =>
+  (airliner ??= {
+    kind: 'airliner',
+    body: airlinerPlacements(RED),
+    moving: [],
+    rider: {
+      seat: [0, -110, -200],
+      lean: 0,
+      legs: -Math.PI / 2,
+      arms: -1,
+      hidden: true,
+      eye: [0, -140, -275],
+    },
+  });
+
+/**
  * The steam train, from the example build: the locomotive is the model's body, with its driver
  * standing in the cab, and the tender and wagons trail behind. Built on first use.
  */
@@ -410,6 +433,9 @@ export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze
   racecar: RACECAR,
   helicopter: HELICOPTER,
   airplane: AIRPLANE,
+  get airliner() {
+    return airlinerModel();
+  },
   get train() {
     return trainModel();
   },
@@ -420,6 +446,7 @@ const BODYWORK: Partial<Record<VehicleKind, number>> = {
   car: BLUE,
   racecar: RED,
   motorcycle: ORANGE,
+  airliner: RED,
   bike: GREEN,
 };
 

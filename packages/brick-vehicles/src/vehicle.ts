@@ -18,6 +18,7 @@ export type VehicleKind =
   | 'racecar'
   | 'helicopter'
   | 'airplane'
+  | 'airliner'
   | 'train';
 
 /** How a vehicle moves: on its wheels, hovering, flying on its wings, or along rails. */
@@ -195,6 +196,30 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = Object.freez
     follow: 24,
     takeoffSpeed: 12,
     stallSpeed: 9,
+  },
+  // Big and heavy: it needs most of a runway to get up, and all of the sky to turn round in.
+  airliner: {
+    kind: 'airliner',
+    name: 'airliner',
+    handling: 'airplane',
+    length: 30,
+    width: 4,
+    height: 10,
+    deck: 5.6,
+    wheelbase: 16,
+    track: 3,
+    step: CLIMB,
+    maxSpeed: 32,
+    reverseSpeed: 3,
+    acceleration: 5.5,
+    braking: 13,
+    drag: 3,
+    turnRate: 0.75,
+    turnSpeed: 5,
+    lean: 0.4,
+    follow: 46,
+    takeoffSpeed: 19,
+    stallSpeed: 13,
   },
   // The steam train's locomotive: it only moves along its rails (see `rail.ts`), so most of this
   // is for getting in and out. The width is the track's, so it is reached from the track's edge.
@@ -1083,6 +1108,7 @@ const WHEEL_RADIUS: Readonly<Record<VehicleKind, number>> = {
   racecar: 1.5,
   helicopter: 1,
   airplane: 0.9,
+  airliner: 1.2,
   train: 1.2,
 };
 

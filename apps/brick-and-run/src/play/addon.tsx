@@ -990,24 +990,13 @@ function RunScene({
     invalidate();
   }, -1);
   const place = ({ x, z }: Spot) => [x - frame / 2, 4 * LAYER, frame / 2 - z] as const;
-  return (
-    <>
-      {goal && (
-        <mesh ref={beacon} position={place(goal)} raycast={() => null}>
-          <cylinderGeometry args={[5, 5, 60, 8, 1, true]} />
-          <meshBasicMaterial
-            color="#ff8a5c"
-            transparent
-            opacity={0.28}
-            depthWrite={false}
-            side={2}
-          />
-        </mesh>
-      )}
+  // The game renders each time a chunk arrives; these change only when one is found.
+  const lost = useMemo(
+    () => (
       <group ref={bricks}>
         {LOST_BRICKS.map((spot, index) => {
           if (found.has(index)) return null;
-          const [x, y, z] = place(spot);
+          const [x, y, z] = [spot.x - frame / 2, 4 * LAYER, frame / 2 - spot.z] as const;
           return (
             <group key={index} position={[x, y + 0.3, z]}>
               <mesh raycast={() => null}>
@@ -1024,6 +1013,24 @@ function RunScene({
           );
         })}
       </group>
+    ),
+    [frame, found],
+  );
+  return (
+    <>
+      {goal && (
+        <mesh ref={beacon} position={place(goal)} raycast={() => null}>
+          <cylinderGeometry args={[5, 5, 60, 8, 1, true]} />
+          <meshBasicMaterial
+            color="#ff8a5c"
+            transparent
+            opacity={0.28}
+            depthWrite={false}
+            side={2}
+          />
+        </mesh>
+      )}
+      {lost}
     </>
   );
 }

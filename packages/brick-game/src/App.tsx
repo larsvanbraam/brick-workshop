@@ -474,7 +474,7 @@ function Game({
           if (far) addFar(far);
         }
       }
-      const deadline = performance.now() + 4;
+      const deadline = performance.now() + 2.5;
       while (jobs.current.length) {
         if (!jobs.current[0](deadline)) break;
         jobs.current.shift();
@@ -1599,18 +1599,18 @@ const isVoiceMode = (name: unknown): name is VoiceMode =>
  * `pad` the controller's buttons (see `drive-view.tsx`).
  */
 function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
-  const air = kind === 'helicopter' || kind === 'airplane';
+  const plane = VEHICLES[kind].handling === 'airplane';
+  const air = plane || kind === 'helicopter';
   if (pad)
     return (
       <div className="vehicle-hint driving">
         <span>
-          <kbd>Left stick</kbd>{' '}
-          {kind === 'airplane' ? 'steer, faster, slower' : air ? 'fly, turn' : 'steer, go'}
+          <kbd>Left stick</kbd> {plane ? 'steer, faster, slower' : air ? 'fly, turn' : 'steer, go'}
         </span>
         {air ? (
           <span>
             <kbd>A</kbd>
-            <kbd>B</kbd> {kind === 'airplane' ? 'climb, dive' : 'up, down'}
+            <kbd>B</kbd> {plane ? 'climb, dive' : 'up, down'}
           </span>
         ) : (
           <span>
@@ -1632,7 +1632,7 @@ function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
     <div className="vehicle-hint driving">
       <span>
         <kbd>W</kbd>
-        <kbd>S</kbd> {kind === 'airplane' ? 'faster, slower' : air ? 'forward, back' : 'go, brake'}
+        <kbd>S</kbd> {plane ? 'faster, slower' : air ? 'forward, back' : 'go, brake'}
       </span>
       <span>
         <kbd>A</kbd>
@@ -1641,7 +1641,7 @@ function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
       {air ? (
         <span>
           <kbd>Space</kbd>
-          <kbd>Shift</kbd> {kind === 'airplane' ? 'climb, dive' : 'up, down'}
+          <kbd>Shift</kbd> {plane ? 'climb, dive' : 'up, down'}
         </span>
       ) : (
         <span>

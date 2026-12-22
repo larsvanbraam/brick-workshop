@@ -14,6 +14,8 @@ container harbour, a football stadium, an airport and the hotels along the beach
   all rebuilt by the time you come back.
 - **Mind the lights.** Traffic stops for red and for anyone in the road. People keep to the pavements
   and cross at the zebra crossings, while the cars there are stopped.
+- **Fly.** The helicopter by the marina, the little plane on the runway, or one of three airliners at the
+  airport. An airliner needs most of the runway, and buildings do not get out of the way.
 - **Weapons** lie about the city: fourteen, from your own fists to The Great Separator. The better it is,
   the fewer there are and the further out of the way. A click or `G` uses one, `Q` or the wheel changes.
   Dynamite and rockets go off like a car does.

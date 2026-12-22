@@ -209,7 +209,7 @@ export function poseVehicle(rig: VehicleRig, vehicle: Vehicle, y: number, showDr
     if (others) poseDriver(rig.occupant, vehicle);
   }
   if (!rig.driver) return;
-  rig.driver.body.visible = showDriver;
+  rig.driver.body.visible = showDriver && !rig.driver.rider.hidden;
   if (showDriver) poseDriver(rig.driver, vehicle);
 }
 

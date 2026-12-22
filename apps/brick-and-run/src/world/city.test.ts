@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import { Vector3 } from 'three';
 import { validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
+import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
 import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
 import { MAX_LAYERS, Terrain } from '@brick-workshop/game/world/terrain.ts';
 import { findSpawn } from '@brick-workshop/game/world/generate.ts';
@@ -15,7 +16,6 @@ import {
 } from './buildings.ts';
 import {
   SHIP,
-  buildAirliner,
   buildCrane,
   buildFloodlight,
   buildGoal,
@@ -115,7 +115,7 @@ describe('Brickami', () => {
     const all = (name: string) => structures.filter(({ id }) => id.startsWith(name));
     expect(all('stand')).toHaveLength(12);
     expect(all('terminal')).toHaveLength(7);
-    expect(all('airliner')).toHaveLength(5);
+    expect(all('airliner')).toHaveLength(2);
     expect(all('crane').length).toBeGreaterThan(2);
     expect(all('ship')).toHaveLength(1);
     expect(all('ship')[0]!.bounds.z1 - all('ship')[0]!.bounds.z0).toBe(SHIP.length);

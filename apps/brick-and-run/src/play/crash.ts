@@ -9,7 +9,12 @@ import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
 type Body = Pick<Vehicle, 'kind' | 'x' | 'z' | 'yaw'>;
 
 /** How much a knock moves each kind: a car shoves a bike aside and barely notices. */
-const MASS: Partial<Record<VehicleKind, number>> = { bike: 0.2, motorcycle: 0.35 };
+const MASS: Partial<Record<VehicleKind, number>> = {
+  bike: 0.2,
+  motorcycle: 0.35,
+  helicopter: 1.5,
+  airliner: 5,
+};
 export const massOf = ({ kind }: Pick<Vehicle, 'kind'>) => MASS[kind] ?? 1;
 
 /** How much of the closing speed comes back as bounce. */

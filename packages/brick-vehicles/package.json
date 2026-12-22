@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./airliner-model": {
+      "types": "./src/airliner-model.ts",
+      "import": "./src/airliner-model.ts"
+    },
     "./vehicle": {
       "types": "./src/vehicle.ts",
       "import": "./src/vehicle.ts"

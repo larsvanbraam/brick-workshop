@@ -58,7 +58,7 @@ interface Route {
 interface State {
   vehicle: Vehicle;
   separator: boolean;
-  /** One of the city's parked vehicles: it goes nowhere unless it is driven or shoved. */
+  /** One of the city's parked vehicles, aircraft too: it goes nowhere unless it is driven or shoved. */
   parked: boolean;
   route: Route | null;
   /** The player drove it: it is theirs to leave where they like. */
@@ -137,7 +137,7 @@ export class Pilots {
     for (const vehicle of options.vehicles) {
       const separator = vehicle.id.startsWith('separator');
       const parked = !separator && !vehicle.id.startsWith('traffic');
-      if (VEHICLES[vehicle.kind].handling !== 'ground') continue;
+      if (VEHICLES[vehicle.kind].handling === 'rail') continue;
       this.states.set(vehicle.id, {
         vehicle,
         separator,

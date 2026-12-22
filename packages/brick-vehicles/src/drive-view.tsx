@@ -567,17 +567,23 @@ export function Vehicles({
     if (animating) invalidate();
   });
 
-  return (
-    <>
-      <primitive object={smoke.group} dispose={null} />
-      {[...rigs].map(([id, rig]) => (
+  // The same elements until a rig changes, so a render of the game passes them by.
+  const drawn = useMemo(
+    () =>
+      [...rigs].map(([id, rig]) => (
         <group key={id}>
           <primitive object={rig.root} dispose={null} />
           {rig.trailers.map((car, index) => (
             <primitive key={index} object={car} dispose={null} />
           ))}
         </group>
-      ))}
+      )),
+    [rigs],
+  );
+  return (
+    <>
+      <primitive object={smoke.group} dispose={null} />
+      {drawn}
     </>
   );
 }

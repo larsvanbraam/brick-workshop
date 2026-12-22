@@ -15,11 +15,11 @@ import {
 } from './buildings.ts';
 import type { BlockPlan, Rooftop } from './buildings.ts';
 import { brickamiColumn } from './column.ts';
+import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
 import { spot } from './coast.ts';
 import {
   SHIP,
   TIERS,
-  buildAirliner,
   buildCrane,
   buildFloodlight,
   buildGoal,
@@ -531,7 +531,11 @@ function airport(seed: number, lots: Lots) {
         { quarters: 3 },
       ),
     );
-  [4, 272, 25, 2, 5].forEach((color, i) =>
+  // The outer two of the row stay at their stands; those between can be flown (see `map.ts`).
+  for (const [i, color] of [
+    [0, 2],
+    [4, 5],
+  ] as const)
     lots.add(
       landmark(
         `airliner${i}`,
@@ -540,8 +544,7 @@ function airport(seed: number, lots: Lots) {
         15,
         () => buildAirliner(color),
       ),
-    ),
-  );
+    );
 }
 
 /** The harbour: a container ship alongside the quay, and a row of gantry cranes. */

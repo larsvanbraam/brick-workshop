@@ -1,5 +1,13 @@
-import { memo, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { BufferAttribute, BufferGeometry, FrontSide, Mesh, MeshStandardMaterial } from 'three';
+import { memo, useEffect, useState } from 'react';
+import { useThree } from '@react-three/fiber';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  FrontSide,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+} from 'three';
 import type { FarChunk } from './world/far.ts';
 
 /**
@@ -101,12 +109,6 @@ export function farMesh(chunk: FarChunk) {
   return built;
 }
 
-export function FarView({ chunk }: { chunk: FarChunk }) {
-  const mesh = useMemo(() => farMesh(chunk), [chunk]);
-  useEffect(() => () => mesh.geometry.dispose(), [mesh]);
-  return <primitive object={mesh} />;
-}
-
 /**
  * The far chunks, kept outside React state: one arrives nearly every frame while the walker moves,
  * and only the layer that draws them listens, so the rest of the scene is not redrawn each time.
@@ -169,7 +171,11 @@ export class ShownChunks {
   }
 }
 
-/** Every far chunk not yet shown in full, each its own mesh. */
+/**
+ * Every far chunk not yet shown in full, each its own mesh. One comes or goes nearly every frame
+ * while the walker moves, so they are put in and taken out by hand: a list of a hundred and more
+ * for React to go through each time cost several milliseconds of the frame.
+ */
 export const FarLayer = memo(function FarLayer({
   store,
   shown,
@@ -178,11 +184,36 @@ export const FarLayer = memo(function FarLayer({
   /** Chunks shown in full: their far look is hidden. */
   shown: ShownChunks;
 }) {
-  const chunks = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const full = useSyncExternalStore(shown.subscribe, shown.getSnapshot);
-  return (
-    <>
-      {[...chunks].map(([key, far]) => (full.has(key) ? null : <FarView key={key} chunk={far} />))}
-    </>
-  );
+  const invalidate = useThree((state) => state.invalidate);
+  const [group] = useState(() => new Group());
+  useEffect(() => {
+    const meshes = new Map<string, { chunk: FarChunk; mesh: Mesh }>();
+    const drop = (key: string) => {
+      const known = meshes.get(key);
+      if (!known) return;
+      group.remove(known.mesh);
+      known.mesh.geometry.dispose();
+      meshes.delete(key);
+    };
+    const update = () => {
+      const chunks = store.current;
+      const full = shown.getSnapshot();
+      for (const [key, { chunk }] of meshes)
+        if (full.has(key) || chunks.get(key) !== chunk) drop(key);
+      for (const [key, chunk] of chunks) {
+        if (full.has(key) || meshes.has(key)) continue;
+        const mesh = farMesh(chunk);
+        group.add(mesh);
+        meshes.set(key, { chunk, mesh });
+      }
+      invalidate();
+    };
+    update();
+    const stops = [store.subscribe(update), shown.subscribe(update)];
+    return () => {
+      for (const stop of stops) stop();
+      for (const key of [...meshes.keys()]) drop(key);
+    };
+  }, [store, shown, group, invalidate]);
+  return <primitive object={group} dispose={null} />;
 });
