@@ -647,7 +647,8 @@ function Game({
   useEffect(() => {
     let saved = 0;
     return clock.subscribe(() => {
-      if (Date.now() - saved < 5000) return;
+      // A cut scene has a time of its own.
+      if (Date.now() - saved < 5000 || addonRef.current.cutscene) return;
       saved = Date.now();
       saveTime(clock.time);
     });
@@ -674,11 +675,12 @@ function Game({
     if (!previous && !played) return;
     const addonSave = addonRef.current.save();
     const { walker, look } = live;
+    const at = addonRef.current.cutscene?.back ?? walker;
     const next: SaveGame = {
       place: {
-        x: walker.x + FRAME / 2,
-        z: FRAME / 2 - walker.z,
-        y: walker.y,
+        x: at.x + FRAME / 2,
+        z: FRAME / 2 - at.z,
+        y: at.y,
         yaw: look.yaw,
         pitch: look.pitch,
         flying: walker.flying ?? false,
@@ -841,6 +843,14 @@ function Game({
       },
     );
   };
+  const utterRef = useRef<AddonHost['utter']>(() => {});
+  useEffect(() => {
+    utterRef.current = (text, voice = voiceFor(0)) => {
+      if (text === null) voices.stop();
+      else void voices.speak(text, voice, voiceMode, LOCALES[locale].tag);
+    };
+  });
+  const utter = useCallback<AddonHost['utter']>((...line) => utterRef.current(...line), []);
   /** Petting an animal: it stands for it and bounces about with a heart over its head, or does not like it and runs off. */
   const petAnimal = (id: string, kind: string) => {
     const line = ++lineNumber.current;
@@ -946,6 +956,7 @@ function Game({
     locale,
     saved: saved?.addon,
     speak,
+    utter,
     saying: saying !== null,
     nearbyPerson,
   });
@@ -1162,6 +1173,7 @@ function Game({
         return;
       }
       if (typing) return;
+      if (addonRef.current.cutscene && event.code !== 'KeyM') return;
       if (event.code === 'KeyT') {
         if (!event.repeat) talkRef.current();
         return;
@@ -1215,6 +1227,7 @@ function Game({
   const onPad = (state: PadState, pressed: Set<PadButton>, seconds: number) => {
     if (screen === 'playing' && !game().building) {
       if (pressed.has('menu')) show('menu');
+      if (addonRef.current.cutscene) return;
       if (pressed.has('up')) addonRef.current.changeHat();
       if (game().map && pressed.has('down')) setMapOpen((current) => !current);
       if (game().map && pressed.has('b') && mapOpen) setMapOpen(false);
@@ -1469,7 +1482,11 @@ function Game({
   };
   return (
     <PadProvider value={padInUse}>
-      <div className={showTouch ? 'game touch' : 'game'} data-screen={screen}>
+      <div
+        className={showTouch ? 'game touch' : 'game'}
+        data-screen={screen}
+        data-cutscene={addon.cutscene ? '' : undefined}
+      >
         <GameScene
           startChunks={startChunks}
           onFirstView={onFirstView}
@@ -1489,7 +1506,7 @@ function Game({
           flying={flying}
           onFlyingChange={onFlyingChange}
           onViewChange={setView}
-          gamepad={live ? 'build' : 'off'}
+          gamepad={live && !addon.cutscene ? 'build' : 'off'}
           simpleControls={simpleControls}
           motionBlur={MOTION_BLUR_LEVELS[motionBlur]}
           tiltShift={tiltShift}

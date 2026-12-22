@@ -136,6 +136,7 @@ export function WalkMode({
   riding = false,
   active = true,
   outfit,
+  figure: shown,
   onFigureReady,
 }: {
   bricks: Iterable<Brick>;
@@ -182,6 +183,8 @@ export function WalkMode({
   active?: boolean;
   /** What the minifigure wears; the classic red shirt and blue trousers when left out. */
   outfit?: MinifigOutfit;
+  /** Shows or hides the minifigure whatever the view, while something else has the camera. */
+  figure?: boolean;
   /**
    * Called once the minifigure's LDraw model is on show, or once it is known it cannot load (the
    * stand-in walks then), so a loading screen can wait for the figure.
@@ -228,6 +231,10 @@ export function WalkMode({
     viewRef.current = view;
     invalidate();
   }, [view, invalidate]);
+  const shownRef = useRef(shown);
+  useEffect(() => {
+    shownRef.current = shown;
+  }, [shown]);
   const ridingRef = useRef(riding);
   useEffect(() => {
     ridingRef.current = riding;
@@ -552,7 +559,8 @@ export function WalkMode({
     const rig = figure.current;
     const body = rig.root;
     if (body) {
-      body.visible = viewRef.current === 'third' && !follow.current.hideFigure;
+      body.visible =
+        shownRef.current ?? (viewRef.current === 'third' && !follow.current.hideFigure);
       body.position.set(current.x, eyeY.current - MINIFIG.eye, current.z);
       body.rotation.y = yaw;
       poseMinifig(rig, {

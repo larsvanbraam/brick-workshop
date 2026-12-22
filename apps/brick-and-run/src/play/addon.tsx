@@ -45,6 +45,8 @@ import type { Fare, Job, Lead, Outcome, Progress, Spot, Step } from './jobs.ts';
 import { Arsenal } from './Arsenal.tsx';
 import { BLUEPRINTS, Buildings, MOST_KEPT, POCKETS, lotFor, salvage } from './build.ts';
 import { brickamiStructuresIn } from '../world/structures.ts';
+import { useDirector } from './Director.tsx';
+import { INTRO, bow, ending } from './scenes.ts';
 import { Ghost } from './Ghost.tsx';
 import type { Planned } from './Ghost.tsx';
 import { Blasts, Fireworks, boom } from './Blasts.tsx';
@@ -56,7 +58,7 @@ import { Debris, Rubble } from './Debris.tsx';
 import { Fallen, TOPPLES, Toppled } from './Toppled.tsx';
 import { Pilots, SIGHT } from './pilots.ts';
 import type { PilotEvents } from './pilots.ts';
-import { FINALE, MANOR, STORY, jobById, jobsOpen } from './story.ts';
+import { FINALE, MANOR, STORY, isStory, jobById, jobsOpen } from './story.ts';
 import { JUNCTIONS, nearestJunction, wayTo } from '../world/roads.ts';
 import {
   CLOSE_ENOUGH,
@@ -260,6 +262,7 @@ export function useRunAddon(host: AddonHost): Addon {
     /** Which of the step's guards are in pieces. */
     beaten: new Set() as ReadonlySet<string>,
   });
+  const { cut, ...director } = useDirector(host, rubble, () => setHops((count) => count + 1));
   const events = useRef({
     onBump: (..._bump: Parameters<PilotEvents['onBump']>) => {},
     onRam: (_prey: Vehicle, _by: Vehicle) => {},
@@ -364,6 +367,13 @@ export function useRunAddon(host: AddonHost): Addon {
         arm: () => carry(everything()),
         wield: (id: string) => carry(live.current.carried, id),
         talk: (id: string) => talkRef.current(id),
+        /** The cut scene that is on. */
+        cut,
+        /** Shows a cut scene: `intro`, `ending`, or a story job's by its ID. */
+        scene: (id: string) => {
+          const job = STORY.find((each) => each.id === id);
+          director.play(id === 'intro' ? INTRO : job ? bow(job) : ending(leftToDo(live.current)));
+        },
       },
     });
   }, [pilots, vehicles, probe, damage, positions, host.clock]);
@@ -384,15 +394,20 @@ export function useRunAddon(host: AddonHost): Addon {
     },
     [pilots, vehicles, show],
   );
-  const trouble = useCallback((kind: Parameters<typeof cause>[1]) => {
-    const before = heatLevel(live.current.heat);
-    live.current.heat = cause(live.current.heat, kind);
-    if (heatLevel(live.current.heat) > before) chime('siren');
-  }, []);
+  const trouble = useCallback(
+    (kind: Parameters<typeof cause>[1]) => {
+      if (cut.current) return;
+      const before = heatLevel(live.current.heat);
+      live.current.heat = cause(live.current.heat, kind);
+      if (heatLevel(live.current.heat) > before) chime('siren');
+    },
+    [cut],
+  );
 
   /** Hurts a vehicle, and warns whoever is in it once it burns. */
   const hurt = useCallback(
     (vehicle: Vehicle, amount: number) => {
+      if (cut.current) return;
       if (damage.hurt(vehicle.id, amount) && vehicle.driven)
         show({
           title: 'Get out!',
@@ -400,7 +415,7 @@ export function useRunAddon(host: AddonHost): Addon {
           tone: 'bad',
         });
     },
-    [damage, show],
+    [damage, show, cut],
   );
 
   useEffect(() => {
@@ -523,7 +538,7 @@ export function useRunAddon(host: AddonHost): Addon {
     (amount: number, push: { x: number; z: number }) => {
       const walker = probe.current?.walker;
       const state = live.current;
-      if (!walker || amount <= 0 || state.health.left <= 0) return;
+      if (!walker || cut.current || amount <= 0 || state.health.left <= 0) return;
       state.health = knocked(state.health, amount);
       const gone = state.health.left <= 0;
       rubble.burst(
@@ -548,7 +563,7 @@ export function useRunAddon(host: AddonHost): Addon {
         tone: 'bad',
       });
     },
-    [probe, rubble, earn, setJob, pilots, frame, moveTo, show],
+    [probe, rubble, earn, setJob, pilots, frame, moveTo, show, cut],
   );
   /** A bang: throws, hurts, knocks over and knocks down whatever is near. */
   const loudUntil = useRef(0);
@@ -1077,6 +1092,15 @@ export function useRunAddon(host: AddonHost): Addon {
     const state = live.current;
     const vehicle = vehicles.find(({ id }) => id === driving) ?? null;
     const speed = vehicle?.speed ?? 0;
+    if (director.step(delta)) {
+      // Traffic goes on, and nobody is after anyone.
+      pilots.wanted = 0;
+      const here = cut.current?.moved ? null : vehicle;
+      return pilots.watch(
+        { x: walker.x, y: walker.y, z: walker.z, speed: 0, vehicle: here },
+        delta,
+      );
+    }
     pilots.watch({ x: walker.x, y: walker.y, z: walker.z, speed, vehicle }, delta);
     const at = toWorld(walker, frame);
     for (const id of damage.step(delta)) {
@@ -1409,21 +1433,17 @@ export function useRunAddon(host: AddonHost): Addon {
       live.current.owned = new Set(live.current.owned).add(MANOR);
       setOwned(live.current.owned);
       chime('all');
-      // Every colour there is, and not one of them sorted.
-      const walker = probe.current?.walker;
-      if (walker)
-        for (let i = 0; i < 8; i++) {
-          const angle = (i / 8) * Math.PI * 2;
-          const from = {
-            x: walker.x + Math.cos(angle) * 5,
-            y: walker.y + 2,
-            z: walker.z + Math.sin(angle) * 5,
-          };
-          rubble.burst(from, [...PAINTS, 14, 25], { x: 0, z: 0 }, 1);
-        }
+      return director.play(ending(leftToDo(live.current)), () =>
+        show({
+          title: `${job.pay.toLocaleString()} studs and a manor`,
+          text: 'Bricksby Manor is yours. Max left the key in the box, with himself.',
+          tone: 'good',
+        }),
+      );
     }
+    if (isStory(job.id)) return director.play(bow(job));
     show({
-      title: `${job.name}: ${job.pay} studs${job.id === FINALE ? ' and a manor' : ''}`,
+      title: `${job.name}: ${job.pay} studs`,
       text: `${job.giver.name}: ${job.thanks}`,
       tone: 'good',
     });
@@ -1569,7 +1589,7 @@ export function useRunAddon(host: AddonHost): Addon {
         <Arsenal
           frame={frame}
           probe={probe}
-          active={playing && driving === null}
+          active={playing && driving === null && !director.cutscene}
           weapon={weapon}
           strikes={strikes}
           targets={targets}
@@ -1592,12 +1612,14 @@ export function useRunAddon(host: AddonHost): Addon {
           marked={doing?.car ? 'actor0' : null}
           found={found}
           owned={owned}
+          bare={director.cutscene !== null}
         />
+        {director.scene}
         <Ghost plan={planned} frame={frame} />
         <Debris rubble={rubble} />
         <Toppled fallen={fallenOver} frame={frame} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
-        {playing && active && <Markers marks={marks} />}
+        {playing && active && !director.cutscene && <Markers marks={marks} />}
         <Skyhook pilots={pilots} probe={probe} covered={sheltered} />
         <Windmill frame={frame} probe={probe} broken={broken} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
@@ -1613,105 +1635,112 @@ export function useRunAddon(host: AddonHost): Addon {
         />
       </>
     ),
-    overlay: playing && (
-      <>
-        {active && goal && (
-          <JobCard
-            // Anew for every step, so that each comes in where it is seen.
-            key={`${active.job.id}${active.progress.step}`}
-            driving={driving !== null}
-            away={hud.away}
-            icon={active.job.icon}
-            name={active.job.name}
-            step={goal}
-            left={hud.left}
-            heat={hud.level}
-            meter={hud.meter}
-          />
-        )}
-        {!active && hud.line && (
-          <div className="job-card plain" role="status">
-            <span aria-hidden>🚇</span>
-            <div>
-              <small>Brickami Metro</small>
-              <strong>{hud.line}</strong>
+    cutscene: director.cutscene,
+    overlay:
+      playing &&
+      (director.overlay ?? (
+        <>
+          {active && goal && (
+            <JobCard
+              // Anew for every step, so that each comes in where it is seen.
+              key={`${active.job.id}${active.progress.step}`}
+              driving={driving !== null}
+              away={hud.away}
+              icon={active.job.icon}
+              name={active.job.name}
+              step={goal}
+              left={hud.left}
+              heat={hud.level}
+              meter={hud.meter}
+            />
+          )}
+          {!active && hud.line && (
+            <div className="job-card plain" role="status">
+              <span aria-hidden>🚇</span>
+              <div>
+                <small>Brickami Metro</small>
+                <strong>{hud.line}</strong>
+              </div>
             </div>
-          </div>
-        )}
-        {(dark || hops > 0) && (
-          <div key={dark ? 'dark' : hops} className={dark ? 'hop dark' : 'hop'} aria-hidden />
-        )}
-        {hud.level > 0 && (
-          <div className={hud.cooling ? 'heat cooling' : 'heat'} role="status">
-            <span aria-label={`Heat ${hud.level} of ${MAX_HEAT}`}>
-              {Array.from({ length: MAX_HEAT }, (_, i) => (
-                <i key={i} className={i < hud.level ? 'on' : undefined} />
-              ))}
-            </span>
-            <strong>
-              {hud.held > 0
-                ? 'Move! They are pulling!'
-                : hud.cooling
-                  ? 'Lying low…'
-                  : ['', 'Separators!', 'On foot, too!', 'Roads are blocked!', 'Get under cover!'][
-                      hud.level
-                    ]}
-            </strong>
-            {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
-          </div>
-        )}
-        {hud.health < 1 && (
-          <div className={hud.health < 0.35 ? 'grip health low' : 'grip health'} role="status">
-            <strong>Holding together</strong>
-            <span>
-              <i style={{ width: `${hud.health * 100}%` }} />
-            </span>
-          </div>
-        )}
-        {hud.wear > 0 && (
-          <div className={hud.burning ? 'grip burning' : 'grip'} role="status">
-            <strong>{hud.burning ? 'Get out!' : 'Clutch power'}</strong>
-            <span>
-              <i style={{ width: `${(1 - hud.wear) * 100}%` }} />
-            </span>
-          </div>
-        )}
-        {driving === null && venue && (
-          <Counter venue={venue} offers={offers} index={counter.index} studs={studs} />
-        )}
-        {driving === null && !venue && drawing !== null && (
-          <Drawing index={drawing} bricks={bricks} no={hud.no} />
-        )}
-        {driving === null && !venue && drawing === null && (
-          <>
-            {weapon.kind !== 'swing' && <div className="sight" aria-hidden />}
-            <div className={`in-hand ${weapon.rarity}`} role="status">
-              <strong>{weapon.name}</strong>
+          )}
+          {(dark || hops > 0) && (
+            <div key={dark ? 'dark' : hops} className={dark ? 'hop dark' : 'hop'} aria-hidden />
+          )}
+          {hud.level > 0 && (
+            <div className={hud.cooling ? 'heat cooling' : 'heat'} role="status">
+              <span aria-label={`Heat ${hud.level} of ${MAX_HEAT}`}>
+                {Array.from({ length: MAX_HEAT }, (_, i) => (
+                  <i key={i} className={i < hud.level ? 'on' : undefined} />
+                ))}
+              </span>
+              <strong>
+                {hud.held > 0
+                  ? 'Move! They are pulling!'
+                  : hud.cooling
+                    ? 'Lying low…'
+                    : [
+                        '',
+                        'Separators!',
+                        'On foot, too!',
+                        'Roads are blocked!',
+                        'Get under cover!',
+                      ][hud.level]}
+              </strong>
+              {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
+            </div>
+          )}
+          {hud.health < 1 && (
+            <div className={hud.health < 0.35 ? 'grip health low' : 'grip health'} role="status">
+              <strong>Holding together</strong>
               <span>
-                {weapon.ammo ? `${carried.get(weapon.id) ?? 0} left · ` : ''}
-                <UseHint />{' '}
-                {weapon === FISTS
-                  ? 'punch'
-                  : { swing: 'swing', shoot: 'fire', throw: 'throw' }[weapon.kind]}{' '}
-                · <Key k="B" pad="LT" /> build
-                {carried.size > 0 && (
-                  <>
-                    {' '}
-                    · <Key k="Q" pad="RB" /> next
-                  </>
-                )}
+                <i style={{ width: `${hud.health * 100}%` }} />
               </span>
             </div>
-          </>
-        )}
-        {card && (
-          <div className={`run-card ${card.tone}`} role="status">
-            <strong>{card.title}</strong>
-            <span>{card.text}</span>
-          </div>
-        )}
-      </>
-    ),
+          )}
+          {hud.wear > 0 && (
+            <div className={hud.burning ? 'grip burning' : 'grip'} role="status">
+              <strong>{hud.burning ? 'Get out!' : 'Clutch power'}</strong>
+              <span>
+                <i style={{ width: `${(1 - hud.wear) * 100}%` }} />
+              </span>
+            </div>
+          )}
+          {driving === null && venue && (
+            <Counter venue={venue} offers={offers} index={counter.index} studs={studs} />
+          )}
+          {driving === null && !venue && drawing !== null && (
+            <Drawing index={drawing} bricks={bricks} no={hud.no} />
+          )}
+          {driving === null && !venue && drawing === null && (
+            <>
+              {weapon.kind !== 'swing' && <div className="sight" aria-hidden />}
+              <div className={`in-hand ${weapon.rarity}`} role="status">
+                <strong>{weapon.name}</strong>
+                <span>
+                  {weapon.ammo ? `${carried.get(weapon.id) ?? 0} left · ` : ''}
+                  <UseHint />{' '}
+                  {weapon === FISTS
+                    ? 'punch'
+                    : { swing: 'swing', shoot: 'fire', throw: 'throw' }[weapon.kind]}{' '}
+                  · <Key k="B" pad="LT" /> build
+                  {carried.size > 0 && (
+                    <>
+                      {' '}
+                      · <Key k="Q" pad="RB" /> next
+                    </>
+                  )}
+                </span>
+              </div>
+            </>
+          )}
+          {card && (
+            <div className={`run-card ${card.tone}`} role="status">
+              <strong>{card.title}</strong>
+              <span>{card.text}</span>
+            </div>
+          )}
+        </>
+      )),
     status: (
       <span className="studs">
         {studs.toLocaleString()} studs · {bricks} bricks
@@ -1840,6 +1869,25 @@ function UseHint() {
       <kbd>G</kbd> or click to
     </>
   );
+}
+
+/** What a player who has seen the ending can still get up to. */
+function leftToDo({ done, found }: { done: ReadonlySet<string>; found: ReadonlySet<number> }) {
+  const errands = JOBS.filter(({ id }) => !done.has(id)).length;
+  const lost = LOST_BRICKS.length - found.size;
+  const parts = [
+    ...(errands
+      ? [`${errands} ${errands > 1 ? 'people still want' : 'person still wants'} errands run`]
+      : []),
+    ...(lost
+      ? [
+          `${lost} lost ${lost > 1 ? 'bricks are' : 'brick is'} still out there, for whoever walks barefoot`,
+        ]
+      : []),
+  ];
+  return parts.length
+    ? `Do not go sitting down. ${parts.join(', and ')}.`
+    : 'You have done everything there is to do. You could always knock it down and start again.';
 }
 
 const toWorld = (at: Spot, frame: number): Spot => ({ x: at.x + frame / 2, z: frame / 2 - at.z });
@@ -2014,6 +2062,7 @@ function RunScene({
   marked,
   found,
   owned,
+  bare,
 }: {
   seed: number;
   onFrame: (delta: number) => void;
@@ -2024,6 +2073,8 @@ function RunScene({
   marked: string | null;
   found: ReadonlySet<number>;
   owned: ReadonlySet<string>;
+  /** Without its markers, for a cut scene. */
+  bare: boolean;
 }) {
   const { invalidate, scene, gl } = useThree();
   // For measuring in development: what is in the scene, and what a frame of it costs.
@@ -2120,7 +2171,7 @@ function RunScene({
   );
   return (
     <>
-      {goal && (
+      {goal && !bare && (
         <mesh ref={beacon} position={place(goal)} raycast={() => null}>
           <cylinderGeometry args={[5, 5, 60, 8, 1, true]} />
           <meshBasicMaterial
@@ -2138,7 +2189,7 @@ function RunScene({
         <meshBasicMaterial color="#ff8a5c" depthTest={false} transparent fog={false} />
       </mesh>
       {lost}
-      {markers}
+      <group visible={!bare}>{markers}</group>
     </>
   );
 }

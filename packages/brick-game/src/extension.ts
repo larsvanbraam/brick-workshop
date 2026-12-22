@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { PerspectiveCamera } from 'three';
 import type { Brick } from '@brick-workshop/engine';
 import type { VoiceTraits } from '@brick-workshop/audio/voice';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
@@ -60,6 +61,8 @@ export interface AddonHost {
   saved: unknown;
   /** Has someone say a line: in a bubble over their head and out loud. */
   speak: (id: string, name: string, text: string, voice: VoiceTraits) => void;
+  /** Says a line out loud and nothing more, for a cut scene that shows its own words; null hushes. */
+  utter: (text: string | null, voice?: VoiceTraits) => void;
   /** Whether someone is speaking now. */
   saying: boolean;
   /** Who the walker stands beside to talk to, by wanderer ID. */
@@ -74,6 +77,19 @@ export interface PeopleContext {
   keys: ReadonlySet<string>;
   /** Whether a chunk is loaded. */
   isLoaded: (cx: number, cz: number) => boolean;
+}
+
+/**
+ * A cut scene the add-on is showing. The world goes on, but the player's hands are off everything
+ * and what the game itself shows over the screen is gone.
+ */
+export interface Cutscene {
+  /** Sets the camera, each frame after walking and driving have. */
+  camera: (camera: PerspectiveCamera, delta: number) => void;
+  /** Whether the player's minifigure is in the picture; as the player has it when left out. */
+  figure?: boolean;
+  /** Where the player really is, in scene units, for the save game: the scene may have them elsewhere. */
+  back: { x: number; y: number; z: number };
 }
 
 /** What an add-on gives back, each render. */
@@ -105,6 +121,8 @@ export interface Addon {
   standing?: (chunk: string) => readonly Brick[];
   /** Whether the player is under a roof the sky has no say in: no sun, and dark in the distance. */
   indoors?: boolean;
+  /** The cut scene being shown, if one is. */
+  cutscene?: Cutscene | null;
   /** What to keep in the save game. */
   save: () => unknown;
   /** Whether a wanderer is the add-on's, so talking to them is up to it. */

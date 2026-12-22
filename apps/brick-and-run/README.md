@@ -40,6 +40,8 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
   getting somewhere, a step can be to tail a car, stop one, guard one, hold a spot or beat its guards.
   The last one wins the manor.
   Whatever a step is about has a sign over it, with how far it is (`src/play/Markers.tsx`).
+- **Cut scenes** open a new game, close the story and mark each of its jobs done. Space, Enter, Escape,
+  a click or a controller's A skips them.
 - **The metro** has eight stops, marked 🚇. Walk down the stairs, or stand in the marker: driving the
   train is free (and stopping it well at a platform pays), a ticket straight to another stop is 10
   studs. Its loop lies far south of the map (`src/world/under.ts`), where the stairs lead.
@@ -74,3 +76,8 @@ no flying on foot, but for whoever has the debug window open (`?debug`, or the b
 
 In development, `?weapons` in the address starts you with every weapon, full; so does
 `brickAndRun.arm()` in the browser's console, at any time.
+
+Cut scenes are data (`src/play/scenes.ts`): shots with a camera's way, lines, actors and cues.
+`src/play/cutscene.ts` keeps their time and `Director.tsx` shows them. In development, `?nointro` starts a
+new game without the first one, and `brickAndRun.scene('intro')` (or `'ending'`, or a story job's ID)
+shows one.

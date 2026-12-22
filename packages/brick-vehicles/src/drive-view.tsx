@@ -101,6 +101,7 @@ export function Vehicles({
   view,
   onViewChange,
   active,
+  paused = !active,
   sound = true,
 }: {
   /** The vehicles, which this moves; the caller keeps them, for saving where they are. */
@@ -118,6 +119,8 @@ export function Vehicles({
   onViewChange?: (view: WalkCamera) => void;
   /** Off while a menu is open: no getting in or out, and the vehicle coasts. */
   active: boolean;
+  /** Whether those that drive themselves stand still; while `active` is off, when left out. */
+  paused?: boolean;
   sound?: boolean;
 }) {
   const { camera, gl, invalidate } = useThree();
@@ -161,6 +164,7 @@ export function Vehicles({
     onNear,
     onViewChange,
     active,
+    paused,
     view,
     /** A press of E (or X) waiting to be acted on. */
     toggle: false,
@@ -178,9 +182,9 @@ export function Vehicles({
     bumped: 0,
   });
   useEffect(() => {
-    Object.assign(state.current, { driving, onDrive, onNear, onViewChange, active, view });
+    Object.assign(state.current, { driving, onDrive, onNear, onViewChange, active, paused, view });
     invalidate();
-  }, [driving, onDrive, onNear, onViewChange, active, view, invalidate]);
+  }, [driving, onDrive, onNear, onViewChange, active, paused, view, invalidate]);
 
   const held = useRef(new Set<string>());
   const [sounds] = useState(() => new DriveSounds());
@@ -343,8 +347,7 @@ export function Vehicles({
       if (vehicle.pilot && !vehicle.driven) {
         // Drives itself. It is solid only to someone on foot near it: cars that meet are up to
         // whoever pilots them, since a box would stop the player's car dead.
-        const paused = !live.active;
-        if (!paused) vehicle.pilot(vehicle, Math.min(delta, 0.1));
+        if (!live.paused) vehicle.pilot(vehicle, Math.min(delta, 0.1));
         const near =
           vehicle.settled &&
           !current &&
@@ -355,7 +358,7 @@ export function Vehicles({
           world.setBoxes(boxKey(vehicle), parkedBoxes(vehicle));
           live.parked.set(vehicle.id, at);
         } else if (!near && live.parked.delete(vehicle.id)) world.removeGroup(boxKey(vehicle));
-        if (vehicle.settled && !paused) animating = true;
+        if (vehicle.settled && !live.paused) animating = true;
         continue;
       }
       if (!vehicle.settled) {

@@ -451,3 +451,147 @@
   bottom: auto;
   top: 96px;
 }
+
+/* A cut scene: the picture between two bars, with the words in the lower one. */
+.cut {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  --bar: clamp(56px, 12vh, 120px);
+  color: #fff;
+  pointer-events: none;
+}
+
+.cut-dark {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.cut-dark.on {
+  opacity: 1;
+}
+
+.cut-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: var(--bar);
+  background: #000;
+  animation: cut-bar 0.5s ease-out;
+}
+
+.cut-bar.low {
+  top: auto;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px clamp(16px, 9vw, 130px);
+  animation-name: cut-bar-low;
+}
+
+@keyframes cut-bar {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes cut-bar-low {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.cut-line {
+  max-width: 62ch;
+  margin: 0;
+  font-size: clamp(14px, 2.4vh, 21px);
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.cut-line b {
+  color: #ffd83d;
+}
+
+.cut-line b::after {
+  content: ':';
+}
+
+.cut-skip {
+  position: absolute;
+  right: 18px;
+  bottom: 12px;
+  color: rgb(255 255 255 / 0.6);
+}
+
+.cut-place {
+  position: absolute;
+  bottom: calc(var(--bar) + 18px);
+  left: 28px;
+  font-size: clamp(16px, 2.6vh, 24px);
+  font-weight: 700;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 0.8);
+  animation: cut-in 0.8s ease-out 0.2s backwards;
+}
+
+.cut-title {
+  position: absolute;
+  top: calc(var(--bar) + 3vh);
+  right: 16px;
+  left: 16px;
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  text-shadow: 0 3px 14px rgb(0 0 0 / 0.75);
+  animation: cut-in 0.5s ease-out 0.15s backwards;
+}
+
+.cut-title strong {
+  color: #ffd83d;
+  font-size: clamp(30px, 7vh, 64px);
+  font-weight: 900;
+  line-height: 1.05;
+}
+
+.cut-title span {
+  font-size: clamp(16px, 2.8vh, 26px);
+  font-weight: 600;
+}
+
+.cut-title ul {
+  display: grid;
+  gap: 6px;
+  margin: 3vh 0 0;
+  padding: 0;
+  font-size: clamp(14px, 2.2vh, 20px);
+  list-style: none;
+}
+
+.cut-title li {
+  animation: cut-in 0.8s ease-out backwards;
+}
+
+.cut-title.end strong {
+  font-size: clamp(42px, 11vh, 110px);
+}
+
+@keyframes cut-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cut-bar,
+  .cut-place,
+  .cut-title,
+  .cut-title li {
+    animation-name: none;
+  }
+}

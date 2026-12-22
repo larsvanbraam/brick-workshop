@@ -1199,3 +1199,25 @@ kbd {
   left: 14px;
   top: 74px;
 }
+
+/* A cut scene has the screen to itself. */
+.game[data-cutscene]
+  > :is(
+    .status,
+    .top-buttons,
+    .vehicle-hint,
+    .speech,
+    .minimap,
+    .minimap-compass,
+    .crosshair,
+    .hint,
+    .toast,
+    .touch-controls
+  ) {
+  /* The map's own style says whether it shows. */
+  visibility: hidden !important;
+}
+
+body:has(.game[data-cutscene]) .fullscreen-toggle {
+  visibility: hidden;
+}

@@ -10,7 +10,16 @@ import {
 } from 'react';
 import { mixer } from '@brick-workshop/audio/mixer';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { BoxGeometry, EdgesGeometry, Frustum, Matrix4, Raycaster, Vector2, Vector3 } from 'three';
+import {
+  BoxGeometry,
+  EdgesGeometry,
+  Frustum,
+  Matrix4,
+  PerspectiveCamera,
+  Raycaster,
+  Vector2,
+  Vector3,
+} from 'three';
 import type { Camera, Color, Group, Object3D } from 'three';
 import { PLATE_HEIGHT, footprint } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
@@ -25,7 +34,7 @@ import { Wanderers } from '@brick-workshop/npc/wanderers';
 import type { WandererSpec } from '@brick-workshop/npc/wanderers';
 import type { TalkLink } from '@brick-workshop/npc/talk';
 import { NPC_RADIUS, residentsOf, wanderRules } from './npcs.ts';
-import type { Addon } from './extension.ts';
+import type { Addon, Cutscene } from './extension.ts';
 import { animalRules, callOf, farmAnimals, pettable, wildlifeOf } from './animals.ts';
 import type { Animal } from './animals.ts';
 import { Vehicles } from '@brick-workshop/vehicles/drive-view';
@@ -174,6 +183,9 @@ export function GameScene(props: GameSceneProps) {
   const ownProbe = useRef<WalkProbe | null>(null);
   const probe = props.probe ?? ownProbe;
   const { debug } = props;
+  const cutscene = props.addon?.cutscene;
+  /** Whether the player has hold of anything: not while a cut scene is on. */
+  const hands = props.playing && !cutscene;
   const [dpr, lowerDpr] = useCappedDpr();
   const focus = useMemo(() => new Vector3(start.x, GROUND_TOP, start.z), [start]);
   const [figureDone, setFigureDone] = useState(false);
@@ -231,8 +243,9 @@ export function GameScene(props: GameSceneProps) {
         start={start}
         probe={probe}
         riding={props.driving !== null}
-        active={props.playing}
+        active={hands}
         outfit={props.addon?.outfit}
+        figure={cutscene?.figure}
         onFigureReady={figureReady}
       />
       <FirstView
@@ -260,11 +273,13 @@ export function GameScene(props: GameSceneProps) {
           driving={props.driving}
           onDrive={props.onDrive}
           onNear={props.onNear}
-          view={props.view}
+          view={cutscene?.figure ? 'third' : props.view}
           onViewChange={props.onViewChange}
-          active={props.playing}
+          active={hands}
+          paused={!props.playing}
         />
       )}
+      <CutCamera scene={cutscene ?? null} />
       <EdgeDimmer drawings={drawings} clock={props.clock} />
       <ChunkWatcher probe={probe} buildArea={buildArea} onChunk={props.onChunk} />
       {props.map && <MapProbe probe={probe} store={props.map} buildArea={buildArea} />}
@@ -291,7 +306,7 @@ export function GameScene(props: GameSceneProps) {
         reach={REACH[props.view]}
         onAim={props.onAim}
       />
-      <MouseButtons active={props.playing} onMouse={props.onMouse} />
+      <MouseButtons active={hands} onMouse={props.onMouse} />
       <Ghost brick={props.ghost} valid={props.ghostValid} buildArea={buildArea} />
     </Canvas>
   );
@@ -612,8 +627,10 @@ function FirstView({
   const drawn = useSyncExternalStore(shown.subscribe, shown.getSnapshot);
   const { invalidate, gl, scene, camera } = useThree();
   const complete = figure && (chunks ?? []).every((key) => drawn.has(key));
+  /** Once is enough: coming back to the start later draws its chunks anew. */
+  const reported = useRef(false);
   useEffect(() => {
-    if (!complete || !onFirstView) return;
+    if (!complete || !onFirstView || reported.current) return;
     let cancelled = false;
     let frame = 0;
     // Compile every shader the first view needs, then let two frames draw it, so the screen
@@ -628,7 +645,11 @@ function FirstView({
     void Promise.race([gl.compileAsync(scene, camera), enough])
       .catch(() => {})
       .then(() => {
-        if (!cancelled) wait(2, onFirstView);
+        if (!cancelled)
+          wait(2, () => {
+            reported.current = true;
+            onFirstView();
+          });
       });
     return () => {
       cancelled = true;
@@ -696,6 +717,31 @@ class SummedBatches {
     this.cached = sum;
     return sum;
   }
+}
+
+/** Hands the camera to a cut scene, after walking and driving have had it, and puts its lens back. */
+function CutCamera({ scene }: { scene: Cutscene | null }) {
+  const { camera, invalidate } = useThree();
+  const live = useRef(scene);
+  useLayoutEffect(() => {
+    live.current = scene;
+  });
+  const on = scene !== null;
+  useEffect(() => {
+    if (!on || !(camera instanceof PerspectiveCamera)) return;
+    const { fov } = camera;
+    return () => {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    };
+  }, [camera, on]);
+  // Always here, scene or not, so that it keeps its turn: right after the vehicles.
+  useFrame((_, delta) => {
+    if (!live.current) return;
+    if (camera instanceof PerspectiveCamera) live.current.camera(camera, Math.min(delta, 0.1));
+    invalidate();
+  });
+  return null;
 }
 
 /** Watches the walker each frame and says when it crosses into another chunk. */
