@@ -6,10 +6,13 @@ the Brick Separators, who only want to take you apart.
 The city, Brickami, is an original map in the spirit of Miami: a mainland whose avenues fan out from
 a round marina, a beach side of pastel hotels across the bay, two islands between them and six
 bridges. It is laid out in districts: offices round the marina, a shopping mile, the works and the
-container harbour, a football stadium, an airport and the hotels along the beach. Six buildings are one of a
-kind, The Big Brick and the tower with a piece missing among them. There is also a farm, a swamp, the Evergreebles, and a mountain one brick high.
+container harbour, a football stadium, an airport and the hotels along the beach. Twelve buildings are one of a
+kind, The Big Brick and the tower with a piece missing among them (`src/world/icons.ts`, `towers.ts`). At Lost on Level
+Three you can drive all the way up to the roof. There is also a farm, a swamp, the Evergreebles, and a mountain one brick high.
 
 - **Borrow any car** with `E`. If someone was in it, that is trouble.
+- **Test drive.** Vroom & Board, straight ahead of where you start, has supercars, the quickest thing on four
+  wheels. The way out is through the glass (`src/world/dealer.ts`). Leaving the lot is trouble.
 - **Build.** What you smash ends up in your pockets as bricks. `B` turns them into a ramp that launches
   cars, a barricade that turns traffic round, a platform or a bunker. Knock one down for its bricks
   back. They stay, in each save game its own, but for one put where a smashed building will return.

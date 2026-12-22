@@ -17,6 +17,7 @@ export type VehicleKind =
   | 'car'
   | 'racecar'
   | 'tractor'
+  | 'supercar'
   | 'helicopter'
   | 'airplane'
   | 'airliner'
@@ -175,6 +176,28 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = Object.freez
     turnSpeed: 2.5,
     lean: 0.02,
     follow: 16,
+  },
+  // Quicker than the race car, and it holds the road better: worth stealing.
+  supercar: {
+    kind: 'supercar',
+    name: 'supercar',
+    handling: 'ground',
+    length: 15,
+    width: 6.4,
+    height: 4.4,
+    deck: 3.8,
+    wheelbase: 8,
+    track: 5.2,
+    step: CLIMB,
+    maxSpeed: 26,
+    reverseSpeed: 7,
+    acceleration: 15,
+    braking: 30,
+    drag: 6,
+    turnRate: 2.2,
+    turnSpeed: 5,
+    lean: 0.02,
+    follow: 18,
   },
   helicopter: {
     kind: 'helicopter',
@@ -657,6 +680,8 @@ export function settleVehicle(world: WalkWorld, vehicle: Vehicle) {
   // one left up in the air (a saved flight) stays there.
   const ground = groundUnderBody(world, spec, vehicle.x, vehicle.z, vehicle.yaw, y + spec.step);
   const airborne = saved && y - ground > spec.step;
+  // Something over it has loaded and its floor has not: wheels do not hang in the air.
+  if (airborne && !ground && spec.handling === 'ground') return false;
   if (!airborne) y = ground;
   for (
     let tries = 0;
@@ -1171,6 +1196,7 @@ const WHEEL_RADIUS: Readonly<Record<VehicleKind, number>> = {
   racecar: 1.5,
   // Its big rear wheels: the front ones are geared to these (see `Moving.gear`).
   tractor: 2.7,
+  supercar: 1.5,
   helicopter: 1,
   airplane: 0.9,
   airliner: 1.2,

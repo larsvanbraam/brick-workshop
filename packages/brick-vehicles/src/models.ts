@@ -1,5 +1,6 @@
 import { metroCars } from './metro-model';
 import { airlinerPlacements } from './airliner-model';
+import { supercarPlacements } from './supercar-model';
 import { steamTrainCars } from './train-model';
 import type { Vehicle, VehicleKind } from './vehicle';
 
@@ -291,6 +292,22 @@ const TRACTOR: VehicleModel = {
   ],
   rider: { seat: [0, -122, 37], lean: 0, legs: -Math.PI / 2, arms: -1.1 },
 };
+/** The supercar, on the race car's wheels. Built on first use, like the train. */
+let supercar: VehicleModel | null = null;
+const supercarModel = (): VehicleModel =>
+  (supercar ??= {
+    kind: 'supercar',
+    body: [
+      ...supercarPlacements(RED),
+      piece('4079', DARK_GREY, [0, -28, 14]),
+      piece('3829c01', BLACK, [0, -28, -26]),
+    ],
+    moving: RACECAR.moving.map((wheel) => ({
+      ...wheel,
+      pivot: [Math.sign(wheel.pivot[0]) * 52, -30, Math.sign(wheel.pivot[2]) * 80],
+    })),
+    rider: { seat: [0, -78, 16], lean: 0, legs: -Math.PI / 2, arms: -1.1 },
+  });
 
 /** The racing motorcycle's frame and fairing as LEGO sells it (18895c01), stood on its tyres. */
 const MOTORCYCLE_WHEEL = [
@@ -508,6 +525,9 @@ export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze
   car: CAR,
   racecar: RACECAR,
   tractor: TRACTOR,
+  get supercar() {
+    return supercarModel();
+  },
   helicopter: HELICOPTER,
   airplane: AIRPLANE,
   get airliner() {
@@ -525,6 +545,7 @@ export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze
 const BODYWORK: Partial<Record<VehicleKind, number>> = {
   car: BLUE,
   racecar: RED,
+  supercar: RED,
   motorcycle: ORANGE,
   tractor: RED,
   airliner: RED,

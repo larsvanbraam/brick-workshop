@@ -9,6 +9,7 @@
 
 import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { DEALER, FANCY_CARS } from './dealer.ts';
 import { ESTATE } from './estate.ts';
 import { FARM, MILL } from './farm.ts';
 import { METRO_TRAIN } from '@brick-workshop/vehicles/metro-model';
@@ -410,6 +411,7 @@ export const SQUARES: readonly Square[] = [
   ...PAINT_SHOPS.map((shop) => shop.square),
   HELIPAD,
   ...METRO_STOPS.map((stop) => stop.square),
+  DEALER,
 ];
 
 export const middleOf = (square: Square) => ({
@@ -453,9 +455,16 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: 'The Rail Deal', x: 1130, z: RAILS.z, icon: '🌉' },
   { name: 'The Big Brick', ...spot(beachStreet(1, 500), 500), icon: '🧱' },
   { name: 'The Missing Piece', ...polar(RINGS[2], 168), icon: '🕳️' },
+  { name: 'Vroom & Board (no deposit, no returns)', ...middleOf(DEALER), icon: '🏎️' },
   { name: 'Loose Fit Tower', ...polar(RINGS[3], 188), icon: '🏗️' },
   { name: 'Hotel Step Right Up', ...spot(beachStreet(3, 1000), 1000), icon: '🏨' },
   { name: 'The Moving Bricktures', ...spot(beachStreet(1, 600), 600), icon: '🎬' },
+  { name: 'Clutch & Spire', x: 1467, z: 976, icon: '🏙️' },
+  { name: 'The Spare Pair', x: 1442, z: 1335, icon: '🏢' },
+  { name: 'Lost on Level Three (parking)', x: 1611, z: 1015, icon: '🅿️' },
+  { name: 'Macaroni’s', x: 517, z: 634, icon: '🛍️' },
+  { name: 'Tile Flies (right twice a day)', x: 1815, z: 1915, icon: '🕒' },
+  { name: 'The Big Cheese', x: 383, z: 1420, icon: '🧀' },
   { name: 'The Studium', x: STADIUM.x, z: STADIUM.z, icon: '🏟️' },
   { name: 'Clearance Sale Mile', ...spot(beachStreet(2, 400), 400), icon: '🛍️' },
   { name: 'Loose Connection International', ...spot(1257, 1580), icon: '✈️' },
@@ -479,6 +488,12 @@ export const ICON_SPOTS = {
   icon3: spot(beachStreet(3, 1000), 1000),
   icon4: polar(RINGS[1], 212),
   icon5: spot(beachStreet(1, 600), 600),
+  icon6: polar(240, 128),
+  icon7: polar(RINGS[1], 232),
+  icon8: polar(340, 158),
+  icon9: spot(beachStreet(2, 450), 450),
+  icon10: spot(215, 1500),
+  icon11: spot(beachStreet(2, 1100), 1100),
 } as const;
 
 /**
@@ -513,6 +528,7 @@ const PARKED: readonly VehicleSpawn[] = [
   { id: 'tractor', kind: 'tractor', x: 1736, z: 734, heading: 'east' },
   { id: 'tractor2', kind: 'tractor', x: 1742, z: 682, heading: 'south', paint: 1 },
   { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'west' },
+  ...FANCY_CARS,
 ];
 
 /** Traffic's colours. The yellow ones are Snappy Cabs, which take fares. */

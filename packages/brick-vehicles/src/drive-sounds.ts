@@ -103,6 +103,7 @@ export class DriveSounds {
     if (!this.enabled || !context || !output || kind === 'bike') return;
     const now = context.currentTime;
     const noise = mixer().noise()!;
+    const fast = kind === 'racecar' || kind === 'supercar';
     /** Looping noise, started at once from a random point (pushed to `sources` to stop). */
     const looped = () => {
       const source = context.createBufferSource();
@@ -164,7 +165,7 @@ export class DriveSounds {
       oscillators.push(tone);
       whine = { tone, gain: level };
     }
-    if (kind === 'airplane' || kind === 'airliner' || kind === 'racecar') {
+    if (kind === 'airplane' || kind === 'airliner' || fast) {
       const band = context.createBiquadFilter();
       band.type = 'bandpass';
       band.frequency.value = 800;
@@ -176,7 +177,7 @@ export class DriveSounds {
       sources.push(air);
       wind = { band, gain: level };
     }
-    if (kind === 'car' || kind === 'racecar' || kind === 'motorcycle') {
+    if (kind === 'car' || fast || kind === 'motorcycle') {
       // A tyre's squeal: a narrow band of noise with a wavering tone in it.
       const band = context.createBiquadFilter();
       band.type = 'bandpass';
@@ -404,7 +405,7 @@ export class DriveSounds {
   /** The starter turning the engine over, a few chugs; returns how long it turns, in seconds. */
   private crank(kind: VehicleKind) {
     const chugs = kind === 'motorcycle' ? 3 : 4;
-    const every = kind === 'racecar' ? 0.09 : 0.12;
+    const every = kind === 'racecar' || kind === 'supercar' ? 0.09 : 0.12;
     for (let index = 0; index < chugs; index++)
       this.burst({
         at: index * every,
@@ -499,6 +500,7 @@ const TONES: Record<VehicleKind, { idle: number; top: number; bright: number; vo
   car: { idle: 48, top: 120, bright: 700, volume: 0.22 },
   motorcycle: { idle: 70, top: 230, bright: 1400, volume: 0.2 },
   racecar: { idle: 90, top: 320, bright: 1800, volume: 0.2 },
+  supercar: { idle: 74, top: 350, bright: 2100, volume: 0.21 },
   helicopter: { idle: 30, top: 55, bright: 400, volume: 0.15 },
   tractor: { idle: 30, top: 62, bright: 420, volume: 0.24 },
   airplane: { idle: 60, top: 130, bright: 900, volume: 0.2 },

@@ -16,7 +16,7 @@ Import by module, e.g. `import { stepVehicle } from '@brick-workshop/vehicles/ve
 
 ## What can be driven
 
-A bike, a motorcycle, a car, a race car, a helicopter and an airplane. Wheels climb a brick's step
+A bike, a motorcycle, a car, a race car, a supercar, a helicopter and an airplane. Wheels climb a brick's step
 and roll off ledges, bodies stop against walls, and aircraft land on whatever they come down on.
 The handling is arcade, not simulation: each vehicle is a few numbers (top speed, how hard it
 turns) that make it easy to drive for a child and different enough from the next to be fun.

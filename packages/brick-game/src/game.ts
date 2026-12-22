@@ -16,6 +16,8 @@ export interface VehicleSpawn {
   x: number;
   z: number;
   heading: Heading;
+  /** Brick layers up it stands, where there is a roof over it that it would otherwise land on. */
+  layer?: number;
   /** An LDraw colour for its bodywork, in place of the model's own. */
   paint?: number;
   /** Who drives it while an add-on's pilot does. */

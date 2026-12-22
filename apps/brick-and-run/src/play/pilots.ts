@@ -12,6 +12,7 @@ import {
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { knock, massOf, spinFrom, touch } from './crash.ts';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
+import { SHOWPIECE, isFancy } from '../world/dealer.ts';
 import { lightsAhead, signalTime } from '../world/signals.ts';
 import type { Terrain } from '@brick-workshop/game/world/terrain.ts';
 import {
@@ -38,6 +39,8 @@ const CRUISE = 12;
 const NUDGE = 3;
 /** Within this many studs a Separator stops following the road and comes straight at you. */
 const CLOSE = 30;
+/** The turntable stands still while there is nobody within this many studs to see it. */
+const SHOWN = 90;
 /** How far a Separator sees. */
 export const SIGHT = 48;
 
@@ -116,7 +119,7 @@ interface State {
   /** Seconds before one blown up may be seen again. */
   out: number;
   /** Where a parked one stands, for its replacement. */
-  home: { x: number; z: number; yaw: number };
+  home: { x: number; y: number; z: number; yaw: number };
 }
 
 export interface PilotEvents {
@@ -199,7 +202,13 @@ export class Pilots {
         reverse: 0,
         stuck: 0,
         out: 0,
-        home: { x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw },
+        // On top of whatever is there, but for the dealer's, which have a roof over them.
+        home: {
+          x: vehicle.x,
+          y: isFancy(vehicle.id) ? vehicle.y : Number.NaN,
+          z: vehicle.z,
+          yaw: vehicle.yaw,
+        },
       });
     }
   }
@@ -409,10 +418,9 @@ export class Pilots {
   park(vehicle: Vehicle, at: { x: number; z: number }) {
     const state = this.states.get(vehicle.id);
     if (!state) return;
-    state.home = { ...this.toScene(at.x, at.z), yaw: 0 };
+    state.home = { ...this.toScene(at.x, at.z), y: Number.NaN, yaw: 0 };
     state.out = state.stunned = 0;
     Object.assign(vehicle, state.home, {
-      y: Number.NaN,
       speed: 0,
       roll: 0,
       pitch: 0,
@@ -502,7 +510,7 @@ export class Pilots {
       const near = Math.hypot(home.x - player.x, home.z - player.z) < GONE;
       if (state.parked && near) state.out = Math.max(state.out, 1);
       if (state.out > 0) return;
-      if (state.parked) Object.assign(vehicle, home, { y: Number.NaN, roll: 0, pitch: 0 });
+      if (state.parked) Object.assign(vehicle, home, { roll: 0, pitch: 0 });
       this.events.onFresh?.(vehicle);
     }
     const away = Math.hypot(vehicle.x - player.x, vehicle.z - player.z);
@@ -512,6 +520,8 @@ export class Pilots {
       if (!vehicle.settled) settleVehicle(this.walk, vehicle);
       else if (!isAtRest(vehicle) || vehicle.engine > 0)
         stepVehicle(this.walk, vehicle, IDLE, delta);
+      // The showpiece goes round on its turntable for as long as nobody has touched it.
+      else if (vehicle.id === SHOWPIECE && !state.taken && away < SHOWN) vehicle.yaw += delta * 0.3;
       return;
     }
     if (state.role && !state.taken) return this.act(state, state.role, player, away, delta);

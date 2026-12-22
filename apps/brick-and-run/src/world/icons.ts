@@ -33,6 +33,7 @@ export const WIDE: Readonly<Record<number, string>> = {
   10: '3832',
   12: '2445',
   14: '91988',
+  16: '4282',
 };
 
 export interface Box {

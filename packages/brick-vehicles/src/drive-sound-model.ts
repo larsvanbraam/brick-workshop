@@ -11,6 +11,7 @@ export const GEARS: Partial<Record<VehicleKind, number>> = {
   car: 4,
   motorcycle: 5,
   racecar: 5,
+  supercar: 6,
 };
 
 /**

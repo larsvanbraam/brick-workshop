@@ -1,3 +1,4 @@
+import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { parkTrain } from '@brick-workshop/vehicles/rail';
 import type { RailPath } from '@brick-workshop/vehicles/rail';
 import { VEHICLES, parkVehicle } from '@brick-workshop/vehicles/vehicle';
@@ -39,6 +40,10 @@ function railsInScene(path: RailPath, frame: number): RailPath {
   };
 }
 
+const LAYER = 3 * PLATE_HEIGHT;
+/** The height a vehicle is parked at, or NaN for on top of whatever is there. */
+const heightOf = ({ layer }: VehicleSpawn) => (layer === undefined ? Number.NaN : layer * LAYER);
+
 /** The vehicles at their spots, or where a save game left them. */
 export function createVehicles(
   spawns: readonly VehicleSpawn[],
@@ -68,7 +73,7 @@ export function createVehicles(
       x,
       z,
       left?.yaw ?? YAW[spawn.heading],
-      left?.y,
+      left?.y ?? heightOf(spawn),
     );
     if (pace !== undefined) vehicle.pace = pace;
     if (spawn.paint !== undefined) vehicle.paint = spawn.paint;
@@ -96,7 +101,10 @@ export function returnVehicles(
     }
     const x = spawn.x - frame / 2;
     const z = frame / 2 - spawn.z;
-    Object.assign(vehicle, parkVehicle(spawn.id, spawn.kind, x, z, YAW[spawn.heading]));
+    Object.assign(
+      vehicle,
+      parkVehicle(spawn.id, spawn.kind, x, z, YAW[spawn.heading], heightOf(spawn)),
+    );
   }
 }
 

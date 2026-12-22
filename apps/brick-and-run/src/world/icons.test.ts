@@ -3,6 +3,8 @@ import { getWorldBounds, validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { HOSPITAL, STATION, buildHospital, buildStation } from './civic.ts';
 import { ICONS, buildGlass, glassHeight } from './icons.ts';
+import { FLAG, SHOWROOM, buildFlag, buildShowroom } from './dealer.ts';
+import { TOWERS } from './towers.ts';
 
 const base: Brick[] = [];
 for (let x = 0; x < 64; x += 2)
@@ -32,6 +34,9 @@ const check = (name: string, pieces: readonly Omit<Brick, 'id'>[]) => {
 describe('the one-off buildings', () => {
   for (const { name, size, build } of [
     ...ICONS,
+    ...TOWERS,
+    { name: 'Vroom & Board', size: SHOWROOM, build: buildShowroom },
+    { name: 'its flags', size: FLAG, build: () => buildFlag(4) },
     { name: 'Reassembly General', size: HOSPITAL, build: buildHospital },
     { name: 'Separation Station', size: STATION, build: buildStation },
   ])

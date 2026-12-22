@@ -6,7 +6,7 @@ import type { Brick } from '@brick-workshop/engine';
 import { voiceFor } from '@brick-workshop/audio/voice';
 import type { Hazard, WandererSpec } from '@brick-workshop/npc/wanderers';
 import { VEHICLES, distanceTo, forwardOf } from '@brick-workshop/vehicles/vehicle';
-import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
+import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { Key, useUsingPad } from '@brick-workshop/game/input-hint.tsx';
 import { CLASSIC_OUTFIT } from '@brick-workshop/walk/minifig';
 import { chime } from '@brick-workshop/game/chime.ts';
@@ -27,6 +27,7 @@ import {
   forecourt,
   nearestSquare,
 } from '../world/map.ts';
+import { isFancy, onLot } from '../world/dealer.ts';
 import { MAX_HEAT, SEPARATE_SECONDS, calm, cause, heatLevel, stepHeat } from './heat.ts';
 import type { Heat } from './heat.ts';
 import {
@@ -105,13 +106,14 @@ const LAYER = 3 * PLATE_HEIGHT;
 const CAUGHT = { driving: 19, walking: 4.5 } as const;
 const RESPRAY = 100;
 const LOST_BRICK_PAY = 25;
+const SPRAYABLE: ReadonlySet<VehicleKind> = new Set(['car', 'racecar', 'supercar']);
 const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 
 /** The slowest a car knocks anything over, and anyone apart, in studs a second. */
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane|showroom|flag)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -1018,6 +1020,8 @@ export function useRunAddon(host: AddonHost): Addon {
 
   // Borrowing a car somebody was using is trouble; a cab comes with its passengers.
   const wasDriving = useRef(driving);
+  /** The dealer's car the player is in, as long as it is only a test drive. */
+  const testDrive = useRef<string | null>(null);
   useEffect(() => {
     if (wasDriving.current === driving) return;
     wasDriving.current = driving;
@@ -1032,6 +1036,15 @@ export function useRunAddon(host: AddonHost): Addon {
           ? 'The Separators would like it back. And you, in several pieces.'
           : '“Hey! I was clutching that!”',
         tone: 'bad',
+      });
+    }
+    testDrive.current = null;
+    if (vehicle && isFancy(vehicle.id) && onLot(toWorld(vehicle, frame))) {
+      testDrive.current = vehicle.id;
+      show({
+        title: 'Vroom & Board',
+        text: '“Ah, a test drive! Mind the glass. And do not leave the lot.”',
+        tone: 'good',
       });
     }
     if (isCab(vehicle) && !state.active) {
@@ -1327,8 +1340,19 @@ export function useRunAddon(host: AddonHost): Addon {
       served.current = null;
     }
 
+    // Off the lot, it was not a test drive.
+    if (testDrive.current && vehicle?.id === testDrive.current && !onLot(at)) {
+      testDrive.current = null;
+      trouble('borrow');
+      show({
+        title: 'That is some test drive',
+        text: 'The dealer has told the Separators. He told them the price first, and then the colour.',
+        tone: 'bad',
+      });
+    }
+
     // Paint shops: roll in, stop, come out another colour.
-    if (vehicle && Math.abs(speed) < 2 && (vehicle.kind === 'car' || vehicle.kind === 'racecar'))
+    if (vehicle && Math.abs(speed) < 2 && SPRAYABLE.has(vehicle.kind))
       for (const [i, { square }] of PAINT_SHOPS.entries()) {
         const cost = state.owned.has(`paint${i}`) ? 0 : RESPRAY;
         const inside = at.x > square.x0 && at.x < square.x1 && at.z > square.z0 && at.z < square.z1;

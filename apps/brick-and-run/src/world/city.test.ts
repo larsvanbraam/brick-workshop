@@ -28,6 +28,7 @@ import { VENUES } from '../play/trade.ts';
 import { spot } from './coast.ts';
 import { CLEARINGS, LAKE, LAYERS, SUMMIT, SUMMIT_LAYER, SUMMIT_ROAD } from './wild.ts';
 import { ICONS } from './icons.ts';
+import { TOWERS } from './towers.ts';
 import { lampLevel, streetLights } from './lights.ts';
 import {
   HOSPITALS,
@@ -35,6 +36,7 @@ import {
   SHOP_YARDS,
   HUB,
   ICON_SPOTS,
+  LANDMARKS,
   ROADS,
   STATIONS,
   forecourt,
@@ -108,6 +110,8 @@ describe('Brickami', () => {
       const ground = kind === 'tractor' ? ['field'] : ['road', 'pavement'];
       expect(ground, id).toContain(brickamiColumn(SEED, Math.floor(x), Math.floor(z)).biome);
       for (const structure of brickamiStructures(SEED)) {
+        // Those in the showroom are inside it on purpose (see `dealer.test.ts`).
+        if (structure.id === 'showroom0') continue;
         const { x0, z0, x1, z1 } = structure.bounds;
         const gap = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
         expect(gap, `${id} and ${structure.id}`).toBeGreaterThan(VEHICLES[kind].width / 2 + 0.4);
@@ -241,12 +245,20 @@ describe('Brickami', () => {
 
   it('has its one-off buildings, each near where the map says', () => {
     const structures = brickamiStructures(SEED);
-    for (const { id, name } of ICONS) {
+    for (const { id, name } of [...ICONS, ...TOWERS]) {
       const found = structures.filter((each) => each.id === id);
       expect(found, name).toHaveLength(1);
       const { x0, x1, z0, z1 } = found[0]!.bounds;
       const at = ICON_SPOTS[id];
       expect(Math.hypot((x0 + x1) / 2 - at.x, (z0 + z1) / 2 - at.z), name).toBeLessThan(90);
+    }
+  });
+
+  it('has its towers where the map marks them', () => {
+    for (const { id, name } of TOWERS) {
+      const mark = LANDMARKS.find((each) => each.name.startsWith(name))!;
+      const { x0, x1, z0, z1 } = brickamiStructures(SEED).find((each) => each.id === id)!.bounds;
+      expect(mark.x > x0 && mark.x < x1 && mark.z > z0 && mark.z < z1, name).toBe(true);
     }
   });
 

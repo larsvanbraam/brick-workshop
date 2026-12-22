@@ -232,7 +232,13 @@ export interface GaragedCar {
   kind: VehicleKind;
   paint?: number;
 }
-const FITS: ReadonlySet<VehicleKind> = new Set(['car', 'racecar', 'motorcycle', 'bike']);
+const FITS: ReadonlySet<VehicleKind> = new Set([
+  'car',
+  'racecar',
+  'supercar',
+  'motorcycle',
+  'bike',
+]);
 export const fitsGarage = (kind: VehicleKind) => FITS.has(kind);
 
 export interface Estate {

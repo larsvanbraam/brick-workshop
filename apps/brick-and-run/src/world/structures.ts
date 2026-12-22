@@ -17,6 +17,7 @@ import type { BlockPlan, Rooftop } from './buildings.ts';
 import { brickamiColumn, inland } from './column.ts';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
 import { drawnCoast, spot } from './coast.ts';
+import { DEALER, FLAG, SHOWROOM, SHOWROOM_AT, buildFlag, buildShowroom } from './dealer.ts';
 import {
   awning,
   bungalow,
@@ -40,6 +41,7 @@ import {
   tanks,
 } from './works.ts';
 import { HOSPITAL, STATION, buildHospital, buildStation } from './civic.ts';
+import { TOWERS } from './towers.ts';
 import { ICONS, buildGlass, glassHeight } from './icons.ts';
 import {
   SHIP,
@@ -738,7 +740,7 @@ function trafficLights(lots: Lots) {
  * street. They go in before the rows of ordinary ones, which close up round them.
  */
 function icons(seed: number, lots: Lots) {
-  for (const { id, size, color, build } of ICONS) {
+  for (const { id, size, color, build } of [...TOWERS, ...ICONS]) {
     const at = ICON_SPOTS[id];
     let placed = false;
     for (let out = 14; out < 90 && !placed; out += 2)
@@ -746,11 +748,13 @@ function icons(seed: number, lots: Lots) {
         const angle = (turn / 32) * Math.PI * 2;
         const centre = { x: at.x + Math.cos(angle) * out, z: at.z + Math.sin(angle) * out };
         const road = nearestRoad(Math.floor(centre.x), Math.floor(centre.z));
-        if (!road) continue;
-        // Which way the street lies, by which way its distance falls.
+        // Which way the street lies, by which way its distance falls: from further off in the middle
+        // of a block, where the biggest go.
+        const step = road ? 4 : 24;
         const nearer = (dx: number, dz: number) =>
           nearestRoad(Math.floor(centre.x + dx), Math.floor(centre.z + dz))?.distance ?? 99;
-        const ways = [nearer(0, 4), nearer(4, 0), nearer(0, -4), nearer(-4, 0)];
+        const ways = [nearer(0, step), nearer(step, 0), nearer(0, -step), nearer(-step, 0)];
+        if (Math.min(...ways) === 99) continue;
         const quarters = ways.indexOf(Math.min(...ways));
         const turned = quarters % 2 === 1;
         const [w, d] = turned ? [size.depth, size.width] : [size.width, size.depth];
@@ -1138,6 +1142,15 @@ function civic(lots: Lots) {
   HOUSE_YARDS.forEach((yard, i) => put(`home${i}`, yard, homes[i]!));
 }
 
+/** Vroom & Board: the showroom at the back of its lot, and two flags by the way in. */
+function dealer(lots: Lots) {
+  lots.add(landmark('showroom0', SHOWROOM_AT, SHOWROOM, 15, buildShowroom, { quarters: 2 }));
+  [4, 272].forEach((color, i) => {
+    const at = { x: DEALER.x0 + (i ? 32 : 14), z: DEALER.z0 + 1 };
+    lots.add(landmark(`flag${i}`, at, FLAG, color, () => buildFlag(color)));
+  });
+}
+
 const cache = new Map<number, readonly Structure[]>();
 
 /** Every structure in the city, worked out once per seed. */
@@ -1146,6 +1159,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   if (known) return known;
   const lots = new Lots();
   civic(lots);
+  dealer(lots);
   backwoods(lots);
   estate(seed, lots);
   farm(seed, lots);

@@ -50,6 +50,19 @@ function car(kind: VehicleKind = 'car', on = world(), x = 0, z = 0, yaw = 0) {
   return vehicle;
 }
 
+describe('a car under a roof', () => {
+  it('waits for its floor to load, and then stands on that', () => {
+    const on = new WalkWorld([], 128, Infinity);
+    const roof = { minX: -20, maxX: 20, minY: 19, maxY: 20, minZ: -20, maxZ: 20 };
+    on.setBoxes('roof', [roof]);
+    const parked = parkVehicle('v', 'car', 0, 0, 0, 4.8);
+    expect(settleVehicle(on, parked)).toBe(false);
+    on.setBoxes('floor', [{ ...roof, minY: 0, maxY: 5.2 }]);
+    expect(settleVehicle(on, parked)).toBe(true);
+    expect(parked.y).toBe(5.2);
+  });
+});
+
 describe('a ramp', () => {
   it('launches a car that takes it at speed, and not one that creeps up it', () => {
     const jump = (speed: number) => {

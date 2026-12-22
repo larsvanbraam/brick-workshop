@@ -27,6 +27,7 @@ import { lampLevel } from '../world/lights.ts';
 const LAMPS: Partial<Record<VehicleKind, { side: number; height: number }>> = {
   car: { side: 1.5, height: 3.1 },
   racecar: { side: 1.2, height: 1.6 },
+  supercar: { side: 2.5, height: 2.1 },
   motorcycle: { side: 0, height: 2.7 },
   tractor: { side: 0.5, height: 3.4 },
   metro: { side: 1.5, height: 4.7 },
