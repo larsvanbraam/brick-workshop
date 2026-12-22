@@ -3,7 +3,7 @@
  * mainland, avenues fan out from a round marina, with a grid of streets to the north and the works
  * and docks to the south; a swamp fills the west. Across the bay lies the beach side, its streets
  * bending with the shore. Miami is the inspiration for the mood; the roads, bridges and districts
- * are Brickami's own. Everything is in world studs, x running east and z running south, and heights
+ * are Brickami's own. Everything is in world studs, x running west and z running south on the map, and heights
  * in brick layers (the sea's surface is layer 3).
  */
 
@@ -45,12 +45,12 @@ export const HARBOUR = { radius: 74, channel: 34 } as const;
 /** A spot on the fan, by its distance from the hub and its bearing in degrees. */
 export function polar(radius: number, degrees: number): { x: number; z: number } {
   const angle = (degrees * Math.PI) / 180;
-  return { x: HUB.x + Math.cos(angle) * radius, z: HUB.z - Math.sin(angle) * radius };
+  return { x: HUB.x - Math.cos(angle) * radius, z: HUB.z - Math.sin(angle) * radius };
 }
 
 /** Where a spot lies on the fan: the other way round, 0 to 360 degrees. */
 export function fanPlace(x: number, z: number) {
-  const dx = x - HUB.x;
+  const dx = HUB.x - x;
   const dz = HUB.z - z;
   const degrees = (Math.atan2(dz, dx) * 180) / Math.PI;
   return { radius: Math.hypot(dx, dz), degrees: (degrees + 360) % 360 };
@@ -290,9 +290,9 @@ export function districtOf(x: number, z: number): District {
 const box = (x0: number, y0: number, x1: number, y1: number) => {
   const [from, to] = [spot(x0, y0), spot(x1, y1)];
   return {
-    x0: Math.round(from.x),
+    x0: Math.round(to.x),
     z0: Math.round(from.z),
-    x1: Math.round(to.x),
+    x1: Math.round(from.x),
     z1: Math.round(to.z),
   };
 };
@@ -354,7 +354,7 @@ export const middleOf = (square: Square) => ({
 });
 
 /** Where a new game starts: on Grand Stud Avenue, by the marina, with a long straight ahead. */
-export const START = { x: HUB.x - 117, z: HUB.z + 9 } as const;
+export const START = { x: HUB.x + 117, z: HUB.z - 9 } as const;
 
 export const LANDMARKS: readonly Landmark[] = [
   { name: 'Snapped-On Marina', ...polar(20, 180), icon: '⚓' },
@@ -377,14 +377,17 @@ export const LANDMARKS: readonly Landmark[] = [
   ...PAINT_SHOPS.map((shop) => ({ name: shop.name, ...middleOf(shop.square), icon: '🎨' })),
 ];
 
-/** The parked vehicles, waiting to be borrowed without asking. */
+/**
+ * The parked vehicles, waiting to be borrowed without asking. Headings are the world's, where east
+ * is +x: the left of the map.
+ */
 const PARKED: readonly VehicleSpawn[] = [
-  { id: 'starter', kind: 'car', x: HUB.x - 128, z: HUB.z + 3, heading: 'west', paint: 4 },
-  { id: 'motorcycle', kind: 'motorcycle', x: HUB.x - 142, z: HUB.z - 8, heading: 'west' },
-  { id: 'bike', kind: 'bike', x: HUB.x - 152, z: HUB.z - 8, heading: 'west' },
-  { id: 'racecar', kind: 'racecar', ...southCross(2, 4), heading: 'east' },
+  { id: 'starter', kind: 'car', x: HUB.x + 128, z: HUB.z - 3, heading: 'east', paint: 4 },
+  { id: 'motorcycle', kind: 'motorcycle', x: HUB.x + 142, z: HUB.z + 8, heading: 'east' },
+  { id: 'bike', kind: 'bike', x: HUB.x + 152, z: HUB.z + 8, heading: 'east' },
+  { id: 'racecar', kind: 'racecar', ...southCross(2, 4), heading: 'west' },
   { id: 'helicopter', kind: 'helicopter', ...middleOf(HELIPAD), heading: 'south' },
-  { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'east' },
+  { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'west' },
 ];
 
 /** Traffic's colours. The yellow ones are Snappy Cabs, which take fares. */

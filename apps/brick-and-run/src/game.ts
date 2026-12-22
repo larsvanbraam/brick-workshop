@@ -13,7 +13,8 @@ export const BRICK_AND_RUN: GameConfig = {
   tagline: 'Welcome to Brickami. Nobody locks their car. Nobody has hands for keys.',
   source: BRICKAMI_SOURCE,
   createWorker: () => new Worker(new URL('./world/worker.ts', import.meta.url), { type: 'module' }),
-  savePrefix: 'brick-and-run',
+  // The city was turned the right way round after its first saves, which would now end up in the bay.
+  savePrefix: 'brick-and-run-2',
   seed: 7,
   slug: 'brick-and-run',
   building: false,

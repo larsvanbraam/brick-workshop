@@ -191,7 +191,7 @@ describe('pilots', () => {
         }
     expect(people).toBeGreaterThan(15);
     // Off the kerb of Grand Stud Avenue, well away from any junction, and back onto it.
-    const kerb = { x: HUB.x - 142 - FRAME / 2, z: FRAME / 2 - (HUB.z - 7.5) };
+    const kerb = { x: HUB.x + 142 - FRAME / 2, z: FRAME / 2 - (HUB.z - 7.5) };
     const road = { x: kerb.x, z: FRAME / 2 - (HUB.z - 5.5) };
     expect(canWalk(kerb, road)).toBe(false);
     expect(canWalk(road, kerb)).toBe(true);

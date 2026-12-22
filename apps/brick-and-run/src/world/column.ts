@@ -38,7 +38,7 @@ export function inland(seed: number, x: number, z: number) {
   // The marina's round basin, and its channel out to the bay. Only here: the far shore is land.
   if (Math.abs(x - HUB.x) > 90 || Math.abs(z - HUB.z) > 90) return land;
   const basin = Math.hypot(x - HUB.x, z - HUB.z) - HARBOUR.radius;
-  const channel = x > HUB.x ? Math.abs(z - HUB.z) - HARBOUR.channel : Infinity;
+  const channel = x < HUB.x ? Math.abs(z - HUB.z) - HARBOUR.channel : Infinity;
   return Math.min(land, basin, channel);
 }
 

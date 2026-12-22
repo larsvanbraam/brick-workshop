@@ -91,8 +91,8 @@ export const JOBS: readonly Job[] = [
     icon: '🧁',
     giver: {
       name: 'Stud Muffin',
-      x: HUB.x - 122.5,
-      z: HUB.z + 8.5,
+      x: HUB.x + 122.5,
+      z: HUB.z - 8.5,
       voice: 'low',
       outfit: wears('3626bp03', 15, 71, '3901', 70),
     },
@@ -140,7 +140,7 @@ export const JOBS: readonly Job[] = [
     icon: '🏁',
     giver: {
       name: 'Tess Ellate',
-      ...corner(beachCross(3, 3), -9, 9),
+      ...corner(beachCross(3, 3), 9, 9),
       voice: 'high',
       outfit: wears('3626bp08', 29, 15, '62696', 0),
     },
@@ -163,7 +163,7 @@ export const JOBS: readonly Job[] = [
     icon: '🐊',
     giver: {
       name: 'Ali Gator',
-      ...corner(spot(158, 900), 12, 14),
+      ...corner(spot(158, 900), -12, 14),
       voice: 'high',
       outfit: wears('3626bp09', 2, 70, '3629', 70),
     },
@@ -207,7 +207,7 @@ export const JOBS: readonly Job[] = [
     icon: '🌉',
     giver: {
       name: 'Captain Snap',
-      ...corner(northCross(4, 3), -9, 9),
+      ...corner(northCross(4, 3), 9, 9),
       voice: 'low',
       outfit: wears('3626bp05', 1, 15, '3878', 0),
     },
@@ -322,7 +322,7 @@ export function nextFare(here: Spot, dice: () => number): Fare {
 export const LOST_BRICKS: readonly Spot[] = [
   ...[125, 170, 205, 245].map((degrees) => curb(1, degrees, 9)),
   ...[115, 155, 195, 235].map((degrees) => curb(3, degrees, -9)),
-  ...[1, 2, 3].map((i) => corner(northCross(i, i), 18, 9)),
-  ...[1, 2, 3].map((i) => corner(southCross(i, i), 18, 9)),
-  ...[1, 4, 8, 10, 11, 12].map((row, i) => corner(beachCross(i % 4, row), 18, 9)),
+  ...[1, 2, 3].map((i) => corner(northCross(i, i), -18, 9)),
+  ...[1, 2, 3].map((i) => corner(southCross(i, i), -18, 9)),
+  ...[1, 4, 8, 10, 11, 12].map((row, i) => corner(beachCross(i % 4, row), -18, 9)),
 ];

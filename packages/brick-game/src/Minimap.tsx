@@ -8,6 +8,10 @@ import { Key } from './input-hint.tsx';
 /**
  * The map of the game's world: a small one in the corner that follows the walker, north up, with
  * the landmarks near it; and the whole world with every landmark named, opened with `N`.
+ *
+ * The scene runs z the other way to the world, so seen from above it is the world's mirror image.
+ * The map shows it as the walker sees it: world z runs down the map and world x runs to the left,
+ * and a turn to the right is clockwise on the map as well (see `mapView` and `arrowAngle`).
  */
 
 /** A pin of the game's own: a job's helper, or where to go next for it (kept on the map's edge). */
@@ -19,16 +23,16 @@ export interface MapPin {
   target?: boolean;
 }
 
-/** Where the walker is, in world studs, and which way it looks: 0 faces south, +x is east. */
+/** Where the walker is, in world studs, and which way it looks: 0 faces world +z, down the map. */
 export interface MapPosition {
   x: number;
   z: number;
   /** The camera's heading, as the walk view keeps it: 0 looks toward world +z, positive turns left. */
   yaw: number;
   /**
-   * Where the camera looks on the map, as an angle with x east and y south (so a turn to the
-   * right is clockwise), taken from its real direction: the yaw alone is unreliable past a
-   * quarter turn.
+   * Where the camera looks in the world, as an angle from +x toward +z, taken from its real
+   * direction: the yaw alone is unreliable past a quarter turn. Of the world, not the map, which
+   * is the other way round in x.
    */
   heading: number;
 }
@@ -111,6 +115,20 @@ function mapGeometry() {
   };
 }
 
+/** Which way the walker's arrow points on the map, clockwise from its right, for a yaw. */
+export function arrowAngle(yaw: number) {
+  // Facing world (−sin yaw, cos yaw), with world x running to the left.
+  return Math.atan2(Math.cos(yaw), Math.sin(yaw));
+}
+
+/** World studs to canvas pixels, with `left` and `top` the world's x and z in the map's corner. */
+export function mapView(left: number, top: number, scale: number) {
+  return {
+    toX: (x: number) => (left - x) * scale,
+    toY: (z: number) => (z - top) * scale,
+  };
+}
+
 /** The walker's arrow, pointing the way it looks. */
 function drawArrow(
   context: CanvasRenderingContext2D,
@@ -119,11 +137,9 @@ function drawArrow(
   yaw: number,
   size: number,
 ) {
-  // Facing world (−sin yaw, cos yaw); on the map x runs east and y south, like world z.
-  const angle = Math.atan2(Math.cos(yaw), -Math.sin(yaw));
   context.save();
   context.translate(x, y);
-  context.rotate(angle);
+  context.rotate(arrowAngle(yaw));
   context.beginPath();
   context.moveTo(size, 0);
   context.lineTo(-size * 0.7, size * 0.65);
@@ -289,23 +305,21 @@ export function Minimap({
       const scale = open
         ? Math.min(width / (bounds.x1 - bounds.x0), height / (bounds.z1 - bounds.z0))
         : width / NEAR;
-      const originX = open
-        ? bounds.x0 - (width / scale - (bounds.x1 - bounds.x0)) / 2
-        : position.x - NEAR / 2;
-      const originZ = open
+      const left = open
+        ? bounds.x1 + (width / scale - (bounds.x1 - bounds.x0)) / 2
+        : position.x + NEAR / 2;
+      const top = open
         ? bounds.z0 - (height / scale - (bounds.z1 - bounds.z0)) / 2
         : position.z - height / scale / 2;
-      const toX = (x: number) => (x - originX) * scale;
-      const toY = (z: number) => (z - originZ) * scale;
+      const { toX, toY } = mapView(left, top, scale);
       context.fillStyle = '#3a78bd';
       context.fillRect(0, 0, width, height);
-      context.drawImage(
-        image,
-        toX(bounds.x0),
-        toY(bounds.z0),
-        geometry.width * step * scale,
-        geometry.height * step * scale,
-      );
+      // The picture runs along world x, so it goes on the other way round.
+      context.save();
+      context.translate(toX(bounds.x0), toY(bounds.z0));
+      context.scale(-1, 1);
+      context.drawImage(image, 0, 0, geometry.width * step * scale, geometry.height * step * scale);
+      context.restore();
       const pin = open ? Math.max(18, Math.min(28, width / 40)) : 15;
       for (const landmark of geometry.landmarks) {
         const x = toX(landmark.x);

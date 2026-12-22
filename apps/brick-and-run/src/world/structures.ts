@@ -390,7 +390,7 @@ const CONTAINERS = [4, 1, 2, 14, 320, 272, 25, 71] as const;
 function containerYard(seed: number, lots: Lots) {
   // Blocks of five by three, with lanes for lorries between them.
   for (let row = 0, z = 1660; z < 2380; row++, z += row % 3 ? 15 : 26)
-    for (let column = 0, x = 100; x < 1100; column++, x += column % 5 ? 7 : 18) {
+    for (let column = 0, x = 1030; x < 2030; column++, x += column % 5 ? 7 : 18) {
       if (districtOf(x + 3, z + 7) !== 'docks' || hash2(seed + 47, x, z) > 0.8) continue;
       const tall = 1 + Math.floor(hash2(seed + 48, x, z) * 3);
       const colors = Array.from(
@@ -434,6 +434,9 @@ function landmark(
     build: () => turnPieces(build(), quarters, size.width, size.depth),
   };
 }
+
+/** The near corner of something `width` wide whose left edge, on the map, is at a spot. */
+const fromRight = ({ x, z }: { x: number; z: number }, width: number) => ({ x: x - width, z });
 
 /** The Studium: stands on four sides, gates through the ends, and lights at the corners. */
 function stadium(lots: Lots) {
@@ -507,25 +510,31 @@ function airport(seed: number, lots: Lots) {
       ),
     );
   lots.add(
-    landmark('control', spot(1345, 1512), { width: 8, depth: 8, height: 77 }, 15, buildTower),
+    landmark(
+      'control',
+      fromRight(spot(1345, 1512), 8),
+      { width: 8, depth: 8, height: 77 },
+      15,
+      buildTower,
+    ),
   );
   const hangar: BlockPlan = { ...terminal, wall: 71, ground: 72, bays: true, rooftop: 'none' };
   for (let i = 0; i < 3; i++)
     lots.add(
       landmark(
         `hangar${i}`,
-        spot(1086, 1536 + i * 26),
+        fromRight(spot(1086, 1536 + i * 26), 14),
         hall,
         71,
         () => buildBlock(hangar, random(seed + 80 + i)),
-        { quarters: 1 },
+        { quarters: 3 },
       ),
     );
   [4, 272, 25, 2, 5].forEach((color, i) =>
     lots.add(
       landmark(
         `airliner${i}`,
-        spot(1160 + i * 42, 1550),
+        fromRight(spot(1160 + i * 42, 1550), 28),
         { width: 28, depth: 31, height: 27 },
         15,
         () => buildAirliner(color),
@@ -539,7 +548,7 @@ function harbour(seed: number, lots: Lots) {
   const quay = spot(664, 1545);
   // The shore wanders: the first berth off it with water under all of the ship.
   for (let out = 6; out < 60; out += 2) {
-    const [x, z] = [Math.round(quay.x + out), Math.round(quay.z)];
+    const [x, z] = [Math.round(quay.x - out - SHIP.width), Math.round(quay.z)];
     let afloat = true;
     for (let dz = -2; dz < SHIP.length + 2 && afloat; dz++)
       for (let dx = -2; dx < SHIP.width + 2 && afloat; dx += 3)
@@ -552,11 +561,11 @@ function harbour(seed: number, lots: Lots) {
   }
   for (let i = 0; i < 4; i++)
     for (let back = 0; back < 40; back += 2) {
-      const corner = { x: quay.x - 14 - back, z: quay.z - 6 + i * 24 };
       const size = { width: 23, depth: 14, height: 53 };
-      const crane = landmark(`crane${i}`, corner, size, 14, buildCrane);
+      const corner = { x: quay.x + 14 + back - size.width, z: quay.z - 6 + i * 24 };
+      const crane = landmark(`crane${i}`, corner, size, 14, buildCrane, { quarters: 2 });
       // Its legs stand on the quay; the boom may reach over the water.
-      if (!fits(seed, { ...crane, width: 10 }) || !lots.clear(crane, 0)) continue;
+      if (!fits(seed, { ...crane, x: crane.x + 13, width: 10 }) || !lots.clear(crane, 0)) continue;
       lots.add(crane);
       break;
     }

@@ -6,16 +6,20 @@
 export type Outline = readonly (readonly [x: number, y: number])[];
 
 const SCALE = 1.25;
-const OFFSET = { x: 60, z: 40 } as const;
+/**
+ * The scene is the world's mirror image, and so is the map, which shows what the player sees. The
+ * sketch is how the city should look, so world x runs from its right to its left.
+ */
+const OFFSET = { x: 2070, z: 40 } as const;
 
 /** A place on the sketch, in world studs. */
 export const spot = (x: number, y: number) => ({
-  x: OFFSET.x + x * SCALE,
+  x: OFFSET.x - x * SCALE,
   z: OFFSET.z + y * SCALE,
 });
 /** The other way round: world studs on the sketch. */
 export const sketch = (x: number, z: number) => ({
-  x: (x - OFFSET.x) / SCALE,
+  x: (OFFSET.x - x) / SCALE,
   y: (z - OFFSET.z) / SCALE,
 });
 
