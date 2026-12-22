@@ -79,6 +79,13 @@ interface Part extends Role {
   rest: number;
 }
 
+/** Heat from which roads are blocked, and from which the helicopter comes. */
+export const BLOCKS = 3;
+export const FLIES = 4;
+/** Seconds between one roadblock and the next, and how far ahead they are, in studs. */
+const BLOCK_EVERY = 16;
+const BLOCK_AHEAD = { from: 100, to: 165 } as const;
+
 interface State {
   role: Part | null;
   vehicle: Vehicle;
@@ -136,6 +143,9 @@ export class Pilots {
   /** How many Separators are after the player: the heat level. */
   wanted = 0;
   player: Player | null = null;
+  /** How high the roofs stand round a spot in world studs, in scene units, for what flies over them. */
+  roofs: (x: number, z: number) => number = () => 0;
+  private blockIn = 4;
   /** What the player has built, in world studs: cars stop for it, and turn round. */
   built: readonly { x0: number; z0: number; x1: number; z1: number }[] = [];
   private readonly states = new Map<string, State>();
@@ -168,7 +178,7 @@ export class Pilots {
     this.time = options.time ?? signalTime;
     for (const vehicle of options.vehicles) {
       const separator = vehicle.id.startsWith('separator');
-      const parked = !separator && !/^(traffic|actor)/.test(vehicle.id);
+      const parked = !separator && !/^(traffic|actor|blockade|skyhook)/.test(vehicle.id);
       if (VEHICLES[vehicle.kind].handling === 'rail') continue;
       this.states.set(vehicle.id, {
         role: null,
@@ -208,7 +218,7 @@ export class Pilots {
   }
 
   /** Called once a frame before the pilots, with where the player is. */
-  watch(player: Player) {
+  watch(player: Player, delta = 1 / 60) {
     this.player = player;
     const about: State[] = [];
     for (const state of this.states.values()) {
@@ -217,12 +227,113 @@ export class Pilots {
         state.stunned = 0;
       } else if (state.vehicle.settled) about.push(state);
     }
+    this.blockade(player, delta);
     if (player.vehicle?.grounded)
       for (const state of about) this.hitByPlayer(player.vehicle, state);
     // One knocked into another passes it on.
     for (const state of about)
       if (state.stunned > 0)
         for (const other of about) if (other !== state) this.passOn(state, other);
+  }
+
+  /** The helicopter, while it is up. */
+  skyhook() {
+    const vehicle = this.states.get('skyhook')?.vehicle;
+    return vehicle?.settled ? vehicle : null;
+  }
+
+  /** Blocks a road some way ahead of a player who drives off, now and then. */
+  private blockade(player: Player, delta: number) {
+    this.blockIn -= delta;
+    if (this.wanted < BLOCKS || !player.vehicle?.grounded || player.speed < 9 || this.blockIn > 0)
+      return;
+    const cars = [this.states.get('blockade0'), this.states.get('blockade1')];
+    if (cars.some((state) => !state || state.vehicle.settled || state.out > 0 || state.taken))
+      return;
+    const here = this.toWorld(player.x, player.z);
+    const ahead = forwardOf(player.vehicle.yaw);
+    const [fx, fz] = [ahead.x, -ahead.z];
+    let best: { x: number; z: number; dx: number; dz: number; score: number } | null = null;
+    for (const { id, next } of JUNCTIONS)
+      for (const to of next) {
+        const length = roadLength(id, to);
+        if (length < 40) continue;
+        const { x, z, dx, dz } = laneSpot(id, to, length / 2);
+        const [ox, oz] = [x - here.x, z - here.z];
+        const away = Math.hypot(ox, oz);
+        if (away < BLOCK_AHEAD.from || away > BLOCK_AHEAD.to) continue;
+        // On the road they are on, or the one it turns into: ahead of them, and going their way.
+        const score = (ox * fx + oz * fz) / away + (dx * fx + dz * fz) * 0.6;
+        if (score > 1.25 && score > (best?.score ?? 0)) best = { x, z, dx, dz, score };
+      }
+    if (!best) return;
+    this.blockIn = BLOCK_EVERY;
+    cars.forEach((state, i) => {
+      // Nose to tail across both lanes, with room for the brave along the pavement.
+      const across = i ? 6.2 : -1.2;
+      const at = this.toScene(best.x - best.dz * across, best.z + best.dx * across);
+      this.events.onFresh?.(state!.vehicle);
+      state!.stunned = 0;
+      Object.assign(state!.vehicle, {
+        ...at,
+        y: this.heightAt(at.x, at.z, 0),
+        yaw: Math.atan2(-best.dx, best.dz) + Math.PI / 2,
+        speed: 0,
+        pitch: 0,
+        roll: 0,
+        grounded: true,
+        settled: true,
+        siren: true,
+      });
+    });
+  }
+
+  /** The helicopter: circles over the player, above the roofs, and leaves when it is called off. */
+  private hover(state: State, player: Player, delta: number) {
+    const { vehicle } = state;
+    if (!vehicle.settled) {
+      if (this.wanted < FLIES) return;
+      this.events.onFresh?.(vehicle);
+      const angle = this.dice() * Math.PI * 2;
+      Object.assign(vehicle, {
+        x: player.x + Math.cos(angle) * 170,
+        z: player.z + Math.sin(angle) * 170,
+        y: player.y + 60,
+        yaw: 0,
+        pitch: 0,
+        roll: 0,
+        velocityX: 0,
+        velocityZ: 0,
+        grounded: false,
+        settled: true,
+      });
+    }
+    const time = performance.now() / 1000;
+    const leaving = this.wanted < FLIES;
+    const goal = leaving
+      ? { x: vehicle.x + 60, z: vehicle.z + 60 }
+      : { x: player.x + Math.cos(time * 0.35) * 17, z: player.z + Math.sin(time * 0.35) * 17 };
+    const [dx, dz] = [goal.x - vehicle.x, goal.z - vehicle.z];
+    const away = Math.hypot(dx, dz);
+    const pace = Math.min(46, away * 1.6);
+    const ease = Math.min(1, delta * 1.8);
+    vehicle.velocityX += ((dx / (away || 1)) * pace - vehicle.velocityX) * ease;
+    vehicle.velocityZ += ((dz / (away || 1)) * pace - vehicle.velocityZ) * ease;
+    vehicle.x += vehicle.velocityX * delta;
+    vehicle.z += vehicle.velocityZ * delta;
+    const at = this.toWorld(vehicle.x, vehicle.z);
+    const high = Math.max(player.y + 27, this.roofs(at.x, at.z) + 9) + (leaving ? 40 : 0);
+    vehicle.y += Math.max(-9, Math.min(16, (high - vehicle.y) * 1.4)) * delta;
+    // Looks where it goes on the way there, and at the player once it is over them.
+    const look =
+      away > 40 ? { x: dx, z: dz } : { x: player.x - vehicle.x, z: player.z - vehicle.z };
+    const turn = wrap(Math.atan2(-look.x, -look.z) - vehicle.yaw);
+    vehicle.yaw += Math.max(-1.6, Math.min(1.6, turn * 2)) * delta;
+    vehicle.pitch += (-Math.min(1, pace / 46) * 0.2 - vehicle.pitch) * ease;
+    vehicle.engine = 1;
+    vehicle.propeller += 26 * delta;
+    vehicle.occupied = true;
+    if (Math.hypot(vehicle.x - player.x, vehicle.z - player.z) > 220 && leaving) this.hide(state);
   }
 
   /** Puts a car on the road into a junction, `out` studs short of it. */
@@ -348,7 +459,10 @@ export class Pilots {
 
   /** Sends every Separator home, once the player is separated or resprayed. */
   callOff() {
-    for (const state of this.states.values()) if (state.separator && !state.taken) this.hide(state);
+    for (const state of this.states.values())
+      if ((state.separator || /^(blockade|skyhook)/.test(state.vehicle.id)) && !state.taken)
+        this.hide(state);
+    this.blockIn = 4;
   }
 
   private hide(state: State) {
@@ -391,6 +505,7 @@ export class Pilots {
       this.events.onFresh?.(vehicle);
     }
     const away = Math.hypot(vehicle.x - player.x, vehicle.z - player.z);
+    if (vehicle.kind === 'helicopter' && !state.parked) return this.hover(state, player, delta);
     if (state.stunned > 0) return this.slide(state, delta);
     if (state.parked) {
       if (!vehicle.settled) settleVehicle(this.walk, vehicle);
@@ -399,6 +514,11 @@ export class Pilots {
       return;
     }
     if (state.role && !state.taken) return this.act(state, state.role, player, away, delta);
+    // A roadblock stands where it was put, until the player is well past it.
+    if (!state.taken && vehicle.id.startsWith('blockade')) {
+      if (vehicle.settled && (away > 185 || (this.wanted < BLOCKS && away > 70))) this.hide(state);
+      return;
+    }
     // Only ever seen in a job.
     if (!state.taken && vehicle.id.startsWith('actor')) return;
     if (state.taken) {

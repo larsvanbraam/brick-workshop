@@ -335,6 +335,58 @@ describe('pilots', () => {
     expect(gone.y).toBeNaN();
   });
 
+  it('blocks the road ahead of a player who drives off, and flies over them', () => {
+    const ids = ['mine', 'blockade0', 'blockade1', 'skyhook'];
+    const [mine, ...others] = ids.map((id) =>
+      parkVehicle(id, id === 'skyhook' ? 'helicopter' : 'car', -900, -900, 0),
+    );
+    const pilots = new Pilots({
+      vehicles: others,
+      frame: FRAME,
+      walk: new WalkWorld([], FRAME, Infinity),
+      terrain: new Terrain(SEED, BRICKAMI_SOURCE),
+      events: { onBump: () => {} },
+      dice: random(5),
+    });
+    pilots.attach();
+    pilots.roofs = () => 40;
+    // West along Grand Stud Avenue.
+    Object.assign(mine!, {
+      x: START.x - FRAME / 2,
+      z: FRAME / 2 - (HUB.z + 3),
+      y: 4.8,
+      yaw: -Math.PI / 2,
+      driven: true,
+      grounded: true,
+      settled: true,
+      speed: 20,
+    });
+    const run = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 30) {
+        pilots.watch({ x: mine!.x, y: 4.8, z: mine!.z, speed: 20, vehicle: mine! }, 1 / 30);
+        for (const other of others) other.pilot!(other, 1 / 30);
+      }
+    };
+    pilots.wanted = 2;
+    run(6);
+    expect(others.some(({ settled }) => settled)).toBe(false);
+    pilots.wanted = 4;
+    run(8);
+    const [left, right, above] = others;
+    for (const car of [left!, right!]) {
+      expect(car.settled).toBe(true);
+      expect(car.x - mine!.x).toBeGreaterThan(60);
+      expect(nearestRoad(car.x + FRAME / 2, FRAME / 2 - car.z)!.distance).toBeLessThan(7);
+    }
+    expect(Math.hypot(above!.x - mine!.x, above!.z - mine!.z)).toBeLessThan(30);
+    expect(above!.y).toBeGreaterThan(45);
+    pilots.wanted = 0;
+    run(20);
+    expect(above!.settled).toBe(false);
+    pilots.callOff();
+    expect(left!.settled).toBe(false);
+  });
+
   it('sends the Separators to a player with heat', () => {
     const { pilots, run } = setup(3);
     let nearest = Infinity;

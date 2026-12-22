@@ -42,6 +42,8 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
   studs. Its loop lies far south of the map (`src/world/under.ts`), where the stairs lead.
   After Last Stop Lane it comes out of Mount Brickmore and crosses the bay on a bridge
   (`src/world/viaduct.ts`).
+- **The Separators** come by car at first. From the second stud of heat they get out and run, from the
+  third they block the road ahead, and at the fourth their helicopter finds you anywhere without a roof.
 - **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
 - **Yellow cabs** come with passengers: get in one and the fares start.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.

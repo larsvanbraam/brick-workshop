@@ -23,6 +23,7 @@ import {
   STATIONS,
   HENCHMAN,
   METRO_STOPS,
+  SEPARATOR,
   forecourt,
   nearestSquare,
 } from '../world/map.ts';
@@ -69,6 +70,7 @@ import {
   waitingAt,
 } from './metro.ts';
 import { PLATFORM, STOPS, isUnder } from '../world/under.ts';
+import { Skyhook } from './Skyhook.tsx';
 import { Skyline } from './Skyline.tsx';
 import { StreetLights } from './StreetLights.tsx';
 import {
@@ -93,7 +95,7 @@ import { signalTime } from '../world/signals.ts';
 
 const LAYER = 3 * PLATE_HEIGHT;
 /** How near a Separator has to be to someone standing still, in studs: a car is easier to box in. */
-const CAUGHT = { driving: 19, walking: 10 } as const;
+const CAUGHT = { driving: 19, walking: 4.5 } as const;
 const RESPRAY = 100;
 const LOST_BRICK_PAY = 25;
 const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
@@ -214,6 +216,8 @@ export function useRunAddon(host: AddonHost): Addon {
     () => new Conductor(vehicles.find((vehicle) => vehicle.kind === 'metro')!),
   );
   const [quarry, setQuarry] = useState<Spot | null>(null);
+  /** Separators out of their cars and after the player, where each got out, in scene units. */
+  const [officers, setOfficers] = useState<readonly Officer[]>([]);
   const [beaten, setBeaten] = useState<ReadonlySet<string>>(() => new Set());
   const [card, setCard] = useState<Card | null>(null);
   /** Where everyone about stands, in scene units, as the scene last put them. */
@@ -270,6 +274,16 @@ export function useRunAddon(host: AddonHost): Addon {
       }),
   );
 
+  useEffect(() => {
+    // The tallest thing within a rotor's reach.
+    pilots.roofs = (x, z) =>
+      Math.max(
+        0,
+        ...brickamiStructuresIn(seed, x - 14, z - 14, x + 14, z + 14).map(
+          ({ bounds }) => bounds.top,
+        ),
+      ) * PLATE_HEIGHT;
+  }, [pilots, seed]);
   useEffect(() => {
     pilots.attach();
     return () => pilots.dispose();
@@ -935,6 +949,10 @@ export function useRunAddon(host: AddonHost): Addon {
       const push = { x: by.velocityX * 0.7, z: by.velocityZ * 0.7 };
       rubble.burst(at, [14, 14, 14, 4, 4, 1, 1, 70], push);
       chime('place');
+      if (id.startsWith(OFFICER)) {
+        setOfficers((now) => now.filter((each) => each.id !== id));
+        return trouble('bumpSeparator');
+      }
       if (id.startsWith(GUARD)) {
         live.current.beaten = new Set(live.current.beaten).add(id);
         setBeaten(live.current.beaten);
@@ -956,7 +974,7 @@ export function useRunAddon(host: AddonHost): Addon {
       rubble.burst(at, [14, 4], { x: by.velocityX * 0.5, z: by.velocityZ * 0.5 }, 0.35);
       chime('place');
       const now = performance.now();
-      if (id.startsWith(GUARD) || now < crossUntil.current) return;
+      if (id.startsWith(GUARD) || id.startsWith(OFFICER) || now < crossUntil.current) return;
       crossUntil.current = now + 5000;
       trouble('bump');
       const line = CROSS[Math.floor(Math.random() * CROSS.length)]!;
@@ -1004,13 +1022,56 @@ export function useRunAddon(host: AddonHost): Addon {
     } else if (!isCab(vehicle) && state.active?.job.id === 'fare') setJob(null);
   }, [driving, vehicles, frame, probe, setJob, show, trouble]);
 
+  const sheltered = useRef(false);
+  /** Whether there is a roof over somebody's head. */
+  const roofed = ({ x, y, z }: Place) =>
+    walk.query({
+      minX: x - 0.4,
+      maxX: x + 0.4,
+      minY: y + 6,
+      maxY: y + 60,
+      minZ: z - 0.4,
+      maxZ: z + 0.4,
+    }).length > 0;
+  /** Seconds before another Separator gets out, and how many have, for their names. */
+  const footwork = useRef({ wait: 0, count: 0 });
+  /** Separators get out of a patrol car that has stopped by the player, and go home again. */
+  const deploy = (walker: Place, vehicle: Vehicle | null, speed: number, delta: number) => {
+    const { wanted } = pilots;
+    const out = officers.filter(({ id, x, z }) => {
+      const spot = positions.get(id) ?? { x, z };
+      return wanted > 0 && Math.hypot(spot.x - walker.x, spot.z - walker.z) < 75;
+    });
+    footwork.current.wait -= delta;
+    const slow = !vehicle || Math.abs(speed) < 4;
+    if (wanted >= 2 && slow && footwork.current.wait <= 0 && out.length < Math.min(3, wanted)) {
+      const car = pilots
+        .separators()
+        .find((each) => each.distance < 26 && Math.abs(each.vehicle.speed) < 7)?.vehicle;
+      if (car) {
+        footwork.current = { wait: 1.6, count: footwork.current.count + 1 };
+        const ahead = forwardOf(car.yaw);
+        // On whichever side of it the player is.
+        const side = Math.sign(-ahead.z * (walker.x - car.x) + ahead.x * (walker.z - car.z)) || 1;
+        out.push({
+          id: `${OFFICER}${footwork.current.count}`,
+          x: car.x - ahead.z * side * 4,
+          z: car.z + ahead.x * side * 4,
+          y: car.y,
+        });
+      }
+    }
+    if (out.length !== officers.length || out.some((each, i) => each !== officers[i]))
+      setOfficers(out);
+  };
+
   const step = (delta: number) => {
     const walker = probe.current?.walker;
     if (!walker || !playing) return;
     const state = live.current;
     const vehicle = vehicles.find(({ id }) => id === driving) ?? null;
     const speed = vehicle?.speed ?? 0;
-    pilots.watch({ x: walker.x, y: walker.y, z: walker.z, speed, vehicle });
+    pilots.watch({ x: walker.x, y: walker.y, z: walker.z, speed, vehicle }, delta);
     const at = toWorld(walker, frame);
     for (const id of damage.step(delta)) {
       const due = vehicles.find((each) => each.id === id);
@@ -1019,9 +1080,22 @@ export function useRunAddon(host: AddonHost): Addon {
 
     const [closest] = pilots.separators();
     const near = closest?.distance ?? Infinity;
+    // Whoever has got out of a patrol car, and the helicopter, which sees everything but through roofs.
+    let grab = Infinity;
+    for (const [id, spot] of positions)
+      if (id.startsWith(OFFICER))
+        grab = Math.min(grab, Math.hypot(spot.x - walker.x, spot.z - walker.z));
+    const overhead = pilots.skyhook();
+    if (overhead) sheltered.current = isUnder(at.z) || roofed(walker);
+    const spotted =
+      overhead !== null &&
+      !sheltered.current &&
+      Math.hypot(overhead.x - walker.x, overhead.z - walker.z) < 60;
     const result = stepHeat(state.heat, delta, {
-      seen: near < SIGHT,
-      caught: near < (vehicle ? CAUGHT.driving : CAUGHT.walking) && Math.abs(speed) < 2.5,
+      seen: near < SIGHT || grab < SIGHT || spotted,
+      caught: vehicle
+        ? near < CAUGHT.driving && Math.abs(speed) < 2.5
+        : Math.min(near, grab) < CAUGHT.walking,
     });
     state.heat = result.heat;
     if (result.separated) {
@@ -1039,6 +1113,7 @@ export function useRunAddon(host: AddonHost): Addon {
       });
     }
     pilots.wanted = heatLevel(state.heat);
+    deploy(walker, vehicle, speed, delta);
     state.health = mend(state.health, delta);
     for (const [id, spot] of broken)
       if (Math.hypot(spot.x - at.x, spot.z - at.z) > 200) broken.delete(id);
@@ -1420,13 +1495,14 @@ export function useRunAddon(host: AddonHost): Addon {
       specs: (context: PeopleContext) => [
         ...giverSpecs(jobsOpen(done), context),
         ...guardSpecs(active?.job.steps[active.progress.step], beaten, context),
+        ...officerSpecs(officers, context),
       ],
       hazards,
       onKnocked,
       onHurt,
       onPunch,
     }),
-    [positions, hazards, onKnocked, onHurt, onPunch, done, active, beaten],
+    [positions, hazards, onKnocked, onHurt, onPunch, done, active, beaten, officers],
   );
 
   return {
@@ -1464,6 +1540,7 @@ export function useRunAddon(host: AddonHost): Addon {
         <Debris rubble={rubble} />
         <Toppled fallen={fallenOver} frame={frame} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
+        <Skyhook pilots={pilots} probe={probe} covered={sheltered} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
         <Headlights vehicles={vehicles} clock={host.clock} />
         <Skyline seed={seed} frame={frame} clock={host.clock} />
@@ -1513,7 +1590,9 @@ export function useRunAddon(host: AddonHost): Addon {
                 ? 'Move! They are pulling!'
                 : hud.cooling
                   ? 'Lying low…'
-                  : 'Separators!'}
+                  : ['', 'Separators!', 'On foot, too!', 'Roads are blocked!', 'Get under cover!'][
+                      hud.level
+                    ]}
             </strong>
             {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
           </div>
@@ -1598,7 +1677,7 @@ export function useRunAddon(host: AddonHost): Addon {
           garages: live.current.garages,
         },
       }) satisfies Kept,
-    owns: (id) => id.startsWith('job:') || id.startsWith(GUARD),
+    owns: (id) => id.startsWith('job:') || id.startsWith(GUARD) || id.startsWith(OFFICER),
     talkTo,
     nameOf: (id) => jobById(id.replace('job:', ''))?.giver.name ?? null,
     action: () => null,
@@ -1725,6 +1804,31 @@ function giverSpecs(
       rules: { leash: 1.5, canWalk },
     }));
 }
+
+const OFFICER = 'officer:';
+interface Officer extends Place {
+  id: string;
+}
+/** The Separators on foot: they go straight for the player. */
+const officerSpecs = (
+  officers: readonly Officer[],
+  { terrain, buildArea, isLoaded }: PeopleContext,
+): WandererSpec[] => {
+  const { canWalk } = wanderRules(terrain, buildArea, isLoaded);
+  return officers.map(({ id, x, y, z }, index) => ({
+    id,
+    x,
+    y,
+    z,
+    look: { kind: 'minifig', outfit: SEPARATOR },
+    seed: 900 + index,
+    hostile: true,
+    talks: false,
+    temper: 'calm',
+    pace: 0.5,
+    rules: { leash: 60, canWalk },
+  }));
+};
 
 const GUARD = 'guard:';
 /** Everyone guarding what a step is about, but for those already taken apart. */

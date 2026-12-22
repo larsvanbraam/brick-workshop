@@ -513,6 +513,7 @@ export const CAB_PAINT = 14;
 export const SEPARATOR_PAINT = 25;
 export const TRAFFIC_COUNT = TRAFFIC_PAINTS.length;
 export const SEPARATOR_COUNT = 4;
+export const BLOCKADE_COUNT = 2;
 /** The car a job is about, and up to three after it. */
 export const ACTOR_COUNT = 4;
 
@@ -534,7 +535,7 @@ const motorist = (index: number): MinifigOutfit => {
   };
 };
 /** A Brick Separator, in the orange of the trade. */
-const SEPARATOR: MinifigOutfit = {
+export const SEPARATOR: MinifigOutfit = {
   head: '3626bp04',
   skin: 14,
   torso: 25,
@@ -586,6 +587,17 @@ export const VEHICLE_SPAWNS: readonly VehicleSpawn[] = [
     paint: 0,
     occupant: index ? HENCHMAN : motorist(6),
   })),
+  // A roadblock's two cars, and the helicopter: only out when the Separators mean it.
+  ...Array.from({ length: BLOCKADE_COUNT }, (_, index): VehicleSpawn => ({
+    id: `blockade${index}`,
+    kind: 'car',
+    x: -900 - index * 20,
+    z: -620,
+    heading: 'north',
+    paint: SEPARATOR_PAINT,
+    beacon: true,
+  })),
+  { id: 'skyhook', kind: 'helicopter', x: -960, z: -620, heading: 'north' },
   ...Array.from({ length: SEPARATOR_COUNT }, (_, index): VehicleSpawn => ({
     id: `separator${index}`,
     kind: 'car',
