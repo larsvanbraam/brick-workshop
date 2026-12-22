@@ -321,6 +321,8 @@ export const AIRPORT = {
   runways: [box(1075, 1660, 1425, 1680), box(1075, 1726, 1425, 1746)],
   taxiways: [box(1090, 1630, 1101, 1726), box(1250, 1630, 1261, 1726), box(1398, 1630, 1409, 1726)],
   apron: box(1080, 1526, 1430, 1632),
+  /** On the west of the apron, a helicopter to each but the middle one's, which can be flown. */
+  helipads: [292, 318, 344].map((x) => ({ x0: x, z0: 1952, x1: x + 22, z1: 1974 })),
 } as const;
 
 /** The Studium: the pitch, its margin, and the bowl round it (see `arena.ts`). */
@@ -530,6 +532,12 @@ const PARKED: readonly VehicleSpawn[] = [
   // One in the yard, and one left in the stubble at going-home time.
   { id: 'tractor', kind: 'tractor', x: 1736, z: 734, heading: 'east' },
   { id: 'tractor2', kind: 'tractor', x: 1742, z: 682, heading: 'south', paint: 1 },
+  {
+    id: 'helicopter3',
+    kind: 'helicopter',
+    ...middleOf(AIRPORT.helipads[1]!),
+    heading: 'south',
+  },
   { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'west' },
   ...FANCY_CARS,
 ];

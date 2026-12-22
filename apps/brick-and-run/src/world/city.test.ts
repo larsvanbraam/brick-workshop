@@ -123,12 +123,21 @@ describe('Brickami', () => {
     const structures = brickamiStructures(SEED);
     const all = (name: string) => structures.filter(({ id }) => id.startsWith(name));
     expect(all('stand').length).toBeGreaterThan(30);
-    expect(all('terminal')).toHaveLength(7);
+    expect(all('terminal')).toHaveLength(9);
     expect(all('airliner')).toHaveLength(2);
     expect(all('crane').length).toBeGreaterThan(2);
     expect(all('ship')).toHaveLength(1);
     expect(all('ship')[0]!.bounds.z1 - all('ship')[0]!.bounds.z0).toBe(SHIP.length);
-    for (const name of ['stand', 'light', 'terminal', 'control', 'hangar', 'airliner', 'crane'])
+    for (const name of [
+      'stand',
+      'light',
+      'terminal',
+      'control',
+      'hangar',
+      'airliner',
+      'apron',
+      'crane',
+    ])
       for (const { id, bounds } of all(name))
         for (const x of [bounds.x0, bounds.x1])
           for (const z of [bounds.z0, bounds.z1])

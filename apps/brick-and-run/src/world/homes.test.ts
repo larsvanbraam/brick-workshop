@@ -74,6 +74,23 @@ import {
   stand,
   turretTower,
 } from './arena.ts';
+import {
+  chopper,
+  cones,
+  crates,
+  freighter,
+  fuelPump,
+  hut,
+  jet,
+  jetBridge,
+  propPlane,
+  shed,
+  stairTruck,
+  tanker,
+  trailer,
+  tug,
+  windsock,
+} from './hangar.ts';
 
 const SEATS = { lower: 1, upper: 322, crown: 25 };
 const COAT = { wall: 15, second: 226, trim: 71, roof: 320, accent: 4 };
@@ -146,6 +163,21 @@ const DESIGNS: Record<string, Design> = {
   dugout: dugout(1),
   booth: booth(1),
   banner: banner(1),
+  propPlane: propPlane(14, 1),
+  jet: jet(272),
+  freighter: freighter(25),
+  chopper: chopper(14, 0),
+  tug: tug(),
+  trailer: trailer(),
+  tanker: tanker(),
+  stairTruck: stairTruck(),
+  crates: crates([4, 1, 14]),
+  cones: cones(3),
+  windsock: windsock(),
+  jetBridge: jetBridge(),
+  shed: shed(320),
+  hut: hut(),
+  fuelPump: fuelPump(),
 };
 
 const base: Brick[] = [];

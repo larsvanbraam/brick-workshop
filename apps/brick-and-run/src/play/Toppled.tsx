@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Box3, Group, Vector3 } from 'three';
-import { PLATE_HEIGHT, getWorldBounds } from '@brick-workshop/engine';
+import { Group, Vector3 } from 'three';
+import { getWorldBounds } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
-import { coloredLDrawModel, loadLDrawModels } from '@brick-workshop/render/ldraw';
-import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
+import { loadLDrawModels } from '@brick-workshop/render/ldraw';
+import { assembled } from './assembled.ts';
 
 /** Tall, thin things that fall over in one piece when a car hits them: lampposts, traffic lights and palms. */
 
@@ -41,24 +41,7 @@ function rebuild(bricks: readonly Brick[], models: Record<string, Group>, frame:
   const bounds = bricks.map((brick) => getWorldBounds(brick));
   const foot = bounds.reduce((low, each) => (each.minY < low.minY ? each : low));
   const middle = { x: (foot.minX + foot.maxX) / 2, z: (foot.minZ + foot.maxZ) / 2 };
-  const group = new Group();
-  const [box, size] = [new Box3(), new Vector3()];
-  bricks.forEach((brick, index) => {
-    const model = models[brick.partId];
-    if (!model) return;
-    const piece = new Group();
-    piece.scale.set(...LDRAW_SCALE);
-    piece.add(coloredLDrawModel(model, brick.color));
-    box.setFromObject(piece).getCenter(size);
-    const { minX, maxX, minY, minZ, maxZ } = bounds[index]!;
-    // Models hang from their own origin: set each by where its box should be.
-    piece.position.set(
-      (minX + maxX) / 2 - middle.x - size.x,
-      (minY - foot.minY) * PLATE_HEIGHT - box.min.y,
-      middle.z - (minZ + maxZ) / 2 - size.z,
-    );
-    group.add(piece);
-  });
+  const group = assembled(bricks, models, { ...middle, y: foot.minY });
   group.traverse((object) => {
     object.castShadow = true;
     object.raycast = () => {};

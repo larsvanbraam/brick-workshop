@@ -41,6 +41,21 @@ import {
   silo,
   tanks,
 } from './works.ts';
+import {
+  chopper,
+  cones,
+  crates,
+  freighter,
+  jet,
+  jetBridge,
+  propPlane,
+  stairTruck,
+  tanker,
+  trailer,
+  tug,
+  windsock,
+} from './hangar.ts';
+import { STANDS, STAND_Z } from './airside.ts';
 import { HOSPITAL, STATION, buildHospital, buildStation } from './civic.ts';
 import { TOWERS } from './towers.ts';
 import { ICONS, buildGlass, glassHeight } from './icons.ts';
@@ -64,6 +79,7 @@ import {
 } from './arena.ts';
 import { SHIP, buildCrane, buildGoal, buildShip, buildTower } from './landmarks.ts';
 import {
+  AIRPORT,
   CITY_LAYER,
   ICON_SPOTS,
   PAVEMENT,
@@ -688,15 +704,15 @@ function airport(seed: number, lots: Lots) {
   };
   const hall = { width: 24, depth: 14, height: blockHeight(2) + 4 };
   const front = spot(1257, 1511);
-  for (let i = 0; i < 7; i++)
+  for (let i = 0; i < 9; i++)
     lots.add(
       landmark(
         `terminal${i}`,
-        { x: front.x + (i - 3.5) * 24, z: front.z },
+        { x: front.x + (i - 4.5) * 24, z: front.z },
         hall,
         15,
         () =>
-          buildBlock({ ...terminal, rooftop: i === 3 ? 'sign' : 'vents' }, random(seed + 70 + i)),
+          buildBlock({ ...terminal, rooftop: i === 4 ? 'sign' : 'vents' }, random(seed + 70 + i)),
         { quarters: 2 },
       ),
     );
@@ -722,19 +738,45 @@ function airport(seed: number, lots: Lots) {
       ),
     );
   // The outer two of the row stay at their stands; those between can be flown (see `map.ts`).
+  let index = 0;
+  const put = ({ color, build, ...size }: Drawn, x: number, z: number, quarters = 0) =>
+    lots.add(landmark(`apron${index++}`, { x, z }, size, color, build, { quarters }));
   for (const [i, color] of [
     [0, 2],
     [4, 5],
+  ] as const) {
+    const x = STANDS[i]!;
+    const size = { width: 28, depth: 31, height: 27 };
+    lots.add(landmark(`airliner${i}`, { x, z: STAND_Z }, size, 15, () => buildAirliner(color)));
+    // From the terminal to its door on one side, and steps up to it on the other.
+    put(jetBridge(), x + 8, front.z + terminal.depth + 1);
+    put(stairTruck(), x + 16, STAND_Z + 6, 3);
+    for (const tip of [-1, 23]) put(cones(2), x + tip, STAND_Z + 33);
+  }
+  // The west side: helicopters, and what the better off fly in.
+  const [left, , right] = AIRPORT.helipads;
+  put(chopper(1, 15), left!.x0 + 3, left!.z0 + 1);
+  put(chopper(4, 15), right!.x0 + 3, right!.z0 + 1);
+  [272, 25, 322].forEach((stripe, i) => put(jet(stripe), 294 + i * 26, 1982));
+  for (const [i, color, trim] of [
+    [0, 4, 15],
+    [1, 2, 14],
+    [2, 15, 5],
+    [3, 25, 1],
   ] as const)
-    lots.add(
-      landmark(
-        `airliner${i}`,
-        fromRight(spot(1160 + i * 42, 1550), 28),
-        { width: 28, depth: 31, height: 27 },
-        15,
-        () => buildAirliner(color),
-      ),
-    );
+    put(propPlane(color, trim), 288 + i * 22, 2016 + (i % 2) * 6);
+  // The east side: freight.
+  put(freighter(25), 638, 1990);
+  put(crates([4, 1, 14, 2]), 640, 1956);
+  put(crates([272, 25, 320]), 640, 1964);
+  put(crates([5, 27, 15, 1]), 664, 1956);
+  put(crates([14, 4]), 670, 1964);
+  put(tanker(), 526, STAND_Z + 8);
+  put(tanker(), 686, 2042, 1);
+  put(tug(25), 627, 1958);
+  put(trailer(2), 627, 1950);
+  put(trailer(5), 632, 1950);
+  for (const x of [330, 470, 640]) put(windsock(), x, 2168);
 }
 
 /** The harbour: a container ship alongside the quay, and a row of gantry cranes. */

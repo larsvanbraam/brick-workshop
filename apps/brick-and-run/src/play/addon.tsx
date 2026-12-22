@@ -43,6 +43,7 @@ import {
   setsOffAlarm,
 } from './jobs.ts';
 import type { Fare, Job, Lead, Outcome, Progress, Spot, Step } from './jobs.ts';
+import { Apron } from './Apron.tsx';
 import { Arsenal } from './Arsenal.tsx';
 import { BLUEPRINTS, Buildings, MOST_KEPT, POCKETS, lotFor, salvage } from './build.ts';
 import { brickamiStructuresIn } from '../world/structures.ts';
@@ -113,7 +114,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane|showroom|flag|castle)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane|showroom|flag|castle|apron|airfield)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -1643,6 +1644,7 @@ export function useRunAddon(host: AddonHost): Addon {
         {director.scene}
         <Ghost plan={planned} frame={frame} />
         <Debris rubble={rubble} />
+        <Apron frame={frame} probe={probe} vehicles={vehicles} walk={walk} />
         <Toppled fallen={fallenOver} frame={frame} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
         {playing && active && !director.cutscene && <Markers marks={marks} />}

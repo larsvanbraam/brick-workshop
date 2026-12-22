@@ -18,6 +18,7 @@ import {
 } from './map.ts';
 import type { Square } from './map.ts';
 import { castleGround } from './castle.ts';
+import { ROUNDS, STANDS } from './airside.ts';
 import { wildGround } from './wild.ts';
 import { nearestRoad } from './roads.ts';
 import { estateGround } from './estate.ts';
@@ -76,6 +77,31 @@ interface Ground {
   paint?: number;
 }
 
+/** A helicopter's own square, with an H on it. */
+function padGround(pad: Box, x: number, z: number): Ground {
+  const [dx, dz] = [
+    Math.abs(x + 0.5 - (pad.x0 + pad.x1) / 2),
+    Math.abs(z + 0.5 - (pad.z0 + pad.z1) / 2),
+  ];
+  const letter = (dx > 3 && dx < 5 && dz < 6) || (dz < 1 && dx <= 3);
+  return { biome: 'pavement', paint: letter ? 15 : dx > 10 || dz > 10 ? 14 : 72 };
+}
+
+/** The apron's lines: one to each stand, one to follow to the runways, and the tugs' own lanes. */
+function apronPaint(x: number, z: number) {
+  const taxi = AIRPORT.apron.z1 - 12;
+  if (z === taxi) return 14;
+  if (z > 1972 && z < taxi && STANDS.some((stand) => x === stand + 14)) return 14;
+  for (const { x0, z0, x1, z1 } of ROUNDS) {
+    const edge = Math.min(x - x0, x1 - x, z - z0, z1 - z);
+    if (Math.abs(edge) === 4) {
+      const along = edge === x - x0 || edge === x1 - x ? z : x;
+      return Math.floor(along / 3) % 2 ? 15 : 71;
+    }
+  }
+  return 71;
+}
+
 /** The airport's tarmac: runways with their bars and dashes, yellow-lined taxiways, the apron. */
 function airportGround(x: number, z: number): Ground | null {
   for (const runway of AIRPORT.runways as readonly Box[]) {
@@ -95,7 +121,8 @@ function airportGround(x: number, z: number): Ground | null {
         ? { biome: 'road', paint: 14 }
         : { biome: 'road' };
   if (!inside(AIRPORT.apron, x, z)) return null;
-  return { biome: 'pavement', paint: z === AIRPORT.apron.z1 - 12 ? 14 : 71 };
+  for (const pad of AIRPORT.helipads) if (inside(pad, x, z)) return padGround(pad, x, z);
+  return { biome: 'pavement', paint: apronPaint(x, z) };
 }
 
 /** Rows of parking bays, with a lane between each pair. */
