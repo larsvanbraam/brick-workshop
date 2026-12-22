@@ -7,7 +7,6 @@ import {
   InstancedMesh,
   Matrix4,
   MeshBasicMaterial,
-  PointLight,
   Vector3,
 } from 'three';
 import { mixer } from '@brick-workshop/audio/mixer';
@@ -20,7 +19,7 @@ import type { Damage, Place } from './damage.ts';
 const MOST = 320;
 const FIRE = ['#fff3b0', '#ffc936', '#ff8a1f', '#e8431c'].map((hex) => new Color(hex));
 const SMOKE = ['#2b2927', '#45413d', '#5c5751'].map((hex) => new Color(hex));
-const FLASH = 0.45;
+export const FLASH = 0.45;
 
 interface Puff {
   at: Vector3;
@@ -37,7 +36,7 @@ export class Fireworks {
   readonly puffs: Puff[] = [];
   readonly colors: Color[] = [];
   version = 0;
-  /** The last blast: where, and seconds of its flash left. */
+  /** The last blast: where, and seconds of its flash left. The street light lends it its light. */
   readonly flash = { at: new Vector3(), left: 0 };
   private next = 0;
 
@@ -158,10 +157,8 @@ export function Blasts({
     puffs.frustumCulled = false;
     puffs.count = 0;
     puffs.raycast = () => {};
-    // Always in the scene, dark until something goes up: a new light would recompile everything.
-    const flash = new PointLight('#ffb35c', 0, 60, 1.3);
-    group.add(puffs, flash);
-    return { group, puffs, flash, matrix: new Matrix4(), seen: -1 };
+    group.add(puffs);
+    return { group, puffs, matrix: new Matrix4(), seen: -1 };
   }, []);
   useFrame(({ camera }, frameTime) => {
     const delta = Math.min(frameTime, 0.05);
@@ -176,8 +173,6 @@ export function Blasts({
       fireworks.smoulder(at, damage.burning(vehicle.id), delta);
     }
     const busy = fireworks.step(delta);
-    rig.flash.intensity = (fireworks.flash.left / FLASH) ** 2 * 900;
-    rig.flash.position.copy(fireworks.flash.at);
     if (!busy && !rig.puffs.count) return;
     if (rig.seen !== fireworks.version) {
       rig.seen = fireworks.version;

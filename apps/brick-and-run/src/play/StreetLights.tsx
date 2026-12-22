@@ -17,16 +17,18 @@ import type { DayClock } from '@brick-workshop/game/sky.ts';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { lampLevel, streetLights } from '../world/lights.ts';
 import type { StreetLight } from '../world/lights.ts';
+import { FLASH } from './Blasts.tsx';
+import type { Fireworks } from './Blasts.tsx';
 
 /**
  * The city's lights at night. Every light about glows and throws a pool on the ground, which costs
- * next to nothing; the few nearest the player are real lights that fall on cars, walls and people.
+ * next to nothing; the nearest to the player is a real light that falls on cars, walls and people.
  */
 
 const SEEN = 170;
 const MOST = 160;
-/** Real lights. They stay in the scene, dark by day: adding one would recompile every material. */
-const REAL = 6;
+/** The colour of a blast, which takes the real light for as long as it flashes. */
+const BLAZE = new Color('#ffb35c');
 const WARM = '#ffc878';
 const POOL = { lamp: 12, tower: 10, flood: 28 } as const;
 
@@ -36,6 +38,7 @@ export function StreetLights({
   clock,
   probe,
   broken,
+  fireworks,
 }: {
   seed: number;
   frame: number;
@@ -43,6 +46,7 @@ export function StreetLights({
   probe: { current: WalkProbe | null };
   /** The structures knocked down since the player came by. */
   broken: ReadonlyMap<string, unknown>;
+  fireworks: Fireworks;
 }) {
   // Kept for as long as the page is open, and never disposed: the loading screen waits for these
   // materials to compile, and would wait in vain for one thrown away by a remount.
@@ -73,8 +77,11 @@ export function StreetLights({
       mesh.raycast = () => {};
       group.add(mesh);
     }
-    const real = Array.from({ length: REAL }, () => new PointLight(new Color(WARM), 0, 30, 1.6));
-    group.add(...real);
+    // One, and always in the scene, dark by day: every light is worked out for every pixel, lit or
+    // not (six of these took the game from sixty frames a second to ten), and adding one later
+    // would recompile every material.
+    const real = new PointLight(new Color(WARM), 0, 45, 1.5);
+    group.add(real);
     return { group, bulbs, pools, glow, pool, real };
   }, []);
   const seen = useMemo(
@@ -90,10 +97,14 @@ export function StreetLights({
     rig.bulbs.visible = rig.pools.visible = level > 0;
     rig.glow.opacity = level * 0.9;
     rig.pool.opacity = level * 0.85;
-    if (!level) {
-      for (const light of rig.real) light.intensity = 0;
-      return;
-    }
+    const { flash } = fireworks;
+    const blazing = flash.left > 0;
+    if (blazing) {
+      rig.real.color.copy(BLAZE);
+      rig.real.position.copy(flash.at);
+      rig.real.intensity = (flash.left / FLASH) ** 2 * 900;
+    } else if (!level) rig.real.intensity = 0;
+    if (!level) return;
     const [x, z] = [walker.x + frame / 2, frame / 2 - walker.z];
     if (Math.hypot(x - seen.x, z - seen.z) > 6 || seen.broken !== broken.size) {
       Object.assign(seen, { x, z, broken: broken.size });
@@ -116,14 +127,17 @@ export function StreetLights({
         mesh.instanceMatrix.needsUpdate = true;
       }
     }
-    rig.real.forEach((light, index) => {
-      const lamp = seen.near[index];
-      if (!lamp) return void (light.intensity = 0);
-      light.position.set(lamp.x - frame / 2, lamp.top * PLATE_HEIGHT + 0.6, frame / 2 - lamp.z);
-      // Fades with distance, so a light handed on to the next lamp does not pop.
-      const away = Math.hypot(lamp.x - x, lamp.z - z);
-      light.intensity = level * 130 * Math.max(0, 1 - away / 60);
-    });
+    if (blazing) return;
+    const lamp = seen.near[0];
+    if (!lamp) return void (rig.real.intensity = 0);
+    rig.real.color.set(WARM);
+    rig.real.position.set(lamp.x - frame / 2, lamp.top * PLATE_HEIGHT + 0.6, frame / 2 - lamp.z);
+    // Dark by the time the next lamp is the nearer, so it does not jump from one to the other.
+    const away = Math.hypot(lamp.x - x, lamp.z - z);
+    const next = seen.near[1];
+    const lead = next ? Math.hypot(next.x - x, next.z - z) - away : 10;
+    rig.real.intensity =
+      level * 170 * Math.max(0, Math.min(1, lead / 5)) * Math.max(0, 1 - away / 60);
   });
   return <primitive object={rig.group} />;
 }

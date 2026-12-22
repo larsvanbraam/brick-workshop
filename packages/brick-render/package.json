@@ -60,6 +60,10 @@
       "types": "./src/loader.tsx",
       "import": "./src/loader.tsx"
     },
+    "./merge-model": {
+      "types": "./src/merge-model.ts",
+      "import": "./src/merge-model.ts"
+    },
     "./minifig-parts": {
       "types": "./src/minifig-parts.ts",
       "import": "./src/minifig-parts.ts"

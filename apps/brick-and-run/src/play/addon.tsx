@@ -843,7 +843,14 @@ export function useRunAddon(host: AddonHost): Addon {
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
         <Headlights vehicles={vehicles} clock={host.clock} />
-        <StreetLights seed={seed} frame={frame} clock={host.clock} probe={probe} broken={broken} />
+        <StreetLights
+          seed={seed}
+          frame={frame}
+          clock={host.clock}
+          probe={probe}
+          broken={broken}
+          fireworks={fireworks}
+        />
       </>
     ),
     overlay: playing && (
@@ -967,7 +974,11 @@ function RunScene({
   goal: Step | null;
   found: ReadonlySet<number>;
 }) {
-  const { invalidate } = useThree();
+  const { invalidate, scene, gl } = useThree();
+  // For measuring in development: what is in the scene, and what a frame of it costs.
+  useEffect(() => {
+    if (import.meta.env.DEV) Object.assign(window, { brickAndRunScene: { scene, gl } });
+  }, [scene, gl]);
   const beacon = useRef<Mesh>(null);
   const bricks = useRef<Group>(null);
   // Before the vehicles move, so they go by where the player is now.

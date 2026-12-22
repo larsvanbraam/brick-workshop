@@ -138,6 +138,8 @@ export function GameStage({
   shadowView,
   clock,
   volcano,
+  volcanoes = true,
+  caves = true,
   glows,
   motionBlur,
   tiltShift,
@@ -151,6 +153,12 @@ export function GameStage({
   shadowView: number;
   clock: DayClock;
   volcano: Volcano | null;
+  /**
+   * Whether the world has volcanoes, and caves with crystals. Every light in the scene is worked out
+   * for every pixel, lit or not, so one that never shines is left out.
+   */
+  volcanoes?: boolean;
+  caves?: boolean;
   /** The campfire and the cave crystals nearest the walker, each lit by a light of its own. */
   glows: Glows;
   /** How much of a frame's camera motion is smeared: 0 is none. */
@@ -363,10 +371,10 @@ export function GameStage({
       <primitive object={rig.stars} />
       <primitive object={rig.key} />
       <primitive object={lamps.fire} />
-      <primitive object={lamps.crystal} />
+      {caves && <primitive object={lamps.crystal} />}
       <primitive object={rig.target} />
       <primitive object={rig.fill} />
-      <primitive object={glow} />
+      {volcanoes && <primitive object={glow} />}
       {/* No MSAA: at 4 samples it cost about 40% of a frame's GPU time, and the occlusion pass softens edges anyway. */}
       <EffectComposer multisampling={0}>
         <N8AO {...AMBIENT_OCCLUSION} quality="low" halfRes />

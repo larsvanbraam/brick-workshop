@@ -12,5 +12,6 @@ export const BRICKAMI_SOURCE: WorldSource = {
   mayCross: (x, z) => crossingAt(x + 0.5, z + 0.5, signalTime()) === 'walk',
   volcanoIn: () => null,
   caves: false,
+  volcanoes: false,
   structuresIn: brickamiStructuresIn,
 };

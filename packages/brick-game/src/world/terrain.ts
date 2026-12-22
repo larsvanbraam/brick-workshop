@@ -122,6 +122,8 @@ export interface WorldSource {
   mayCross?: (x: number, z: number) => boolean;
   /** Whether caves and undercut cliffs are carved. */
   caves: boolean;
+  /** False for a world that never has a volcano, which spares every frame its light. */
+  volcanoes?: boolean;
   structuresIn?: (
     seed: number,
     x0: number,

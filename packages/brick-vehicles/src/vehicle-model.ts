@@ -1,5 +1,6 @@
 import { Group, Matrix4 } from 'three';
 import { coloredLDrawModel } from '@brick-workshop/render/ldraw';
+import { mergeModel } from '@brick-workshop/render/merge-model';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import { buildMinifig } from '@brick-workshop/walk/minifig';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
@@ -44,6 +45,13 @@ function place(models: Record<string, Group>, placement: Placement) {
   return object;
 }
 
+/** Pieces that keep their places among themselves, drawn as one model. */
+function together(pieces: readonly Group['children'][number][]) {
+  const whole = new Group();
+  whole.add(...pieces);
+  return pieces.length ? mergeModel(whole) : whole;
+}
+
 /**
  * A bogie's holder about its own pivot, which the caller places and turns on the rails, with its
  * wheelset in a group of its own (kept in `userData.spin`) to turn on the axle.
@@ -76,7 +84,7 @@ export function buildVehicle(
   const ldraw = new Group();
   ldraw.scale.set(...LDRAW_SCALE);
   ldraw.rotation.y = Math.PI;
-  for (const placement of model.body) ldraw.add(place(models, placement));
+  ldraw.add(together(model.body.map((placement) => place(models, placement))));
   const beacons = (model.beacons ?? []).map((placement) => {
     const light = new Group();
     light.add(place(models, placement));
@@ -88,12 +96,20 @@ export function buildVehicle(
     steer.position.set(...entry.pivot);
     const spin = new Group();
     steer.add(spin);
-    for (const placement of entry.parts) spin.add(place(models, placement));
+    spin.add(together(entry.parts.map((placement) => place(models, placement))));
     ldraw.add(steer);
     return { steer, spin, model: entry };
   });
   const seated = (wears?: MinifigOutfit): Driver => {
     const figure = buildMinifig(models, wears);
+    for (const limb of [
+      figure.leftLeg,
+      figure.rightLeg,
+      figure.leftArm,
+      figure.rightArm,
+      figure.head,
+    ])
+      limb.add(together([...limb.children]));
     figure.body.position.set(...model.rider.seat);
     figure.body.visible = false;
     ldraw.add(figure.body);

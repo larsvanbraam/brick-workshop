@@ -189,6 +189,8 @@ export function GameScene(props: GameSceneProps) {
         shadowView={(Math.min(props.distance.load, 2) + 0.5) * CHUNK}
         clock={props.clock}
         volcano={props.volcano}
+        volcanoes={props.terrain.source.volcanoes}
+        caves={props.terrain.source.caves}
         glows={props.glows}
         motionBlur={props.motionBlur}
         tiltShift={props.tiltShift}
