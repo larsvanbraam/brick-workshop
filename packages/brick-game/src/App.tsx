@@ -119,6 +119,7 @@ import type { Locale } from './locale.ts';
 import { residentById } from './npcs.ts';
 import { SpeechBubble } from './SpeechBubble.tsx';
 import { useNoAddon } from './extension.ts';
+import type { AddonHost } from './extension.ts';
 import { chime } from './chime.ts';
 
 /**
@@ -545,7 +546,9 @@ function Game({
   const [view, setView] = useState<WalkCamera>(() => saved?.place.view ?? 'first');
   const [flying, setFlying] = useState(() => saved?.place.flying ?? false);
   /** The vehicles round the world, where they were parked or where the save left them. */
-  const [vehicles] = useState(() => createVehicles(game().vehicles, FRAME, saved));
+  const [vehicles] = useState(() =>
+    createVehicles(game().vehicles, FRAME, saved, game().vehiclePace),
+  );
   /** The vehicle being driven, by ID, and the one the walker stands beside. */
   const [driving, setDriving] = useState<string | null>(() => {
     const id = saved?.driving ?? null;
@@ -833,6 +836,36 @@ function Game({
   }, [speaker, voices]);
   /** What is being said: the last line, while its speaker still speaks. */
   const saying = speech && speech.id === speaker ? speech : null;
+  const moveTo = useCallback(
+    (x: number, y: number, z: number) => {
+      const current = vehicles.find((vehicle) => vehicle.id === drivingRef.current);
+      if (current) {
+        current.driven = false;
+        current.speed = 0;
+        // Out at once: the vehicle would otherwise carry the walker along for another frame.
+        drivingRef.current = null;
+        onDrive(null);
+      }
+      const walker = probe.current?.walker;
+      // A frame later, once the scene has let go of the vehicle.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (walker) Object.assign(walker, { x, y, z, velocityY: 0, flying: false });
+        }),
+      );
+    },
+    [vehicles, onDrive],
+  );
+  /** Set once `commit` is made, further down. */
+  const commitRef = useRef<(removedIds: readonly string[]) => void>(() => {});
+  const smash = useCallback<AddonHost['smash']>(
+    (box, breakable) => {
+      const fallen = index.wreck(box, breakable);
+      if (fallen.length) commitRef.current(fallen.map((brick) => brick.id));
+      return fallen;
+    },
+    [index],
+  );
   const useAddon = game().useAddon ?? useNoAddon;
   const addon = useAddon({
     seed,
@@ -840,6 +873,11 @@ function Game({
     terrain,
     walk,
     probe,
+    clock,
+    vehicles,
+    driving,
+    moveTo,
+    smash,
     playing,
     locale,
     saved: saved?.addon,
@@ -914,6 +952,10 @@ function Game({
     },
     [index, walk],
   );
+
+  useEffect(() => {
+    commitRef.current = (removedIds) => commit([], removedIds, []);
+  }, [commit]);
 
   const say = useCallback((message: string) => setToast(message), []);
   /**

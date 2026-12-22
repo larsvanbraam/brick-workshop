@@ -4,12 +4,12 @@ import { hash2, random } from '@brick-workshop/game/world/noise.ts';
 import type { Structure } from '@brick-workshop/game/world/terrain.ts';
 import { CHANNEL, islandColumn, nearestRiver, nearestRoad } from './column.ts';
 import { buildFireStation, buildPoliceStation, FIRE_STATION, POLICE_STATION } from './civic.ts';
-import { buildHouse, turnPieces } from './houses.ts';
+import { buildHouse, turnPieces } from '@brick-workshop/game/world/houses.ts';
 import { addRun } from '@brick-workshop/engine/examples/layout';
 import { crossingList, crossings } from './crossings.ts';
 import { RAIL_LAYER, railway } from './rail.ts';
 import { stations } from './stations.ts';
-import type { HousePlan, Piece } from './houses.ts';
+import type { HousePlan, Piece } from '@brick-workshop/game/world/houses.ts';
 import {
   FARM,
   FIRE_STATION_AT,

@@ -44,6 +44,7 @@ export function createVehicles(
   spawns: readonly VehicleSpawn[],
   frame: number,
   save: SaveGame | null,
+  pace?: number,
 ): Vehicle[] {
   const saved = new Map<string, ParkedVehicle>();
   for (const entry of save?.vehicles ?? []) if (isParkedVehicle(entry)) saved.set(entry.id, entry);
@@ -61,7 +62,19 @@ export function createVehicles(
     const left = saved.get(spawn.id);
     const x = (left?.x ?? spawn.x) - frame / 2;
     const z = frame / 2 - (left?.z ?? spawn.z);
-    return parkVehicle(spawn.id, spawn.kind, x, z, left?.yaw ?? YAW[spawn.heading], left?.y);
+    const vehicle = parkVehicle(
+      spawn.id,
+      spawn.kind,
+      x,
+      z,
+      left?.yaw ?? YAW[spawn.heading],
+      left?.y,
+    );
+    if (pace !== undefined) vehicle.pace = pace;
+    if (spawn.paint !== undefined) vehicle.paint = spawn.paint;
+    if (spawn.beacon) vehicle.beacon = true;
+    if (spawn.occupant) vehicle.occupant = spawn.occupant;
+    return vehicle;
   });
 }
 
@@ -89,15 +102,20 @@ export function returnVehicles(
 
 /** Where each vehicle stands now, for a save game. */
 export function parkedVehicles(vehicles: readonly Vehicle[], frame: number): ParkedVehicle[] {
-  return vehicles
-    .filter((vehicle) => vehicle.settled && !vehicle.rail)
-    .map((vehicle) => ({
-      id: vehicle.id,
-      x: vehicle.x + frame / 2,
-      z: frame / 2 - vehicle.z,
-      y: vehicle.y,
-      yaw: vehicle.yaw,
-    }));
+  return (
+    vehicles
+      // One that drives itself starts afresh, unless the player is in it.
+      .filter(
+        (vehicle) => vehicle.settled && !vehicle.rail && (!vehicle.transient || vehicle.driven),
+      )
+      .map((vehicle) => ({
+        id: vehicle.id,
+        x: vehicle.x + frame / 2,
+        z: frame / 2 - vehicle.z,
+        y: vehicle.y,
+        yaw: vehicle.yaw,
+      }))
+  );
 }
 
 const VERBS = {

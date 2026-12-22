@@ -1,0 +1,328 @@
+import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { spot } from '../world/coast.ts';
+import {
+  CAB_PAINT,
+  HUB,
+  RINGS,
+  START,
+  beachCross,
+  northCross,
+  polar,
+  southCross,
+} from '../world/map.ts';
+import { JUNCTIONS, laneSpot, roadLength } from '../world/roads.ts';
+
+/**
+ * Brickami's jobs: who gives them, what they ask, and the steps to do. Every step is somewhere to
+ * be: perhaps in a vehicle, in time, bringing heat down on you, or having shaken it off first.
+ */
+
+export interface Spot {
+  x: number;
+  z: number;
+}
+
+export interface Step extends Spot {
+  text: string;
+  /** Seconds to get there. */
+  seconds?: number;
+  /** Must be driving; or on foot. */
+  by?: 'wheels' | 'foot';
+  /** Reaching it only counts without heat. */
+  clean?: boolean;
+}
+
+export interface Giver extends Spot {
+  name: string;
+  outfit: MinifigOutfit;
+  voice: 'high' | 'low';
+}
+
+export interface Job {
+  id: string;
+  name: string;
+  icon: string;
+  giver: Giver;
+  ask: readonly string[];
+  steps: readonly Step[];
+  thanks: string;
+  pay: number;
+}
+
+export interface Progress {
+  id: string;
+  step: number;
+  /** Seconds left on the step, or null when it has no clock. */
+  left: number | null;
+}
+
+const wears = (
+  head: string,
+  torso: number,
+  legs: number,
+  part: string,
+  color: number,
+): MinifigOutfit => ({
+  head,
+  skin: 14,
+  torso,
+  arms: torso,
+  hips: legs,
+  legs,
+  headgear: { part, color },
+});
+
+/** A spot in the lane beside a ring road, a little past one of its corners. */
+const curb = (ring: number, degrees: number, side = 8): Spot => {
+  const { x, z } = polar(RINGS[ring]! + side, degrees);
+  return { x: Math.round(x) + 0.5, z: Math.round(z) + 0.5 };
+};
+/** The pavement corner of a crossing, a few studs off both streets. */
+const corner = ({ x, z }: Spot, dx = 9, dz = 9): Spot => ({
+  x: Math.round(x + dx) + 0.5,
+  z: Math.round(z + dz) + 0.5,
+});
+const road = (ring: number, degrees: number): Spot => polar(RINGS[ring]!, degrees);
+
+export const JOBS: readonly Job[] = [
+  {
+    id: 'muffins',
+    name: 'Stud Muffins',
+    icon: '🧁',
+    giver: {
+      name: 'Stud Muffin',
+      x: HUB.x - 122.5,
+      z: HUB.z + 8.5,
+      voice: 'low',
+      outfit: wears('3626bp03', 15, 71, '3901', 70),
+    },
+    ask: [
+      'Welcome to Brickami! I bake muffins. They are one hundred percent plastic.',
+      'Take this tray to Anne Tistud on Bricks Mortimer Boulevard. Borrow any car. Nobody locks them. Nobody has keys.',
+    ],
+    steps: [
+      {
+        ...road(2, 130),
+        text: 'Drive the muffins to Bricks Mortimer Boulevard',
+        by: 'wheels',
+        seconds: 60,
+      },
+    ],
+    thanks: 'Delivered while still rock hard. Perfect.',
+    pay: 150,
+  },
+  {
+    id: 'clutch',
+    name: 'Clutch Decision',
+    icon: '🔧',
+    giver: {
+      name: 'Al Bricktross',
+      ...curb(1, 214),
+      voice: 'low',
+      outfit: wears('3626bp04', 272, 72, '3833', 14),
+    },
+    ask: [
+      'I lent my cousin a 2 x 4 in 1998. He says he lost it. Nobody loses a 2 x 4.',
+      'Fetch it from Windwall Works. It has an alarm on it, so the Brick Separators will have opinions.',
+      'Shake them off before you come back. I just had the floor tiled.',
+    ],
+    steps: [
+      { ...southCross(3, 2), text: 'Fetch the 2 x 4 from Windwall Works' },
+      { ...road(1, 210), text: 'Bring it to Al, without the Separators', clean: true },
+    ],
+    thanks:
+      'Look at that clutch power. They do not make them like this. They make them exactly like this.',
+    pay: 400,
+  },
+  {
+    id: 'oceandrive',
+    name: 'Ocean Stud Dash',
+    icon: '🏁',
+    giver: {
+      name: 'Tess Ellate',
+      ...corner(beachCross(3, 3), -9, 9),
+      voice: 'high',
+      outfit: wears('3626bp08', 29, 15, '62696', 0),
+    },
+    ask: [
+      'I have never lost a race on Ocean Stud Drive. I have also never started one.',
+      'Down the beach front to the docks. If you are late, I was never here.',
+    ],
+    steps: [
+      { ...beachCross(3, 6), text: 'Race down Ocean Stud Drive', by: 'wheels', seconds: 45 },
+      { ...beachCross(3, 9), text: 'Keep going, past the hotels', by: 'wheels', seconds: 28 },
+      { ...beachCross(3, 12), text: 'Mind the palms', by: 'wheels', seconds: 28 },
+      { ...beachCross(0, 13), text: 'Inland, to the bay bridge', by: 'wheels', seconds: 45 },
+    ],
+    thanks: 'You drive like you are on rails. We sell those separately.',
+    pay: 500,
+  },
+  {
+    id: 'gators',
+    name: 'See You Later',
+    icon: '🐊',
+    giver: {
+      name: 'Ali Gator',
+      ...corner(spot(158, 900), 12, 14),
+      voice: 'high',
+      outfit: wears('3626bp09', 2, 70, '3629', 70),
+    },
+    ask: [
+      'My gator has one hinge and a lot of feelings. It wandered off into the Evergreebles.',
+      'Its favourite snack was last seen at Snap Field. Bring it to me before it goes stale. It never goes stale.',
+    ],
+    steps: [
+      { ...spot(385, 64), text: 'Find the snack at the end of the runway' },
+      { ...spot(158, 900), text: 'Bring it back to Ali Gator', seconds: 150 },
+    ],
+    thanks: 'It opened its mouth! It is all it does, but still.',
+    pay: 350,
+  },
+  {
+    id: 'instructions',
+    name: 'Missing Instructions',
+    icon: '📘',
+    giver: {
+      name: 'Minnie Figg',
+      ...curb(3, 176),
+      voice: 'high',
+      outfit: wears('3626bp02', 5, 0, '85974', 308),
+    },
+    ask: [
+      'Somebody stole page 47. This whole tower is held up by confidence.',
+      'It is on a container at the Dropped Brick Docks. The Separators are guarding it, for some reason.',
+      'Then lie low on Loop Key. Whoever goes looking there ends up back where they started.',
+    ],
+    steps: [
+      { ...southCross(3, 4), text: 'Get page 47 from the docks', by: 'wheels' },
+      { ...spot(805, 940), text: 'Shake the Separators and hide out on Loop Key', clean: true },
+      { ...road(3, 180), text: 'Take page 47 home to Minnie', by: 'wheels' },
+    ],
+    thanks: 'Page 47! ... It says "repeat 12 times". Oh no.',
+    pay: 900,
+  },
+  {
+    id: 'bridges',
+    name: 'Bridge Too Four',
+    icon: '🌉',
+    giver: {
+      name: 'Captain Snap',
+      ...corner(northCross(4, 3), -9, 9),
+      voice: 'low',
+      outfit: wears('3626bp05', 1, 15, '3878', 0),
+    },
+    ask: [
+      'Six bridges in this city and not one of them came with instructions.',
+      'Test a few for me: North Key, down the Long Weight, out to the beach. I will hold my breath. I have no lungs.',
+    ],
+    steps: [
+      { ...spot(805, 430), text: 'Over the bridge to North Key', by: 'wheels', seconds: 45 },
+      { ...spot(805, 940), text: 'Down the Long Weight Causeway', by: 'wheels', seconds: 50 },
+      { ...beachCross(0, 9), text: 'Cross to the beach side', by: 'wheels', seconds: 40 },
+      { ...beachCross(3, 9), text: 'To Ocean Stud Drive', by: 'wheels', seconds: 40 },
+    ],
+    thanks: 'And they all held? Tell nobody. We will call it engineering.',
+    pay: 700,
+  },
+];
+
+export const jobById = (id: string) => JOBS.find((job) => job.id === id) ?? null;
+export const giverId = (job: Job) => `job:${job.id}`;
+
+/** How close counts as there. */
+export const ARRIVE = 9;
+
+export const begin = (job: Pick<Job, 'id' | 'steps'>): Progress => ({
+  id: job.id,
+  step: 0,
+  left: job.steps[0]?.seconds ?? null,
+});
+
+export type Outcome = 'going' | 'step' | 'done' | 'late';
+
+/** A job `delta` seconds on, with where the player is and how. */
+export function advance(
+  job: Pick<Job, 'id' | 'steps'>,
+  progress: Progress,
+  at: Spot & { driving: boolean; heat: number },
+  delta: number,
+): { progress: Progress; outcome: Outcome } {
+  const step = job.steps[progress.step]!;
+  const left = progress.left === null ? null : progress.left - delta;
+  if (left !== null && left <= 0) return { progress, outcome: 'late' };
+  const there =
+    Math.hypot(at.x - step.x, at.z - step.z) < ARRIVE &&
+    (step.by === undefined || (step.by === 'wheels') === at.driving) &&
+    !(step.clean && at.heat > 0);
+  if (!there) return { progress: { ...progress, left }, outcome: 'going' };
+  const next = progress.step + 1;
+  if (next >= job.steps.length) return { progress, outcome: 'done' };
+  return {
+    progress: { ...progress, step: next, left: job.steps[next]!.seconds ?? null },
+    outcome: 'step',
+  };
+}
+
+/** Steps whose arrival sets the Separators off, by job and step. */
+const ALARMS: Record<string, readonly number[]> = { clutch: [0], instructions: [0] };
+export const setsOffAlarm = (id: string, step: number) => ALARMS[id]?.includes(step) ?? false;
+
+/** What passengers say when they get into a Snappy Cab. */
+const FARES = [
+  'Take me somewhere with better clearance.',
+  'I only turn at the waist. Mind the corners.',
+  'I am late for a build.',
+  'Can you drive smoothly? My hair is not attached.',
+  'Follow that car! No? Then just drive.',
+  'I lost a hand. It popped off. Hospital, please.',
+] as const;
+
+export interface Fare {
+  steps: readonly [Step, Step];
+  pay: number;
+  line: string;
+}
+
+export const isCab = (vehicle: { paint?: number; kind: string; id: string } | null) =>
+  vehicle?.kind === 'car' && vehicle.paint === CAB_PAINT && vehicle.id.startsWith('traffic');
+
+/** The next cab fare: someone a few blocks from here, going somewhere further. */
+export function nextFare(here: Spot, dice: () => number): Fare {
+  const kerbside = (near: number, far: number, from: Spot): Spot => {
+    const options = JUNCTIONS.flatMap(({ id, next }) =>
+      next
+        .filter((to) => roadLength(id, to) > 40)
+        .map((to) => laneSpot(id, to, roadLength(id, to) / 2)),
+    ).filter(({ x, z }) => {
+      const away = Math.hypot(x - from.x, z - from.z);
+      return away > near && away < far;
+    });
+    return options[Math.floor(dice() * options.length)] ?? START;
+  };
+  const pickup = kerbside(35, 170, here);
+  const drop = kerbside(150, 520, pickup);
+  const distance = Math.hypot(drop.x - pickup.x, drop.z - pickup.z);
+  return {
+    steps: [
+      { x: pickup.x, z: pickup.z, text: 'Pick up your passenger', by: 'wheels' },
+      {
+        x: drop.x,
+        z: drop.z,
+        text: 'Drive them where they want to go',
+        by: 'wheels',
+        seconds: Math.round(20 + distance / 9),
+      },
+    ],
+    pay: Math.round((30 + distance / 3) / 5) * 5,
+    line: FARES[Math.floor(dice() * FARES.length)]!,
+  };
+}
+
+/** Bricks somebody left on the floor. Find them with your feet, as is tradition. */
+export const LOST_BRICKS: readonly Spot[] = [
+  ...[125, 170, 205, 245].map((degrees) => curb(1, degrees, 9)),
+  ...[115, 155, 195, 235].map((degrees) => curb(3, degrees, -9)),
+  ...[1, 2, 3].map((i) => corner(northCross(i, i))),
+  ...[1, 2, 3].map((i) => corner(southCross(i, i))),
+  ...[1, 4, 8, 10, 11, 12].map((row, i) => corner(beachCross(i % 4, row))),
+];

@@ -1,5 +1,5 @@
 import { steamTrainCars } from './train-model';
-import type { VehicleKind } from './vehicle';
+import type { Vehicle, VehicleKind } from './vehicle';
 
 /**
  * The vehicles' LEGO models: which LDraw parts each is built from and where they sit. Positions
@@ -80,6 +80,8 @@ export interface VehicleModel {
   kind: VehicleKind;
   body: readonly Placement[];
   moving: readonly Moving[];
+  /** Lights that flash, on a patrol car. */
+  beacons?: readonly Placement[];
   rider: Rider;
   /**
    * A train's bogies, which swivel on the rails: each is placed about its own pivot, `along` studs
@@ -136,6 +138,7 @@ const RED = 4;
 const YELLOW = 14;
 const WHITE = 15;
 const ORANGE = 25;
+const TRANS_DARK_BLUE = 33;
 const TRANS_RED = 36;
 const TRANS_LIGHT_BLUE = 43;
 const TRANS_CLEAR = 47;
@@ -412,9 +415,42 @@ export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze
   },
 });
 
+/** The bodywork colour of each model that a coat of paint replaces. */
+const BODYWORK: Partial<Record<VehicleKind, number>> = {
+  car: BLUE,
+  racecar: RED,
+  motorcycle: ORANGE,
+  bike: GREEN,
+};
+
+/** A patrol car's two lights, either end of the windscreen's top. */
+const BEACONS: readonly Placement[] = [
+  piece('3005', TRANS_RED, [-30, -119, -40]),
+  piece('3005', TRANS_DARK_BLUE, [30, -119, -40]),
+];
+
+/** A vehicle's model in its own paint, with a patrol car's lights and stripe if it is one. */
+export function dressed(vehicle: Pick<Vehicle, 'kind' | 'paint' | 'beacon'>): VehicleModel {
+  const model = MODELS[vehicle.kind];
+  const { paint, beacon } = vehicle;
+  const base = BODYWORK[vehicle.kind];
+  if ((paint === undefined || base === undefined) && !beacon) return model;
+  const recolour = (color: number) => {
+    if (color === base && paint !== undefined) return paint;
+    return beacon && color === WHITE ? YELLOW : color;
+  };
+  return {
+    ...model,
+    body: model.body.map((placement) => ({ ...placement, color: recolour(placement.color) })),
+    ...(beacon && vehicle.kind === 'car' ? { beacons: BEACONS } : {}),
+  };
+}
+
 /** Every part a model uses, once each. */
 export function modelParts(model: VehicleModel): string[] {
-  const parts = new Set(model.body.map((placement) => placement.part));
+  const parts = new Set(
+    [...model.body, ...(model.beacons ?? [])].map((placement) => placement.part),
+  );
   for (const trailer of model.trailers ?? [])
     for (const placement of [
       ...trailer.body,

@@ -1,4 +1,5 @@
 import type { RailPath, RailSpec } from '@brick-workshop/vehicles/rail';
+import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import type { Pasture } from './animals.ts';
 import type { Addon, AddonHost } from './extension.ts';
@@ -15,6 +16,12 @@ export interface VehicleSpawn {
   x: number;
   z: number;
   heading: Heading;
+  /** An LDraw colour for its bodywork, in place of the model's own. */
+  paint?: number;
+  /** Who drives it while an add-on's pilot does. */
+  occupant?: MinifigOutfit;
+  /** A patrol car's flashing lights. */
+  beacon?: boolean;
   /**
    * A train rides rails instead of parking: the rails in world studs (x east, z south, y in
    * plates, as `traceTrack` gives them), the train and how far along them its front stands. Its
@@ -87,6 +94,8 @@ export interface GameConfig {
   saveSlots: boolean;
   /** The vehicles parked round the world for the player to drive, and where. */
   vehicles: readonly VehicleSpawn[];
+  /** How much quicker than usual everything on wheels is; 1 if left out. */
+  vehiclePace?: number;
   /** Pastures where farm animals graze. */
   pastures?: readonly Pasture[];
   /** What the people say beyond the usual: lines about the game's own place. */

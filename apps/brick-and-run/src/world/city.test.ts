@@ -1,0 +1,184 @@
+import { describe, expect, it, vi } from 'vite-plus/test';
+import { validateAssembly } from '@brick-workshop/engine';
+import type { Brick } from '@brick-workshop/engine';
+import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
+import { MAX_LAYERS, Terrain } from '@brick-workshop/game/world/terrain.ts';
+import { findSpawn } from '@brick-workshop/game/world/generate.ts';
+import { buildBlock, buildContainers, buildKiln, buildLamp, buildPalm } from './buildings.ts';
+import {
+  SHIP,
+  buildAirliner,
+  buildCrane,
+  buildFloodlight,
+  buildGoal,
+  buildShip,
+  buildStand,
+  buildTower,
+} from './landmarks.ts';
+import { brickamiColumn } from './column.ts';
+import { spot } from './coast.ts';
+import { lampLevel, streetLights } from './lights.ts';
+import { HUB, ROADS, TRAFFIC_COUNT, VEHICLE_SPAWNS } from './map.ts';
+import { JUNCTIONS, distancesTo, laneSpot, nearestRoad, towards } from './roads.ts';
+import { BRICKAMI_SOURCE } from './source.ts';
+import { brickamiStructures } from './structures.ts';
+import { MAP_BOUNDS, MAP_STEP, drawBrickami } from './minimap.ts';
+
+const SEED = 7;
+// The first test to ask lays out the whole city.
+vi.setConfig({ testTimeout: 30_000 });
+
+describe('Brickami', () => {
+  it('is a large city by the sea', () => {
+    let land = 0;
+    for (let z = MAP_BOUNDS.z0; z < MAP_BOUNDS.z1; z += 10)
+      for (let x = MAP_BOUNDS.x0; x < MAP_BOUNDS.x1; x += 10) {
+        const column = brickamiColumn(SEED, x, z);
+        expect(column.height).toBeLessThanOrEqual(MAX_LAYERS);
+        if (!column.water) land++;
+      }
+    // Many times Brick Island's ground, in studs.
+    expect(land * 100).toBeGreaterThan(1_400_000);
+    // The open sea, the bay between the shores, and the marina.
+    for (const { x, z } of [
+      { x: 20, z: 1200 },
+      { x: 2150, z: 1200 },
+      spot(680, 700),
+      spot(850, 1500),
+      HUB,
+    ])
+      expect(brickamiColumn(SEED, Math.floor(x), Math.floor(z)).water, `${x},${z}`).toBeGreaterThan(
+        0,
+      );
+  });
+
+  it('paves every road, and joins them all up', () => {
+    for (const road of ROADS)
+      for (const [x, z, layer] of road.points) {
+        const column = brickamiColumn(SEED, Math.floor(x), Math.floor(z));
+        expect(column.biome, `${road.name} at ${x},${z}`).toBe('road');
+        expect(column.height, road.name).toBe(layer);
+      }
+    for (const distance of distancesTo(0)) expect(distance).toBeLessThan(Infinity);
+    for (const { id, next } of JUNCTIONS) {
+      expect(next.length, `junction ${id}`).toBeGreaterThan(1);
+      if (id) expect(distancesTo(0)[towards(id, 0)]!).toBeLessThan(distancesTo(0)[id]!);
+    }
+  });
+
+  it('keeps traffic to the right', () => {
+    for (const { id, x, z, next } of JUNCTIONS) {
+      const lane = laneSpot(id, next[0]!, 0);
+      // Seen from above with north up, the right of (dx, dz) is (-dz, dx).
+      expect((lane.x - x) * -lane.dz + (lane.z - z) * lane.dx).toBeGreaterThan(3);
+    }
+  });
+
+  it('starts on dry ground and parks vehicles clear of buildings', () => {
+    const spawn = findSpawn(new Terrain(SEED, BRICKAMI_SOURCE));
+    expect(brickamiColumn(SEED, Math.floor(spawn.x), Math.floor(spawn.z)).water).toBe(0);
+    const parked = VEHICLE_SPAWNS.filter((vehicle) => vehicle.x > 0);
+    expect(VEHICLE_SPAWNS.length - parked.length).toBeGreaterThan(TRAFFIC_COUNT);
+    for (const { id, kind, x, z } of parked) {
+      expect(['road', 'pavement'], id).toContain(
+        brickamiColumn(SEED, Math.floor(x), Math.floor(z)).biome,
+      );
+      for (const structure of brickamiStructures(SEED)) {
+        const { x0, z0, x1, z1 } = structure.bounds;
+        const gap = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+        expect(gap, `${id} and ${structure.id}`).toBeGreaterThan(VEHICLES[kind].width / 2 + 0.4);
+      }
+    }
+  });
+
+  it('leads somewhere at both ends of every bridge', () => {
+    for (const road of ROADS.filter((each) => each.bridge))
+      for (const end of [road.points[0]!, road.points.at(-1)!]) {
+        const junction = JUNCTIONS.find(({ x, z }) => Math.hypot(x - end[0], z - end[1]) < 1)!;
+        expect(junction.next.length, road.name).toBeGreaterThan(1);
+      }
+  });
+
+  it('has its landmarks where they belong, clear of the roads', () => {
+    const structures = brickamiStructures(SEED);
+    const all = (name: string) => structures.filter(({ id }) => id.startsWith(name));
+    expect(all('stand')).toHaveLength(12);
+    expect(all('terminal')).toHaveLength(7);
+    expect(all('airliner')).toHaveLength(5);
+    expect(all('crane').length).toBeGreaterThan(2);
+    expect(all('ship')).toHaveLength(1);
+    expect(all('ship')[0]!.bounds.z1 - all('ship')[0]!.bounds.z0).toBe(SHIP.length);
+    for (const name of ['stand', 'light', 'terminal', 'control', 'hangar', 'airliner', 'crane'])
+      for (const { id, bounds } of all(name))
+        for (const x of [bounds.x0, bounds.x1])
+          for (const z of [bounds.z0, bounds.z1])
+            expect(nearestRoad(x, z)?.distance ?? 99, id).toBeGreaterThan(7);
+  });
+
+  it('lights its streets, from dusk to dawn', () => {
+    const lights = streetLights(SEED);
+    for (const kind of ['lamp', 'tower', 'flood'])
+      expect(lights.filter((light) => light.kind === kind).length, kind).toBeGreaterThan(3);
+    expect(lights.length).toBeGreaterThan(400);
+    expect([0.5, 0.35, 0.8, 0, 0.2].map(lampLevel)).toEqual([0, 0, 1, 1, 1]);
+  });
+
+  it('fills its streets with buildings', () => {
+    const buildings = brickamiStructures(SEED).filter((each) => each.block !== false);
+    expect(buildings.length).toBeGreaterThan(1200);
+  });
+
+  it('builds buildings that stand up', () => {
+    const base: Brick[] = [];
+    for (let x = 0; x < 80; x += 2)
+      for (let z = 0; z < 80; z += 2)
+        base.push({ id: `base${x}-${z}`, partId: '3022', color: 2, x, y: 0, z, rotation: 0 });
+    const plain = { ground: 72, wall: 19, shade: 28, trim: 15, frame: 15, glass: 47, accent: 4 };
+    const builds = {
+      tank: buildBlock({ ...plain, width: 10, depth: 8, storeys: 3, rooftop: 'tank' }, () => 0.5),
+      sign: buildBlock({ ...plain, width: 12, depth: 10, storeys: 2, rooftop: 'sign' }, () => 0.5),
+      vents: buildBlock(
+        { ...plain, width: 14, depth: 12, storeys: 1, rooftop: 'vents' },
+        () => 0.1,
+      ),
+      garden: buildBlock(
+        { ...plain, width: 10, depth: 8, storeys: 1, rooftop: 'garden' },
+        () => 0.5,
+      ),
+      bays: buildBlock(
+        { ...plain, width: 24, depth: 14, storeys: 2, rooftop: 'none', bays: true },
+        () => 0.5,
+      ),
+      fin: buildBlock({ ...plain, width: 14, depth: 8, storeys: 2, rooftop: 'fin' }, () => 0.5),
+      kiln: buildKiln(18),
+      palm: buildPalm(8),
+      lamp: buildLamp(),
+      stand: buildStand(24, [4, 15]),
+      floodlight: buildFloodlight(),
+      goal: buildGoal(),
+      control: buildTower(),
+      airliner: buildAirliner(4),
+      crane: buildCrane(),
+      ship: buildShip([4, 1]),
+      containers: buildContainers([4, 1, 14]),
+    };
+    for (const [name, pieces] of Object.entries(builds)) {
+      const bricks = pieces.map((piece, index) => ({
+        ...piece,
+        id: `${name}${index}`,
+        x: piece.x + 2,
+        y: piece.y + 1,
+        z: piece.z + 2,
+      }));
+      expect(
+        validateAssembly({ name, bricks: [...base, ...bricks], buildArea: 80 }).slice(0, 4),
+        name,
+      ).toEqual([]);
+    }
+  });
+
+  it('draws its map', () => {
+    const size = (MAP_BOUNDS.x1 - MAP_BOUNDS.x0) * (MAP_BOUNDS.z1 - MAP_BOUNDS.z0);
+    expect(drawBrickami(SEED)).toHaveLength((size / MAP_STEP ** 2) * 4);
+  });
+});

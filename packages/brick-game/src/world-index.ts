@@ -9,6 +9,9 @@ type Bounds = ReturnType<typeof getWorldBounds>;
 /** The most pieces one break may bring down with it: a flower or a slope, not a whole tree. */
 export const MAX_CASCADE = 24;
 
+/** The share of its footing a structure needs to stay up: a hole is fine, driving through is not. */
+const FOOTING = 0.7;
+
 export type CheckResult = { ok: true } | { ok: false; reason: string };
 export type BreakResult = { ok: true; removed: string[] } | { ok: false; reason: string };
 
@@ -37,6 +40,21 @@ function removeFrom(map: Owners, key: string, id: string) {
   if (ids.size === 1) map.set(key, ids.values().next().value!);
   else if (!ids.size) map.delete(key);
 }
+/** The structure a generated piece belongs to: its ID up to the piece's own number. */
+export function structureOf(id: string) {
+  const piece = id.split('@', 1)[0]!;
+  const dash = piece.lastIndexOf('-');
+  return dash < 0 ? piece : piece.slice(0, dash);
+}
+
+const overlaps = (a: Bounds, b: Bounds) =>
+  a.minX < b.maxX &&
+  b.minX < a.maxX &&
+  a.minY < b.maxY &&
+  b.minY < a.maxY &&
+  a.minZ < b.maxZ &&
+  b.minZ < a.maxZ;
+
 /** The ids at a site, if any. */
 function ownersOf(map: Owners, key: string): Iterable<string> {
   const ids = map.get(key);
@@ -60,6 +78,8 @@ export class WorldIndex {
   private readonly bottoms = new Map<string, string | Set<string>>();
   private readonly columns = new Map<string, string | Set<string>>();
   private readonly bounds = new Map<string, Bounds>();
+  /** Studs of footing each structure stood on when it was first knocked (see `wreck`). */
+  private readonly footings = new Map<string, number>();
   /**
    * The keys each piece is filed under, kept so taking it out only deletes them: working them out
    * again would cost as much as adding it, and whole chunks of pieces go at once.
@@ -174,6 +194,68 @@ export class WorldIndex {
       if (issues.length) return { ok: false, reason: 'It does not fit there.' };
     }
     return this.held(brick) ? { ok: true } : { ok: false, reason: 'Nothing holds it there.' };
+  }
+
+  /**
+   * What a knock brings down: the pieces of `breakable` structures the box touches, then all that
+   * is left with nothing under it, in turn, with no limit. A structure left with too little
+   * footing (see `FOOTING`) comes down whole. The pieces are only found, not taken out.
+   */
+  wreck(box: Bounds, breakable: (structure: string) => boolean): Brick[] {
+    const gone = new Set<string>();
+    const touched = new Set<string>();
+    const fall = (ids: Iterable<string>) => {
+      const frontier: string[] = [];
+      const drop = (id: string) => {
+        if (gone.has(id) || !breakable(structureOf(id))) return;
+        gone.add(id);
+        touched.add(structureOf(id));
+        frontier.push(id);
+      };
+      for (const id of ids) drop(id);
+      while (frontier.length) {
+        const removed = this.bricks.get(frontier.pop()!)!;
+        for (const site of getConnectionSites(removed, 'top'))
+          for (const above of ownersOf(this.bottoms, siteKey(site)))
+            if (!gone.has(above) && !this.held(this.bricks.get(above)!, gone)) drop(above);
+        // Glass and doors hang in their frame, on no studs: they go with it.
+        const bounds = this.bounds.get(removed.id)!;
+        for (const other of this.near(bounds))
+          if (
+            !gone.has(other.id) &&
+            overlaps(this.bounds.get(other.id)!, bounds) &&
+            !this.held(other, gone)
+          )
+            drop(other.id);
+      }
+    };
+    fall(
+      this.near(box)
+        .filter(({ id }) => overlaps(this.bounds.get(id)!, box))
+        .map(({ id }) => id),
+    );
+    if (!gone.size) return [];
+    const standing = new Map<string, string[]>();
+    for (const id of this.bricks.keys()) {
+      const structure = structureOf(id);
+      if (!touched.has(structure)) continue;
+      const list = standing.get(structure);
+      if (list) list.push(id);
+      else standing.set(structure, [id]);
+    }
+    for (const [structure, ids] of standing) {
+      const foot = Math.min(...ids.map((id) => this.bounds.get(id)!.minY));
+      const area = (list: readonly string[]) =>
+        list.reduce((sum, id) => {
+          const { minX, maxX, minY, minZ, maxZ } = this.bounds.get(id)!;
+          return minY === foot ? sum + (maxX - minX) * (maxZ - minZ) : sum;
+        }, 0);
+      // The footing it had before anyone drove into it.
+      const whole = Math.max(this.footings.get(structure) ?? 0, area(ids));
+      this.footings.set(structure, whole);
+      if (area(ids.filter((id) => !gone.has(id))) < whole * FOOTING) fall(ids);
+    }
+    return [...gone].map((id) => this.bricks.get(id)!);
   }
 
   /**

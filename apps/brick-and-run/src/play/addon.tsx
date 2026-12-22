@@ -1,0 +1,808 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import type { Group, Mesh } from 'three';
+import { PLATE_HEIGHT } from '@brick-workshop/engine';
+import type { Brick } from '@brick-workshop/engine';
+import { voiceFor } from '@brick-workshop/audio/voice';
+import type { Hazard, WandererSpec } from '@brick-workshop/npc/wanderers';
+import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
+import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
+import { chime } from '@brick-workshop/game/chime.ts';
+import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
+import type { Addon, AddonHost, PeopleContext } from '@brick-workshop/game/extension.ts';
+import type { MapPin } from '@brick-workshop/game/Minimap.tsx';
+import { wanderRules } from '@brick-workshop/game/npcs.ts';
+import { brickamiColumn, inland } from '../world/column.ts';
+import { HUB, PAINT_SHOPS, SEPARATOR_YARD, middleOf } from '../world/map.ts';
+import { MAX_HEAT, SEPARATE_SECONDS, calm, cause, heatLevel, stepHeat } from './heat.ts';
+import type { Heat } from './heat.ts';
+import {
+  JOBS,
+  LOST_BRICKS,
+  advance,
+  begin,
+  giverId,
+  isCab,
+  jobById,
+  nextFare,
+  setsOffAlarm,
+} from './jobs.ts';
+import type { Fare, Job, Progress, Spot, Step } from './jobs.ts';
+import { Blasts, Fireworks, boom } from './Blasts.tsx';
+import { BLAST, Damage, knockDamage } from './damage.ts';
+import type { Place } from './damage.ts';
+import { Headlights } from './Headlights.tsx';
+import { Debris, Rubble } from './Debris.tsx';
+import { Fallen, TOPPLES, Toppled } from './Toppled.tsx';
+import { Pilots, SIGHT } from './pilots.ts';
+import type { PilotEvents } from './pilots.ts';
+import { StreetLights } from './StreetLights.tsx';
+
+/** What Brick & Run adds to the game: traffic, heat, jobs, cab fares, paint shops and lost bricks. */
+
+const LAYER = 3 * PLATE_HEIGHT;
+/** How near a Separator has to be to someone standing still, in studs: a car is easier to box in. */
+const CAUGHT = { driving: 19, walking: 10 } as const;
+const RESPRAY = 100;
+const LOST_BRICK_PAY = 25;
+const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
+
+/** The slowest a car knocks anything over, and anyone apart, in studs a second. */
+const RAM = 6.5;
+/** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
+const BREAKABLE =
+  /^(b|c|lamp|palm|hq|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+/** What people say from the floor. */
+const KNOCKED = [
+  '“I am fine! I was due a rebuild.”',
+  '“Has anyone seen my other arm? It is yellow.”',
+  '“That is the third time this week.”',
+  '“Watch it! I am a collectible!”',
+] as const;
+
+interface Kept {
+  studs: number;
+  done: string[];
+  found: number[];
+}
+
+const isKept = (value: unknown): value is Kept => {
+  const kept = value as Kept | null;
+  return (
+    typeof kept === 'object' &&
+    kept !== null &&
+    Number.isFinite(kept.studs) &&
+    Array.isArray(kept.done) &&
+    kept.done.every((id) => typeof id === 'string') &&
+    Array.isArray(kept.found) &&
+    kept.found.every(Number.isInteger)
+  );
+};
+
+/** What is being done: one of the city's jobs, or a cab fare. */
+interface Active {
+  job: Pick<Job, 'id' | 'name' | 'icon' | 'steps' | 'pay'>;
+  progress: Progress;
+}
+
+interface Card {
+  title: string;
+  text: string;
+  tone: 'good' | 'bad';
+}
+
+const fareJob = (fare: Fare): Active => {
+  const job = { id: 'fare', name: 'Snappy Cabs', icon: '🚕', steps: fare.steps, pay: fare.pay };
+  return { job, progress: begin(job) };
+};
+
+export function useRunAddon(host: AddonHost): Addon {
+  const { seed, frame, terrain, walk, probe, vehicles, driving, playing, saved, speak } = host;
+  const kept = isKept(saved) ? saved : null;
+  const [studs, setStuds] = useState(kept?.studs ?? 0);
+  const [done, setDone] = useState<ReadonlySet<string>>(() => new Set(kept?.done));
+  const [found, setFound] = useState<ReadonlySet<number>>(() => new Set(kept?.found));
+  const [active, setActive] = useState<Active | null>(null);
+  const [hud, setHud] = useState({
+    level: 0,
+    held: 0,
+    cooling: false,
+    left: null as number | null,
+    wear: 0,
+    burning: false,
+  });
+  const [card, setCard] = useState<Card | null>(null);
+  const [rubble] = useState(() => new Rubble());
+  const [fallenOver] = useState(() => new Fallen());
+  const [damage] = useState(() => new Damage());
+  const [fireworks] = useState(() => new Fireworks());
+  /** Blasts this moment, which knock people apart, and when each is spent. */
+  const [blasts] = useState(() => [] as { hazard: Hazard; until: number }[]);
+  /** Street lights knocked down, until the player has been away and they stand again. */
+  const [broken] = useState(() => new Map<string, Spot>());
+  const [positions] = useState(() => new Map<string, { x: number; y: number; z: number }>());
+  const [asked] = useState(() => new Map<string, number>());
+
+  /** The game's running state, ahead of React's: the scene steps it every frame. */
+  const live = useRef({
+    studs,
+    done,
+    found,
+    active,
+    heat: calm() as Heat,
+    fare: null as Fare | null,
+  });
+  const events = useRef({ onBump: (..._bump: Parameters<PilotEvents['onBump']>) => {} });
+  const [pilots] = useState(
+    () =>
+      new Pilots({
+        vehicles,
+        frame,
+        walk,
+        terrain,
+        events: {
+          onBump: (...bump) => events.current.onBump(...bump),
+          onFresh: ({ id }) => damage.mend(id),
+        },
+      }),
+  );
+
+  useEffect(() => {
+    pilots.attach();
+    return () => pilots.dispose();
+  }, [pilots]);
+
+  // Minifigures sink. A few studs out the sea politely hands them back, harder the further they go.
+  useEffect(() => {
+    walk.drift = (x, z) => {
+      const [wx, wz] = [x + frame / 2, frame / 2 - z];
+      const out = -inland(seed, wx, wz) - 5;
+      if (out <= 0 || brickamiColumn(seed, Math.floor(wx), Math.floor(wz)).biome !== 'sea')
+        return null;
+      // Back up the slope of the coast, whichever way that is from here.
+      const [dx, dz] = [
+        inland(seed, wx + 4, wz) - inland(seed, wx - 4, wz),
+        inland(seed, wx, wz + 4) - inland(seed, wx, wz - 4),
+      ];
+      const steep = Math.hypot(dx, dz);
+      const [tx, tz] = steep > 0.5 ? [dx, dz] : [HUB.x - wx, HUB.z - wz];
+      const length = Math.hypot(tx, tz) || 1;
+      const speed = Math.min(40, 6 * (out / 6) ** 2);
+      return [(tx / length) * speed, (-tz / length) * speed];
+    };
+    return () => {
+      walk.drift = null;
+    };
+  }, [walk, seed, frame]);
+
+  const earn = useCallback((amount: number) => {
+    live.current.studs = Math.max(0, live.current.studs + amount);
+    setStuds(live.current.studs);
+  }, []);
+  const show = useCallback((next: Card) => setCard(next), []);
+  useEffect(() => {
+    if (!card) return;
+    const timer = setTimeout(() => setCard(null), 4200);
+    return () => clearTimeout(timer);
+  }, [card]);
+  // In development, the console can stir things up: `brickAndRun.live.current.heat.points = 9`.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    Object.assign(window, {
+      brickAndRun: {
+        clock: host.clock,
+        live,
+        pilots,
+        vehicles,
+        probe,
+        damage,
+        talk: (id: string) => talkRef.current(id),
+      },
+    });
+  }, [pilots, vehicles, probe, damage, host.clock]);
+  const setJob = useCallback((next: Active | null) => {
+    live.current.active = next;
+    setActive(next);
+  }, []);
+  const trouble = useCallback((kind: Parameters<typeof cause>[1]) => {
+    const before = heatLevel(live.current.heat);
+    live.current.heat = cause(live.current.heat, kind);
+    if (heatLevel(live.current.heat) > before) chime('siren');
+  }, []);
+
+  /** Hurts a vehicle, and warns whoever is in it once it burns. */
+  const hurt = useCallback(
+    (vehicle: Vehicle, amount: number) => {
+      if (damage.hurt(vehicle.id, amount) && vehicle.driven)
+        show({
+          title: 'Get out!',
+          text: 'It is on fire, and your legs do not bend at the knee. Start now.',
+          tone: 'bad',
+        });
+    },
+    [damage, show],
+  );
+
+  useEffect(() => {
+    let quiet = 0;
+    events.current.onBump = (vehicle, at, closing, by, fault) => {
+      // Whoever does the ramming comes off a little better.
+      hurt(vehicle, knockDamage(closing));
+      hurt(by, knockDamage(closing) * 0.7);
+      const bits = [vehicle.paint ?? 71, 71, 47, 0, 36, vehicle.paint ?? 71, 72, 15];
+      const count = Math.min(bits.length, 2 + Math.floor(closing / 3));
+      rubble.burst({ ...at, y: vehicle.y }, bits.slice(0, count), { x: 0, z: 0 }, 0.6);
+      chime('clang');
+      const now = performance.now();
+      if (!fault || now < quiet) return;
+      quiet = now + 1200;
+      trouble(vehicle.beacon ? 'bumpSeparator' : 'bump');
+    };
+  }, [trouble, rubble, hurt]);
+
+  // Driving into things: what is hit flies off, and whatever it held up comes down after it.
+  const { smash, moveTo } = host;
+  /** Draws what was knocked down: lampposts and palms go over in one piece, walls go to pieces. */
+  const comeDown = useCallback(
+    (fallen: readonly Brick[], push: { x: number; z: number }, floor: number) => {
+      const whole = new Map<string, Brick[]>();
+      const loose: Brick[] = [];
+      for (const brick of fallen) {
+        const id = brick.id.split('-', 1)[0]!;
+        if (/^(lamp|tower|light)\d/.test(id)) broken.set(id, { x: brick.x, z: brick.z });
+        if (TOPPLES.test(id)) whole.set(id, [...(whole.get(id) ?? []), brick]);
+        else loose.push(brick);
+      }
+      for (const bricks of whole.values()) fallenOver.topple(bricks, push, floor);
+      rubble.scatter(loose, frame, push, floor);
+      return loose.length;
+    },
+    [broken, fallenOver, rubble, frame],
+  );
+  useEffect(() => {
+    let quiet = 0;
+    let sore = 0;
+    const onCrash = (vehicle: Vehicle, before: number) => {
+      const pace = Math.abs(before);
+      if (pace < RAM) return;
+      const spec = VEHICLES[vehicle.kind];
+      const ahead = forwardOf(vehicle.yaw);
+      const way = Math.sign(before);
+      const reach = spec.length / 2 + 1.2;
+      const at = toWorld(
+        { x: vehicle.x + ahead.x * way * reach, z: vehicle.z + ahead.z * way * reach },
+        frame,
+      );
+      const half = spec.width / 2 + 0.4;
+      const foot = vehicle.y / PLATE_HEIGHT;
+      const fallen = smash(
+        {
+          minX: at.x - half,
+          maxX: at.x + half,
+          minZ: at.z - half,
+          maxZ: at.z + half,
+          minY: foot + 0.5,
+          maxY: foot + spec.height / PLATE_HEIGHT,
+        },
+        (structure) => BREAKABLE.test(structure),
+      );
+      if (!fallen.length) {
+        // Something that does not give: the car takes all of it, once.
+        if (pace > 9 && performance.now() > sore) hurt(vehicle, knockDamage(pace));
+        sore = performance.now() + 500;
+        return;
+      }
+      const push = { x: ahead.x * before * 0.8, z: ahead.z * before * 0.8 };
+      const loose = comeDown(fallen, push, vehicle.y);
+      // Bricks slow a car down; they do not stop it.
+      vehicle.speed = before * 0.62;
+      hurt(vehicle, loose ? knockDamage(pace) * 0.6 : 0.03);
+      chime('clang');
+      const now = performance.now();
+      if (now < quiet) return;
+      quiet = now + 2500;
+      trouble('bump');
+      if (fallen.length > 250)
+        show({
+          title: 'Some disassembly required',
+          text: `${fallen.length} pieces, everywhere. Somebody will be up all night.`,
+          tone: 'bad',
+        });
+    };
+    for (const vehicle of vehicles) vehicle.onCrash = onCrash;
+    return () => {
+      for (const vehicle of vehicles) delete vehicle.onCrash;
+    };
+  }, [vehicles, frame, smash, comeDown, hurt, show, trouble]);
+
+  /** A vehicle goes up, and takes what it can with it. */
+  const loudUntil = useRef(0);
+  const explode = (vehicle: Vehicle, walker: Place) => {
+    const at = { x: vehicle.x, y: vehicle.y, z: vehicle.z };
+    const mine = vehicle.driven;
+    const away = Math.hypot(walker.x - at.x, walker.z - at.z);
+    const coat = vehicle.paint ?? 71;
+    const bits = Array.from({ length: 30 }, (_, i) => [coat, coat, 71, 0, 72, 47][i % 6]!);
+    // The player first, so that the car is nobody's when it goes.
+    if (mine || away < 8) {
+      const [dx, dz] = away > 0.5 ? [walker.x - at.x, walker.z - at.z] : [0, 0];
+      const out = away > 0.5 ? 7 / away : 0;
+      rubble.burst(walker, [14, 14, 14, 4, 4, 1, 1, 0], { x: dx * out, z: dz * out });
+      if (mine) moveTo(at.x, at.y + 0.3, at.z);
+      const bill = Math.round(live.current.studs * 0.05);
+      earn(-bill);
+      show({
+        title: 'Some reassembly required',
+        text: `You found all your pieces. Replacing the hat cost ${bill} studs.`,
+        tone: 'bad',
+      });
+    }
+    pilots.wreck(vehicle);
+    pilots.blast(at, BLAST);
+    damage.blast(
+      at,
+      vehicles.filter((other) => other !== vehicle && other.settled && !other.rail),
+    );
+    fireworks.explode(at);
+    rubble.burst(at, bits, { x: 0, z: 0 }, 0.9);
+    boom(away);
+    blasts.push({
+      hazard: { ...at, radius: 11, velocityX: 0, velocityZ: 0 },
+      until: performance.now() + 150,
+    });
+    const centre = toWorld(at, frame);
+    const foot = at.y / PLATE_HEIGHT;
+    const fallen = smash(
+      {
+        minX: centre.x - 6,
+        maxX: centre.x + 6,
+        minZ: centre.z - 6,
+        maxZ: centre.z + 6,
+        minY: foot + 0.5,
+        maxY: foot + 14,
+      },
+      (structure) => BREAKABLE.test(structure),
+    );
+    if (fallen.length) comeDown(fallen, { x: 0, z: 0 }, at.y);
+    // A chain of them is one offence.
+    if (performance.now() < loudUntil.current) return;
+    loudUntil.current = performance.now() + 2500;
+    trouble('bumpSeparator');
+  };
+
+  const hazards = useCallback((): readonly Hazard[] => {
+    const now = performance.now();
+    while (blasts.length && blasts[0]!.until < now) blasts.shift();
+    const felt = blasts.map(({ hazard }) => hazard);
+    const vehicle = vehicles.find(({ driven }) => driven);
+    if (!vehicle || Math.abs(vehicle.speed) < RAM) return felt;
+    const { length, width } = VEHICLES[vehicle.kind];
+    const ahead = forwardOf(vehicle.yaw);
+    const nose = (length / 2 - width / 3) * Math.sign(vehicle.speed);
+    return [
+      ...felt,
+      {
+        x: vehicle.x + ahead.x * nose,
+        y: vehicle.y,
+        z: vehicle.z + ahead.z * nose,
+        radius: width / 2 + 0.6,
+        velocityX: ahead.x * vehicle.speed,
+        velocityZ: ahead.z * vehicle.speed,
+      },
+    ];
+  }, [vehicles, blasts]);
+  /** People come apart, complain, and put themselves back together. */
+  const onKnocked = useCallback(
+    (_id: string, at: { x: number; y: number; z: number }, by: Hazard) => {
+      const push = { x: by.velocityX * 0.7, z: by.velocityZ * 0.7 };
+      rubble.burst(at, [14, 14, 14, 4, 4, 1, 1, 70], push);
+      chime('place');
+      // A blast speaks for itself.
+      if (!by.velocityX && !by.velocityZ) return;
+      trouble('bump');
+      const line = KNOCKED[Math.floor(Math.random() * KNOCKED.length)]!;
+      show({ title: 'Oops', text: line, tone: 'bad' });
+    },
+    [rubble, trouble, show],
+  );
+
+  // Borrowing a car somebody was using is trouble; a cab comes with its passengers.
+  const wasDriving = useRef(driving);
+  useEffect(() => {
+    if (wasDriving.current === driving) return;
+    wasDriving.current = driving;
+    const vehicle = vehicles.find(({ id }) => id === driving) ?? null;
+    const state = live.current;
+    if (vehicle?.occupied) {
+      vehicle.occupied = false;
+      trouble(vehicle.beacon ? 'job' : 'borrow');
+      show({
+        title: vehicle.beacon ? 'You borrowed a patrol car' : 'Borrowed!',
+        text: vehicle.beacon
+          ? 'The Separators would like it back. And you, in several pieces.'
+          : '“Hey! I was clutching that!”',
+        tone: 'bad',
+      });
+    }
+    if (isCab(vehicle) && !state.active) {
+      const walker = probe.current?.walker;
+      if (walker) {
+        state.fare = nextFare(toWorld(walker, frame), Math.random);
+        setJob(fareJob(state.fare));
+      }
+    } else if (!isCab(vehicle) && state.active?.job.id === 'fare') setJob(null);
+  }, [driving, vehicles, frame, probe, setJob, show, trouble]);
+
+  const step = (delta: number) => {
+    const walker = probe.current?.walker;
+    if (!walker || !playing) return;
+    const state = live.current;
+    const vehicle = vehicles.find(({ id }) => id === driving) ?? null;
+    const speed = vehicle?.speed ?? 0;
+    pilots.watch({ x: walker.x, y: walker.y, z: walker.z, speed, vehicle });
+    const at = toWorld(walker, frame);
+    for (const id of damage.step(delta)) {
+      const due = vehicles.find((each) => each.id === id);
+      if (due?.settled) explode(due, walker);
+    }
+
+    const [closest] = pilots.separators();
+    const near = closest?.distance ?? Infinity;
+    const result = stepHeat(state.heat, delta, {
+      seen: near < SIGHT,
+      caught: near < (vehicle ? CAUGHT.driving : CAUGHT.walking) && Math.abs(speed) < 2.5,
+    });
+    state.heat = result.heat;
+    if (result.separated) {
+      const fine = Math.round(state.studs * 0.1);
+      earn(-fine);
+      setJob(null);
+      pilots.callOff();
+      const yard = middleOf(SEPARATOR_YARD);
+      host.moveTo(yard.x - frame / 2, 4 * LAYER + 0.5, frame / 2 - yard.z);
+      chime('clang');
+      show({
+        title: 'Separated!',
+        text: `They put you back together, mostly. That is ${fine} studs for parts.`,
+        tone: 'bad',
+      });
+    }
+    pilots.wanted = heatLevel(state.heat);
+    for (const [id, spot] of broken)
+      if (Math.hypot(spot.x - at.x, spot.z - at.z) > 200) broken.delete(id);
+
+    const job = state.active;
+    if (job && !result.separated) {
+      const next = advance(
+        job.job,
+        job.progress,
+        { ...at, driving: vehicle !== null, heat: pilots.wanted },
+        delta,
+      );
+      if (next.outcome === 'going') job.progress = next.progress;
+      else if (next.outcome === 'step') {
+        if (setsOffAlarm(job.job.id, job.progress.step)) trouble('job');
+        setJob({ ...job, progress: next.progress });
+        chime('pick');
+        if (job.job.id === 'fare' && state.fare)
+          show({ title: 'Passenger aboard', text: `“${state.fare.line}”`, tone: 'good' });
+      } else if (next.outcome === 'late') {
+        setJob(null);
+        chime('place');
+        show({ title: 'Too slow!', text: 'Somebody rebuilt it without you.', tone: 'bad' });
+      } else finish(job, at);
+    }
+
+    // Paint shops: roll in, stop, come out another colour.
+    if (vehicle && Math.abs(speed) < 2 && (vehicle.kind === 'car' || vehicle.kind === 'racecar'))
+      for (const { square } of PAINT_SHOPS) {
+        const inside = at.x > square.x0 && at.x < square.x1 && at.z > square.z0 && at.z < square.z1;
+        if (!inside || resprayed.current === vehicle.id) continue;
+        if (!heatLevel(state.heat) && damage.level(vehicle.id) < 0.1) continue;
+        if (near < 22 || state.studs < RESPRAY) continue;
+        resprayed.current = vehicle.id;
+        const others = PAINTS.filter((paint) => paint !== vehicle.paint);
+        vehicle.paint = others[Math.floor(Math.random() * others.length)]!;
+        earn(-RESPRAY);
+        damage.mend(vehicle.id);
+        state.heat = calm();
+        pilots.callOff();
+        chime('all');
+        show({
+          title: "Spray It Don't Say It",
+          text: `New colour, dents clicked out. ${RESPRAY} studs, no questions.`,
+          tone: 'good',
+        });
+      }
+    if (Math.abs(speed) > 5) resprayed.current = null;
+
+    if (!vehicle)
+      LOST_BRICKS.forEach((spot, index) => {
+        if (state.found.has(index) || Math.hypot(spot.x - at.x, spot.z - at.z) > 1.6) return;
+        state.found = new Set(state.found).add(index);
+        setFound(state.found);
+        earn(LOST_BRICK_PAY);
+        chime('pick');
+        show({
+          title: 'OUCH!',
+          text: `You found a lost brick with your foot. ${state.found.size} of ${LOST_BRICKS.length}.`,
+          tone: 'good',
+        });
+      });
+
+    const next = {
+      level: heatLevel(state.heat),
+      held: Math.round((state.heat.held / SEPARATE_SECONDS) * 10) / 10,
+      cooling: heatLevel(state.heat) > 0 && state.heat.hidden > 1,
+      left: state.active?.progress.left == null ? null : Math.ceil(state.active.progress.left),
+      wear: vehicle ? Math.round(damage.level(vehicle.id) * 20) / 20 : 0,
+      burning: vehicle ? damage.burning(vehicle.id) : false,
+    };
+    setHud((now) =>
+      now.level === next.level &&
+      now.held === next.held &&
+      now.cooling === next.cooling &&
+      now.left === next.left &&
+      now.wear === next.wear &&
+      now.burning === next.burning
+        ? now
+        : next,
+    );
+  };
+  const resprayed = useRef<string | null>(null);
+
+  const finish = (current: Active, at: Spot) => {
+    earn(current.job.pay);
+    chime('done');
+    if (current.job.id === 'fare') {
+      show({
+        title: `Fare paid: ${current.job.pay} studs`,
+        text: 'Five studs out of five.',
+        tone: 'good',
+      });
+      const fare = nextFare(at, Math.random);
+      live.current.fare = fare;
+      return setJob(fareJob(fare));
+    }
+    const job = jobById(current.job.id)!;
+    live.current.done = new Set(live.current.done).add(job.id);
+    setDone(live.current.done);
+    setJob(null);
+    show({
+      title: `${job.name}: ${job.pay} studs`,
+      text: `${job.giver.name}: ${job.thanks}`,
+      tone: 'good',
+    });
+  };
+
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  });
+  const onFrame = useCallback((delta: number) => stepRef.current(delta), []);
+
+  const talkTo = (id: string) => {
+    const job = JOBS.find((each) => giverId(each) === id);
+    if (!job) return;
+    const { giver } = job;
+    const voice = voiceFor(job.id.length * 977 + job.pay, giver.voice);
+    const say = (text: string) => speak(id, giver.name, text, voice);
+    const state = live.current;
+    if (state.active?.job.id === job.id)
+      return say(`${job.steps[state.active.progress.step]!.text}. Off you pop.`);
+    if (state.active) return say('You look busy. Come back when you are done.');
+    if (state.done.has(job.id)) return say(job.thanks);
+    const count = asked.get(id) ?? 0;
+    say(job.ask[count]!);
+    if (count + 1 < job.ask.length) return void asked.set(id, count + 1);
+    asked.set(id, 0);
+    chime('start');
+    setJob({ job, progress: begin(job) });
+  };
+
+  const talkRef = useRef(talkTo);
+  useEffect(() => {
+    talkRef.current = talkTo;
+  });
+
+  const goal = active ? active.job.steps[active.progress.step]! : null;
+  const pins = useMemo<MapPin[]>(
+    () => [
+      ...JOBS.filter((job) => !done.has(job.id) && job.id !== active?.job.id).map((job) => ({
+        x: job.giver.x,
+        z: job.giver.z,
+        icon: job.icon,
+        name: job.giver.name,
+      })),
+      ...(goal && active ? [{ x: goal.x, z: goal.z, icon: '📍', target: true }] : []),
+    ],
+    [done, active, goal],
+  );
+  const people = useMemo(
+    () => ({ positions, specs: giverSpecs, hazards, onKnocked }),
+    [positions, hazards, onKnocked],
+  );
+
+  return {
+    scene: (
+      <>
+        <RunScene onFrame={onFrame} frame={frame} goal={goal} found={found} />
+        <Debris rubble={rubble} />
+        <Toppled fallen={fallenOver} frame={frame} />
+        <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
+        <Headlights vehicles={vehicles} clock={host.clock} />
+        <StreetLights seed={seed} frame={frame} clock={host.clock} probe={probe} broken={broken} />
+      </>
+    ),
+    overlay: playing && (
+      <>
+        {active && goal && (
+          <JobCard
+            icon={active.job.icon}
+            name={active.job.name}
+            step={goal}
+            left={hud.left}
+            heat={hud.level}
+          />
+        )}
+        {hud.level > 0 && (
+          <div className={hud.cooling ? 'heat cooling' : 'heat'} role="status">
+            <span aria-label={`Heat ${hud.level} of ${MAX_HEAT}`}>
+              {Array.from({ length: MAX_HEAT }, (_, i) => (
+                <i key={i} className={i < hud.level ? 'on' : undefined} />
+              ))}
+            </span>
+            <strong>
+              {hud.held > 0
+                ? 'Move! They are pulling!'
+                : hud.cooling
+                  ? 'Lying low…'
+                  : 'Separators!'}
+            </strong>
+            {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
+          </div>
+        )}
+        {hud.wear > 0 && (
+          <div className={hud.burning ? 'grip burning' : 'grip'} role="status">
+            <strong>{hud.burning ? 'Get out!' : 'Clutch power'}</strong>
+            <span>
+              <i style={{ width: `${(1 - hud.wear) * 100}%` }} />
+            </span>
+          </div>
+        )}
+        {card && (
+          <div className={`run-card ${card.tone}`} role="status">
+            <strong>{card.title}</strong>
+            <span>{card.text}</span>
+          </div>
+        )}
+      </>
+    ),
+    status: (
+      <span className="studs">
+        {studs.toLocaleString()} studs · {done.size} of {JOBS.length} jobs · {found.size} of{' '}
+        {LOST_BRICKS.length} lost bricks
+      </span>
+    ),
+    pins,
+    people,
+    save: () =>
+      ({
+        studs: live.current.studs,
+        done: [...live.current.done],
+        found: [...live.current.found],
+      }) satisfies Kept,
+    owns: (id) => id.startsWith('job:'),
+    talkTo,
+    nameOf: (id) => JOBS.find((job) => giverId(job) === id)?.giver.name ?? null,
+    action: () => null,
+    changeHat: () => false,
+  };
+}
+
+const toWorld = (at: Spot, frame: number): Spot => ({ x: at.x + frame / 2, z: frame / 2 - at.z });
+
+/** Whoever has a job to give, standing where they wait. */
+function giverSpecs({ terrain, buildArea, keys, isLoaded }: PeopleContext): WandererSpec[] {
+  const { canWalk } = wanderRules(terrain, buildArea, isLoaded);
+  return JOBS.filter(({ giver }) =>
+    keys.has(chunkKey(Math.floor(giver.x / CHUNK), Math.floor(giver.z / CHUNK))),
+  ).map((job) => ({
+    id: giverId(job),
+    x: job.giver.x - buildArea / 2,
+    z: buildArea / 2 - job.giver.z,
+    y: terrain.column(Math.floor(job.giver.x), Math.floor(job.giver.z)).height * LAYER - LAYER / 2,
+    look: { kind: 'minifig', outfit: job.giver.outfit },
+    seed: job.pay,
+    temper: 'friendly',
+    pace: 0.25,
+    rules: { leash: 1.5, canWalk },
+  }));
+}
+
+/** Steps the game each frame, and draws where to go and the bricks still lost. */
+function RunScene({
+  onFrame,
+  frame,
+  goal,
+  found,
+}: {
+  onFrame: (delta: number) => void;
+  frame: number;
+  goal: Step | null;
+  found: ReadonlySet<number>;
+}) {
+  const { invalidate } = useThree();
+  const beacon = useRef<Mesh>(null);
+  const bricks = useRef<Group>(null);
+  // Before the vehicles move, so they go by where the player is now.
+  useFrame(({ clock }, delta) => {
+    onFrame(Math.min(delta, 0.1));
+    const time = clock.elapsedTime;
+    if (beacon.current) beacon.current.rotation.y = time;
+    if (bricks.current) for (const brick of bricks.current.children) brick.rotation.y = time * 1.4;
+    invalidate();
+  }, -1);
+  const place = ({ x, z }: Spot) => [x - frame / 2, 4 * LAYER, frame / 2 - z] as const;
+  return (
+    <>
+      {goal && (
+        <mesh ref={beacon} position={place(goal)} raycast={() => null}>
+          <cylinderGeometry args={[5, 5, 60, 8, 1, true]} />
+          <meshBasicMaterial
+            color="#ff8a5c"
+            transparent
+            opacity={0.28}
+            depthWrite={false}
+            side={2}
+          />
+        </mesh>
+      )}
+      <group ref={bricks}>
+        {LOST_BRICKS.map((spot, index) => {
+          if (found.has(index)) return null;
+          const [x, y, z] = place(spot);
+          return (
+            <group key={index} position={[x, y + 0.3, z]}>
+              <mesh raycast={() => null}>
+                <boxGeometry args={[1.6, 0.96, 0.8]} />
+                <meshStandardMaterial color="#e8402a" emissive="#7a1408" />
+              </mesh>
+              {[-0.4, 0.4].map((stud) => (
+                <mesh key={stud} position={[stud, 0.56, 0]} raycast={() => null}>
+                  <cylinderGeometry args={[0.24, 0.24, 0.16, 12]} />
+                  <meshStandardMaterial color="#e8402a" emissive="#7a1408" />
+                </mesh>
+              ))}
+            </group>
+          );
+        })}
+      </group>
+    </>
+  );
+}
+
+function JobCard({
+  icon,
+  name,
+  step,
+  left,
+  heat,
+}: {
+  icon: string;
+  name: string;
+  step: Step;
+  left: number | null;
+  heat: number;
+}) {
+  return (
+    <div className="job-card" role="status">
+      <span aria-hidden>{icon}</span>
+      <div>
+        <small>{name}</small>
+        <strong>{step.clean && heat > 0 ? 'Shake off the Separators first' : step.text}</strong>
+      </div>
+      {left !== null && <time className={left <= 10 ? 'late' : undefined}>{left}</time>}
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import { Group, Matrix4 } from 'three';
 import { coloredLDrawModel } from '@brick-workshop/render/ldraw';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import { buildMinifig } from '@brick-workshop/walk/minifig';
+import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { Bogie, Placement, Rider, VehicleModel } from './models';
 import { carPoses } from './rail';
 import type { CarPose } from './rail';
@@ -14,10 +15,14 @@ export interface VehicleRig {
   moving: { steer: Group; spin: Group; model: VehicleModel['moving'][number] }[];
   /** The driver, shown while someone drives. */
   driver: Driver | null;
+  /** Whoever drives it when the player does not. */
+  occupant: Driver | null;
   /** A train's cars behind the locomotive, each in the scene's own frame (see `poseVehicle`). */
   trailers: Group[];
   /** The locomotive's two bogies, rear first, each swivelling on its pivot under the body. */
   bogies: Group[];
+  /** The lights of a patrol car, left and right. */
+  beacons: Group[];
 }
 
 interface Driver {
@@ -63,11 +68,21 @@ function buildBogie(models: Record<string, Group>, bogie: Bogie) {
  * the root, turned upright (see `LDRAW_SCALE`) and round, so its front faces the scene's -z like
  * the walker's yaw 0.
  */
-export function buildVehicle(model: VehicleModel, models: Record<string, Group>): VehicleRig {
+export function buildVehicle(
+  model: VehicleModel,
+  models: Record<string, Group>,
+  outfit?: MinifigOutfit,
+): VehicleRig {
   const ldraw = new Group();
   ldraw.scale.set(...LDRAW_SCALE);
   ldraw.rotation.y = Math.PI;
   for (const placement of model.body) ldraw.add(place(models, placement));
+  const beacons = (model.beacons ?? []).map((placement) => {
+    const light = new Group();
+    light.add(place(models, placement));
+    ldraw.add(light);
+    return light;
+  });
   const moving = model.moving.map((entry) => {
     const steer = new Group();
     steer.position.set(...entry.pivot);
@@ -77,14 +92,15 @@ export function buildVehicle(model: VehicleModel, models: Record<string, Group>)
     ldraw.add(steer);
     return { steer, spin, model: entry };
   });
-  let driver: Driver | null = null;
-  if (models['973']) {
-    const figure = buildMinifig(models);
+  const seated = (wears?: MinifigOutfit): Driver => {
+    const figure = buildMinifig(models, wears);
     figure.body.position.set(...model.rider.seat);
     figure.body.visible = false;
     ldraw.add(figure.body);
-    driver = { ...figure, rider: model.rider };
-  }
+    return { ...figure, rider: model.rider };
+  };
+  const driver = models['973'] ? seated() : null;
+  const occupant = models['973'] && outfit ? seated(outfit) : null;
   const root = new Group();
   root.add(ldraw);
   root.visible = false;
@@ -108,7 +124,7 @@ export function buildVehicle(model: VehicleModel, models: Record<string, Group>)
     group.traverse((object) => {
       object.castShadow = true;
     });
-  return { root, moving, driver, trailers, bogies };
+  return { root, moving, driver, occupant, trailers, bogies, beacons };
 }
 
 /**
@@ -164,10 +180,24 @@ export function poseVehicle(rig: VehicleRig, vehicle: Vehicle, y: number, showDr
       model.axis === 'z' ? angle : 0,
     );
   }
-  const driver = rig.driver;
-  if (!driver) return;
-  driver.body.visible = showDriver;
-  if (!showDriver) return;
+  // A patrol car's lights flash by turns.
+  if (vehicle.beacon) {
+    const phase = Math.floor(performance.now() / 180) % 2;
+    rig.beacons.forEach((light, index) => {
+      light.visible = !vehicle.siren || index % 2 === phase;
+    });
+  }
+  const others = Boolean(vehicle.occupied && !vehicle.driven);
+  if (rig.occupant) {
+    rig.occupant.body.visible = others;
+    if (others) poseDriver(rig.occupant, vehicle);
+  }
+  if (!rig.driver) return;
+  rig.driver.body.visible = showDriver;
+  if (showDriver) poseDriver(rig.driver, vehicle);
+}
+
+function poseDriver(driver: Driver, vehicle: Vehicle) {
   // A negative turn about x swings a limb forward; LDraw's left arm is at +x.
   const { lean, legs, arms, armsOut = 0, pedal = 0 } = driver.rider;
   // Pedalling: the legs go round with the wheels, half a turn apart.

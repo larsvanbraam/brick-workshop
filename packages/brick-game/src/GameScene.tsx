@@ -804,6 +804,8 @@ function People({
       player={player}
       talk={talk}
       positions={people?.positions}
+      hazards={people?.hazards}
+      onKnocked={people?.onKnocked}
     />
   );
 }

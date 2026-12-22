@@ -52,9 +52,10 @@ Saves live in the browser under each game's own prefix, so games never read each
 
 ### Add-ons
 
-`useAddon` is called each render with an `AddonHost` (the terrain, the walker, the language, a way to
-make someone speak) and returns an `Addon`: what to draw in the scene and over the screen, a line for the
-status bar, pins for the map, the people it brings, what to keep in the save game, and how the talk and
+`useAddon` is called each render with an `AddonHost` (the terrain, the walker, the vehicles, which it may
+give a `pilot`, the language, a way to make someone speak, and `smash`, which knocks pieces out of the
+world with whatever they held up) and returns an `Addon`: what to draw in the scene and over the screen, a line for the
+status bar, pins for the map, the people it brings (and what knocks them to pieces), what to keep in the save game, and how the talk and
 hat keys act. Brick Island's jobs, hats, tide and sharks are one (see
 [its add-on](../../apps/brick-island/src/jobs/addon.tsx)). A game without one gets nothing extra.
 

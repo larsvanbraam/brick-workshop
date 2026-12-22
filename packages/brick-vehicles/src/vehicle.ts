@@ -1,3 +1,4 @@
+import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { WalkBox, WalkWorld } from '@brick-workshop/walk/walk';
 import { carPoses, stepRail } from './rail';
 import type { RailPath, RailSpec, RailTrain } from './rail';
@@ -251,6 +252,25 @@ export interface Vehicle {
   driven: boolean;
   /** A train's rails and where it is on them; its position and heading follow from it. */
   rail?: { path: RailPath; spec: RailSpec; train: RailTrain };
+  /** An LDraw colour for the bodywork, in place of the model's own. */
+  paint?: number;
+  /** How much quicker than its kind it is, on wheels: top speed, acceleration and brakes. */
+  pace?: number;
+  /** Not kept in a save game, unless the player is in it: passing traffic. */
+  transient?: boolean;
+  /** Told when the player drives it into something, with the speed it had, in studs a second. */
+  onCrash?: (vehicle: Vehicle, before: number) => void;
+  /** Someone else at the wheel, drawn while the vehicle drives itself, and what they wear. */
+  occupant?: MinifigOutfit;
+  occupied?: boolean;
+  /** Blue lights on the windscreen, flashing while `siren` is set: a patrol car. */
+  beacon?: boolean;
+  siren?: boolean;
+  /**
+   * Moves the vehicle while nobody drives it: traffic and patrol cars. It sets the vehicle's place
+   * itself and `settled` to show or hide it; without one an empty vehicle rolls to a stop.
+   */
+  pilot?: (vehicle: Vehicle, delta: number) => void;
   /**
    * Whether it has found the ground under its spawn: a vehicle waits, hidden, until the world
    * round it has loaded.
@@ -277,6 +297,27 @@ const SUBSTEP = 0.25;
 const EPSILON = 1e-3;
 /** How far under the body a wheel looks for ground before the vehicle falls instead. */
 const PROBE = 0.08;
+
+const paced = new Map<string, VehicleSpec>();
+
+/** A vehicle's own spec: its kind's, quicker if it has a `pace`. */
+export function specOf({ kind, pace = 1 }: Pick<Vehicle, 'kind' | 'pace'>): VehicleSpec {
+  const spec = VEHICLES[kind];
+  if (pace === 1 || spec.handling !== 'ground') return spec;
+  const key = `${kind}:${pace}`;
+  let own = paced.get(key);
+  if (!own) {
+    own = {
+      ...spec,
+      maxSpeed: spec.maxSpeed * pace,
+      reverseSpeed: spec.reverseSpeed * pace,
+      acceleration: spec.acceleration * pace,
+      braking: spec.braking * pace,
+    };
+    paced.set(key, own);
+  }
+  return own;
+}
 
 /** A vehicle parked at a spot, waiting for the ground under it to load. */
 export function parkVehicle(
@@ -977,7 +1018,7 @@ function stepAirplane(
 export function stepVehicle(world: WalkWorld, vehicle: Vehicle, input: DriveInput, delta: number) {
   if (!settleVehicle(world, vehicle)) return false;
   const dt = Math.min(delta, 1 / 20);
-  const spec = VEHICLES[vehicle.kind];
+  const spec = specOf(vehicle);
   if (vehicle.rail) {
     const { path, spec: rail, train } = vehicle.rail;
     train.driven = vehicle.driven;
@@ -986,7 +1027,8 @@ export function stepVehicle(world: WalkWorld, vehicle: Vehicle, input: DriveInpu
     vehicle.engine = approach(vehicle.engine, vehicle.driven ? 1 : 0, dt / 0.6);
     return hit;
   }
-  const given = vehicle.driven ? input : IDLE;
+  // Someone at the controls: the player, or a pilot of its own.
+  const given = vehicle.driven || vehicle.pilot ? input : IDLE;
   let hit: boolean;
   if (spec.handling === 'helicopter') hit = stepHelicopter(world, spec, vehicle, given, dt);
   else if (spec.handling === 'airplane') hit = stepAirplane(world, spec, vehicle, given, dt);

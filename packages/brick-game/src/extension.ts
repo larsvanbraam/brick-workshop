@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react';
+import type { Brick } from '@brick-workshop/engine';
 import type { VoiceTraits } from '@brick-workshop/audio/voice';
-import type { WandererSpec } from '@brick-workshop/npc/wanderers';
+import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
+import type { Hazard, WandererSpec } from '@brick-workshop/npc/wanderers';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import type { Locale } from './locale.ts';
+import type { DayClock } from './sky.ts';
 import type { MapPin } from './Minimap.tsx';
 import type { Terrain } from './world/terrain.ts';
 
@@ -25,6 +28,23 @@ export interface AddonHost {
   walk: WalkWorld;
   /** Filled with the live walker and its look. */
   probe: { current: WalkProbe | null };
+  /** The time of day. */
+  clock: DayClock;
+  /** The game's vehicles, live. An add-on may give one a `pilot` that drives it. */
+  vehicles: readonly Vehicle[];
+  /** The vehicle the player drives, by ID. */
+  driving: string | null;
+  /** Puts the player down on foot somewhere, out of whatever they drive, in scene units. */
+  moveTo: (x: number, y: number, z: number) => void;
+  /**
+   * Knocks pieces out of the world inside a box, in world studs and plates, with all that then
+   * falls: only of structures `breakable` allows, by the start of their pieces' IDs. Gives back
+   * the pieces. They are there again when the chunk next loads.
+   */
+  smash: (
+    box: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number },
+    breakable: (structure: string) => boolean,
+  ) => readonly Brick[];
   playing: boolean;
   locale: Locale;
   /** What the add-on kept in the save game being resumed (see `Addon.save`), if any. */
@@ -63,6 +83,9 @@ export interface Addon {
   people?: {
     positions: Map<string, { x: number; y: number; z: number }>;
     specs: (context: PeopleContext) => WandererSpec[];
+    /** What knocks people to pieces this frame, and what then happens (see `Wanderers`). */
+    hazards?: () => readonly Hazard[];
+    onKnocked?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
   };
   /** What to keep in the save game. */
   save: () => unknown;

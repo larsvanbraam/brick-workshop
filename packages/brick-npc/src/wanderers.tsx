@@ -50,6 +50,19 @@ export interface WandererSpec {
   call?: AnimalCall;
 }
 
+/** Something that knocks people to pieces: a car at speed, in scene units. */
+export interface Hazard {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  velocityX: number;
+  velocityZ: number;
+}
+
+/** Seconds someone knocked to pieces needs to put themselves back together. */
+const REBUILD = 3.5;
+
 /** Further than this from the player, in studs, they stand still and are not drawn. */
 const ACTIVE_RANGE = 90;
 
@@ -62,6 +75,8 @@ interface Person {
   talks: boolean;
   pet: boolean;
   call?: AnimalCall;
+  /** Seconds left in pieces after a knock. */
+  apart: number;
 }
 
 /** How long someone keeps facing the player after a line, in seconds. */
@@ -92,6 +107,8 @@ export function Wanderers({
   player,
   talk,
   positions,
+  hazards,
+  onKnocked,
 }: {
   world: WalkWorld;
   specs: readonly WandererSpec[];
@@ -102,6 +119,9 @@ export function Wanderers({
   talk?: TalkLink;
   /** Filled each frame with where everyone about stands, in scene units, by ID. */
   positions?: Map<string, { x: number; y: number; z: number }>;
+  /** What knocks people to pieces, asked each frame. They put themselves back together. */
+  hazards?: () => readonly Hazard[];
+  onKnocked?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
 }) {
   const { camera, size, invalidate } = useThree();
   const [head] = useState(() => new Vector3());
@@ -165,6 +185,7 @@ export function Wanderers({
         talks: spec.talks ?? (look.kind === 'minifig' || spec.pet !== undefined),
         pet: spec.pet !== undefined,
         call: spec.call,
+        apart: 0,
       });
       if (spec.pet !== undefined) talk?.pets.set(spec.id, spec.pet);
     }
@@ -184,6 +205,7 @@ export function Wanderers({
     let nearby: string | null = null;
     let nearest = TALK_RANGE;
     let speaking = false;
+    const dangers = hazards?.() ?? [];
     for (const [id, person] of people) {
       const { npc } = person;
       const { walker } = npc;
@@ -192,6 +214,24 @@ export function Wanderers({
       const active = !at || distance < ACTIVE_RANGE;
       root.visible = active;
       if (!active) continue;
+      if (person.apart > 0) {
+        person.apart -= delta;
+        root.visible = person.apart <= 0;
+        if (!root.visible) continue;
+      }
+      const danger =
+        person.rig.kind === 'minifig' &&
+        dangers.find(
+          (each) =>
+            Math.hypot(each.x - walker.x, each.z - walker.z) < each.radius &&
+            Math.abs(each.y - walker.y) < MINIFIG.height,
+        );
+      if (danger) {
+        person.apart = REBUILD;
+        root.visible = false;
+        onKnocked?.(id, { x: walker.x, y: walker.y, z: walker.z }, danger);
+        continue;
+      }
       const speaker = talk?.speaker === id;
       if (speaker && talk?.petMood === 'hate' && person.pet) npc.startled = 2.5;
       else if (speaker) npc.talking = LINGER;

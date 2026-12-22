@@ -1,6 +1,6 @@
 import { getWorldBounds } from '@brick-workshop/engine';
 import type { Rotation } from '@brick-workshop/engine';
-import type { Piece } from './houses.ts';
+import type { Piece } from '@brick-workshop/game/world/houses.ts';
 
 /**
  * Harbour Town's fire station and police station, laid brick by brick facing +z like the houses:

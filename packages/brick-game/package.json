@@ -60,6 +60,10 @@
       "types": "./src/npcs.ts",
       "import": "./src/npcs.ts"
     },
+    "./sky.ts": {
+      "types": "./src/sky.ts",
+      "import": "./src/sky.ts"
+    },
     "./title.css": "./src/title.css",
     "./world/far.ts": {
       "types": "./src/world/far.ts",
@@ -68,6 +72,10 @@
     "./world/generate.ts": {
       "types": "./src/world/generate.ts",
       "import": "./src/world/generate.ts"
+    },
+    "./world/houses.ts": {
+      "types": "./src/world/houses.ts",
+      "import": "./src/world/houses.ts"
     },
     "./world/noise-world.ts": {
       "types": "./src/world/noise-world.ts",

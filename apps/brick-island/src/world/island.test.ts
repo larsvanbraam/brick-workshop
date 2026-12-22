@@ -10,7 +10,7 @@ import { CHUNK } from '@brick-workshop/game/chunks.ts';
 import { farChunk } from '@brick-workshop/game/world/far.ts';
 import { islandColumn } from './column.ts';
 import { buildFireStation, buildPoliceStation } from './civic.ts';
-import { buildHouse, turnPieces } from './houses.ts';
+import { buildHouse, turnPieces } from '@brick-workshop/game/world/houses.ts';
 import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
 import { ROADS, VEHICLE_SPAWNS } from './map.ts';
 import { islandStructures } from './structures.ts';

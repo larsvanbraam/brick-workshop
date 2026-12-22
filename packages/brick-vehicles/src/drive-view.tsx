@@ -10,7 +10,7 @@ import { LOOK_RATE, readGamepads } from '@brick-workshop/walk/walk-gamepad';
 import type { WalkCamera, WalkProbe } from '@brick-workshop/walk/walk-view';
 import { DriveSounds } from './drive-sounds';
 import { Smoke } from './smoke';
-import { MODELS, modelParts } from './models';
+import { MODELS, dressed, modelParts } from './models';
 import { buildVehicle, poseVehicle } from './vehicle-model';
 import type { VehicleRig } from './vehicle-model';
 import {
@@ -22,6 +22,7 @@ import {
   forwardOf,
   parkedBoxes,
   settleVehicle,
+  specOf,
   stepVehicle,
 } from './vehicle';
 import type { DriveInput, Vehicle, VehicleKind } from './vehicle';
@@ -43,6 +44,9 @@ const DRIVING = new Set(Object.values(KEYS).flat());
 const ENTER = 'KeyE';
 /** The standard gamepad's X button (square on a PlayStation pad): gets in and out. */
 const PAD_X = 2;
+
+/** Vehicles that drive themselves are solid within this many studs of the walker. */
+const PILOT_SOLID = 40;
 
 const LOOK_SPEED = 0.0022;
 /** After this long without looking round, the camera swings back behind the vehicle. */
@@ -131,13 +135,21 @@ export function Vehicles({
       cancelled = true;
     };
   }, []);
+  // Rigs are kept by paint, so a car sprayed another colour gets a new one and the rest stay.
+  const [garage] = useState(() => new Map<string, VehicleRig>());
+  const [coat, setCoat] = useState(() => coatOf(vehicles));
   const rigs = useMemo(() => {
+    void coat; // The vehicles change in place; their paint says when.
     const built = new Map<string, VehicleRig>();
     if (models)
-      for (const vehicle of vehicles)
-        built.set(vehicle.id, buildVehicle(MODELS[vehicle.kind], models));
+      for (const vehicle of vehicles) {
+        const key = `${vehicle.id}:${vehicle.paint}`;
+        const rig = garage.get(key) ?? buildVehicle(dressed(vehicle), models, vehicle.occupant);
+        garage.set(key, rig);
+        built.set(vehicle.id, rig);
+      }
     return built;
-  }, [models, vehicles]);
+  }, [models, vehicles, garage, coat]);
   useEffect(() => {
     invalidate();
   }, [rigs, invalidate]);
@@ -325,7 +337,26 @@ export function Vehicles({
     // The vehicles nobody drives: settle onto the ground as it loads, roll to a stop when left,
     // and stand solid for the walker once still.
     for (const vehicle of vehicles) {
-      if (vehicle.driven) continue;
+      // One a save game left the player in still has to find its ground.
+      if (vehicle.driven && vehicle.settled) continue;
+      if (vehicle.pilot && !vehicle.driven) {
+        // Drives itself. It is solid only to someone on foot near it: cars that meet are up to
+        // whoever pilots them, since a box would stop the player's car dead.
+        const paused = !live.active;
+        if (!paused) vehicle.pilot(vehicle, Math.min(delta, 0.1));
+        const near =
+          vehicle.settled &&
+          !current &&
+          walker !== undefined &&
+          Math.hypot(vehicle.x - walker.x, vehicle.z - walker.z) < PILOT_SOLID;
+        const at = near ? parkedAt(vehicle) : '';
+        if (near && live.parked.get(vehicle.id) !== at) {
+          world.setBoxes(boxKey(vehicle), parkedBoxes(vehicle));
+          live.parked.set(vehicle.id, at);
+        } else if (!near && live.parked.delete(vehicle.id)) world.removeGroup(boxKey(vehicle));
+        if (vehicle.settled && !paused) animating = true;
+        continue;
+      }
       if (!vehicle.settled) {
         // One sent back to its spot leaves nothing solid behind where it stood.
         if (live.parked.delete(vehicle.id)) world.removeGroup(boxKey(vehicle));
@@ -352,7 +383,7 @@ export function Vehicles({
       animating = true;
       const keys = held.current;
       const pressed = (codes: string[]) => codes.some((code) => keys.has(code));
-      const spec = VEHICLES[current.kind];
+      const spec = specOf(current);
       const input: DriveInput = { ...IDLE };
       if (live.active) {
         input.throttle = (pressed(KEYS.forward) ? 1 : 0) - (pressed(KEYS.back) ? 1 : 0);
@@ -383,6 +414,7 @@ export function Vehicles({
       const before = current.speed;
       const hit = stepVehicle(world, current, input, delta);
       const impact = Math.abs(before - current.speed);
+      if (hit) current.onCrash?.(current, before);
       if (hit && impact > 3 && performance.now() - live.bumped > 300) {
         live.bumped = performance.now();
         sounds.bump(impact);
@@ -416,6 +448,9 @@ export function Vehicles({
         look.pitch = -0.08;
       }
     }
+
+    const painted = coatOf(vehicles);
+    if (painted !== coat) setCoat(painted);
 
     // Draw each vehicle where it is, easing over the steps its wheels climb.
     for (const vehicle of vehicles) {
@@ -546,6 +581,10 @@ export function Vehicles({
     </>
   );
 }
+
+/** Every vehicle's paint, to tell when one has been sprayed. */
+const coatOf = (vehicles: readonly Vehicle[]) =>
+  vehicles.map((vehicle) => vehicle.paint ?? '').join();
 
 const boxKey = (vehicle: Vehicle) => `vehicle:${vehicle.id}`;
 /** Where a vehicle stands, to tell when its parked boxes are out of date. */

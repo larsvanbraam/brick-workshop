@@ -8,6 +8,7 @@ export default defineConfig({
       'apps/brick-studio/tooling/**/*.test.ts',
       'packages/brick-game/src/**/*.test.ts',
       'apps/brick-island/src/**/*.test.ts',
+      'apps/brick-and-run/src/**/*.test.ts',
       'apps/brick-shift/src/**/*.test.ts',
       'apps/portfolio/src/**/*.test.ts',
     ],

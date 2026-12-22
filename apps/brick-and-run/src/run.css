@@ -1,0 +1,157 @@
+/* Brick & Run: the job in hand, the heat and what just happened. */
+.job-card {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.job-card > span {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.job-card small,
+.job-card strong {
+  display: block;
+}
+
+.job-card small {
+  color: var(--muted);
+}
+
+.job-card strong {
+  font-size: 17px;
+}
+
+.job-card time {
+  min-width: 2ch;
+  font-size: 28px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.job-card time.late {
+  color: #ff8a5c;
+}
+
+.heat {
+  position: fixed;
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #d9601a;
+  color: #fff;
+  pointer-events: none;
+}
+
+.heat.cooling {
+  background: var(--panel);
+}
+
+.heat span {
+  display: flex;
+  gap: 4px;
+}
+
+/* Heat is counted in studs, seen from above. */
+.heat i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.28);
+}
+
+.heat i.on {
+  background: #ffe3c2;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.2);
+}
+
+.heat em {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: #fff;
+}
+
+.run-card {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 4px;
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 14px 22px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: center;
+  pointer-events: none;
+}
+
+.run-card strong {
+  color: #8fe0c8;
+  font-size: 26px;
+}
+
+.run-card.bad strong {
+  color: #ff9a6b;
+}
+
+.status .studs {
+  color: #ffc9a8;
+  font-weight: 600;
+}
+
+/* How much more the car can take. */
+.grip {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.grip span {
+  width: 130px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.18);
+}
+
+.grip i {
+  display: block;
+  height: 100%;
+  background: #ffb35c;
+}
+
+.grip.burning {
+  background: #c8321a;
+  color: #fff;
+}

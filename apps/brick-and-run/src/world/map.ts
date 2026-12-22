@@ -1,0 +1,448 @@
+/**
+ * Brickami's map: a warm coastal city on two shores of a bay, with two islands between them. On the
+ * mainland, avenues fan out from a round marina, with a grid of streets to the north and the works
+ * and docks to the south; a swamp fills the west. Across the bay lies the beach side, its streets
+ * bending with the shore. Miami is the inspiration for the mood; the roads, bridges and districts
+ * are Brickami's own. Everything is in world studs, x running east and z running south, and heights
+ * in brick layers (the sea's surface is layer 3).
+ */
+
+import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
+import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { BEACH_SIDE, shoresAt, sketch, spot } from './coast.ts';
+
+/** A point on a road, with the road's height there in brick layers. */
+export type RoadPoint = readonly [x: number, z: number, layer: number];
+
+export interface Road {
+  name: string;
+  points: readonly RoadPoint[];
+  /** A city street: pavements either side and lampposts, instead of a grass verge. */
+  street?: boolean;
+  /** Over water: kerbs either side, and towers instead of buildings. */
+  bridge?: boolean;
+  /** Ground only aircraft use: traffic keeps off it. */
+  runway?: boolean;
+}
+
+/** Studs across a road: two lanes for a car 5.4 studs wide, and a middle stud for the line. */
+export const ROAD_WIDTH = 13;
+/** Studs either side of a street that are pavement. */
+export const PAVEMENT = 3;
+/** The city's ground, in brick layers. */
+export const CITY_LAYER = 4;
+
+/** The marina, on the mainland's bay shore: the middle of the fan. */
+export const HUB = spot(612, 900);
+/** The ring boulevards' distances from it. */
+export const RINGS = [95, 190, 290, 390, 480] as const;
+const RIM = RINGS[4];
+/** Where the fan starts and ends, in degrees from east, turning through north to the west. */
+export const FAN = { from: 100, to: 260 } as const;
+/** Its round basin, and half the width of the channel out to the bay. */
+export const HARBOUR = { radius: 74, channel: 34 } as const;
+
+/** A spot on the fan, by its distance from the hub and its bearing in degrees. */
+export function polar(radius: number, degrees: number): { x: number; z: number } {
+  const angle = (degrees * Math.PI) / 180;
+  return { x: HUB.x + Math.cos(angle) * radius, z: HUB.z - Math.sin(angle) * radius };
+}
+
+/** Where a spot lies on the fan: the other way round, 0 to 360 degrees. */
+export function fanPlace(x: number, z: number) {
+  const dx = x - HUB.x;
+  const dz = HUB.z - z;
+  const degrees = (Math.atan2(dz, dx) * 180) / Math.PI;
+  return { radius: Math.hypot(dx, dz), degrees: (degrees + 360) % 360 };
+}
+
+type Spot = { x: number; z: number };
+const flat = ({ x, z }: Spot): RoadPoint => [x, z, CITY_LAYER];
+const at = (radius: number, degrees: number) => flat(polar(radius, degrees));
+
+const street = (name: string, spots: readonly Spot[]): Road => ({
+  name,
+  street: true,
+  points: spots.map(flat),
+});
+
+const ring = (name: string, radius: number): Road => ({
+  name,
+  street: true,
+  points: Array.from({ length: 17 }, (_, i) => at(radius, FAN.from + i * 10)),
+});
+
+const avenue = (name: string, degrees: number, from: number): Road => ({
+  name,
+  street: true,
+  points: RINGS.filter((radius) => radius >= from).map((radius) => at(radius, degrees)),
+});
+
+/** A bridge from one road to another, rising to its middle, in pieces short enough for traffic. */
+function bridge(name: string, from: Spot, to: Spot): Road {
+  const pieces = Math.max(4, Math.round(Math.hypot(to.x - from.x, to.z - from.z) / 55));
+  return {
+    name,
+    bridge: true,
+    points: Array.from({ length: pieces + 1 }, (_, i): RoadPoint => {
+      const t = i / pieces;
+      const layer = CITY_LAYER + Math.min(4, 2 * Math.min(i, pieces - i));
+      return [from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t, layer];
+    }),
+  };
+}
+
+/** A block of streets that cross at `cross(column, row)`. */
+function grid(
+  columns: readonly string[],
+  rows: readonly string[],
+  cross: (column: number, row: number) => Spot,
+): Road[] {
+  return [
+    ...columns.map((name, c) =>
+      street(
+        name,
+        rows.map((_, r) => cross(c, r)),
+      ),
+    ),
+    ...rows.map((name, r) =>
+      street(
+        name,
+        columns.map((_, c) => cross(c, r)),
+      ),
+    ),
+  ];
+}
+
+/** Coral Gaps, the mainland's north: a grid leaning a little with the coast. */
+const NORTH = { xs: [230, 330, 430, 530, 612], ys: [115, 200, 290, 375, 455] } as const;
+export const northCross = (column: number, row: number) =>
+  spot(NORTH.xs[column]! + (2 - row) * 5, NORTH.ys[row]! + (column - 2) * 4);
+
+/** The works and the docks, the mainland's south. */
+const SOUTH = { xs: [170, 270, 370, 470, 575], ys: [1345, 1440, 1545, 1650, 1750] } as const;
+export const southCross = (column: number, row: number) =>
+  spot(SOUTH.xs[column]! - (row - 2) * 6, SOUTH.ys[row]! + (column - 2) * 5);
+
+/** The beach side: four streets bending with its shores, the last one along the beach. */
+export const BEACH_ROWS = [
+  185, 270, 360, 450, 550, 650, 750, 850, 950, 1050, 1150, 1250, 1350, 1450,
+] as const;
+/** Where a street of the beach side runs at a height on the sketch: 0 the bay's, 3 the beach's. */
+export function beachStreet(column: number, y: number) {
+  const [west, east] = shoresAt(BEACH_SIDE, y);
+  const [first, last] = [west + 40, east - 78];
+  return first + ((last - first) * column) / 3;
+}
+export const beachCross = (column: number, row: number) =>
+  spot(beachStreet(column, BEACH_ROWS[row]!), BEACH_ROWS[row]!);
+
+/** The cross street the stadium stands across. */
+const STADIUM_ROW = 6;
+
+const BEACH_STREETS = [
+  'Bayside Brick Road', 'Middle Stud Way', 'Tile High Avenue', 'Ocean Stud Drive',
+] as const; // prettier-ignore
+const CROSS_STREETS = [
+  'Snap Street', 'Greeble Street', 'Jumper Plate Street', 'Cheese Slope Lane',
+  'Two-by-Four Street', 'Odd Piece Street', 'Spare Part Street', 'Hinge Street',
+  'Bracket Street', 'Technical Difficulties Way', 'Clip Street', 'Bar Street', 'Tow Ball Lane',
+  'Axle Street',
+] as const; // prettier-ignore
+
+/** The islands' own roads. */
+const NORTH_KEY = [spot(850, 270), spot(824, 345), spot(805, 430), spot(785, 508)];
+const SOUTH_KEY = [
+  spot(805, 940), spot(862, 945), spot(866, 1080), spot(858, 1200), spot(800, 1222), spot(770, 1085),
+]; // prettier-ignore
+
+/** Every road. Roads that meet share a point, which is how traffic finds its way. */
+export const ROADS: readonly Road[] = [
+  ring('Inner Tube', RINGS[0]),
+  ring('Lower Clutch Road', RINGS[1]),
+  ring('Bricks Mortimer Boulevard', RINGS[2]),
+  ring('Coral Gaps Way', RINGS[3]),
+  ring('Outer Rim', RIM),
+  avenue('North Quay', 100, RINGS[0]),
+  avenue('Flat Tile Avenue', 140, RINGS[0]),
+  avenue('Grand Stud Avenue', 180, RINGS[0]),
+  avenue('Corner Piece Avenue', 220, RINGS[0]),
+  avenue('South Quay', 260, RINGS[0]),
+  avenue('Studs Not On Top Street', 120, RINGS[1]),
+  avenue('Illegal Technique Street', 160, RINGS[1]),
+  avenue('Half Plate Street', 200, RINGS[1]),
+  avenue('Offset Avenue', 240, RINGS[1]),
+  ...[110, 130, 150, 170, 190, 210, 230, 250].map((degrees, index) =>
+    avenue(`Plate ${index + 1} Street`, degrees, RINGS[3]),
+  ),
+
+  ...grid(
+    ['Wedge Street', 'Arch Street', 'Cone Street', 'Dish Street', 'Baywatch Brick Road'],
+    ['Minifig Lane', 'Hairpiece Lane', 'Torso Lane', 'Hips Lane', 'Short Legs Lane'],
+    northCross,
+  ),
+  street('Wedge Link', [northCross(0, 4), polar(RIM, 150)]),
+  street('Arch Link', [northCross(1, 4), polar(RIM, 130)]),
+  street('Cone Link', [northCross(2, 4), polar(RIM, 120)]),
+  street('Dish Link', [northCross(3, 4), polar(RIM, 100)]),
+  ...grid(
+    ['Rust Belt', 'Gear Street', 'Piston Street', 'Pulley Street', 'Container Quay'],
+    ['Loose Bolt Lane', 'Pin Lane', 'Bushing Lane', 'Crane Lane', 'Dropped Brick Drive'],
+    southCross,
+  ),
+  street('Gear Link', [polar(RIM, 210), southCross(1, 0)]),
+  street('Piston Link', [polar(RIM, 230), southCross(2, 0)]),
+  street('Pulley Link', [polar(RIM, 240), southCross(3, 0)]),
+  street('Quay Link', [polar(RIM, 260), southCross(4, 0)]),
+  {
+    name: 'Gator Trail',
+    points: [
+      northCross(0, 4), spot(250, 610), spot(200, 730), spot(158, 900), spot(145, 1070),
+      spot(150, 1210), spot(182, 1290), southCross(0, 0),
+    ].map(flat), // prettier-ignore
+  },
+  { name: 'Gator Cut', points: [flat(polar(RIM, 180)), flat(spot(158, 900))] },
+
+  // Bracket Street stops for the stadium, which takes the two blocks either side of it.
+  ...grid(BEACH_STREETS, CROSS_STREETS, beachCross).flatMap((road) =>
+    road.name === CROSS_STREETS[STADIUM_ROW]
+      ? [
+          { ...road, points: road.points.slice(0, 2) },
+          { ...road, points: road.points.slice(2) },
+        ]
+      : [road],
+  ),
+  street('Departures Loop', [
+    beachCross(1, 13),
+    spot(beachStreet(1, 1450), 1500),
+    spot(beachStreet(2, 1450), 1500),
+    beachCross(2, 13),
+  ]),
+
+  street('North Key Road', NORTH_KEY),
+  street('Lookout Loop', [
+    NORTH_KEY[0]!,
+    spot(864, 208),
+    spot(893, 172),
+    spot(898, 222),
+    NORTH_KEY[0]!,
+  ]),
+  street('Loop Key Road', [...SOUTH_KEY, SOUTH_KEY[0]!]),
+  street('Loop Key Cut', [SOUTH_KEY[5]!, SOUTH_KEY[2]!]),
+
+  bridge('Bridge Too Four', northCross(4, 3), NORTH_KEY[2]!),
+  bridge('Snap-On Bridge', NORTH_KEY[0]!, beachCross(0, 1)),
+  bridge('Long Weight Causeway', NORTH_KEY[3]!, SOUTH_KEY[0]!),
+  bridge('Clutch Power Bridge', polar(RINGS[1], 260), SOUTH_KEY[5]!),
+  bridge('Tension Bridge', SOUTH_KEY[2]!, beachCross(0, 9)),
+  bridge('The Overhang', southCross(4, 1), beachCross(0, 13)),
+  {
+    name: 'Runway',
+    runway: true,
+    points: [flat(spot(225, 68)), flat(spot(395, 64))],
+  },
+];
+
+export type District =
+  | 'heights'
+  | 'clutchworks'
+  | 'suburb'
+  | 'deco'
+  | 'park'
+  | 'docks'
+  | 'swamp'
+  | 'shops'
+  | 'stadium'
+  | 'airport'
+  | 'shore';
+
+/** What part of the city a stud is in. */
+export function districtOf(x: number, z: number): District {
+  const { x: sx, y } = sketch(x, z);
+  if (sx > 950) {
+    if (y < BEACH_ROWS[0] - 60) return 'shore';
+    if (y > 1456) return 'airport';
+    const column = (sx - beachStreet(0, y)) / (beachStreet(1, y) - beachStreet(0, y));
+    if (column > 2.45) return 'deco';
+    if (column > 1 && column < 2) {
+      if (y > 650 && y < 850) return 'stadium';
+      if (y > 850 && y < 950) return 'park';
+    }
+    if (y > 355 && y < 650) return 'shops';
+    return 'suburb';
+  }
+  if (sx > 718) return 'deco';
+  const { radius, degrees } = fanPlace(x, z);
+  if (radius < RIM + 24) {
+    if (radius < RINGS[3]) return 'heights';
+    return degrees > 215 ? 'clutchworks' : 'suburb';
+  }
+  if (y < 90) return 'shore';
+  if (y < 480) return 'suburb';
+  if (y > 1320) {
+    if (y > 1645 || sx > 575) return 'docks';
+    return sx < 270 ? 'suburb' : 'clutchworks';
+  }
+  return sx < 330 ? 'swamp' : 'suburb';
+}
+
+/** A box on the sketch, in world studs. */
+const box = (x0: number, y0: number, x1: number, y1: number) => {
+  const [from, to] = [spot(x0, y0), spot(x1, y1)];
+  return {
+    x0: Math.round(from.x),
+    z0: Math.round(from.z),
+    x1: Math.round(to.x),
+    z1: Math.round(to.z),
+  };
+};
+
+/** Loose Connection International: two runways, the taxiways to them and the apron. */
+export const AIRPORT = {
+  runways: [box(1075, 1660, 1425, 1680), box(1075, 1726, 1425, 1746)],
+  taxiways: [box(1090, 1630, 1101, 1726), box(1250, 1630, 1261, 1726), box(1398, 1630, 1409, 1726)],
+  apron: box(1080, 1526, 1430, 1632),
+} as const;
+
+/** The Studium: the pitch, whose stands stand round it, and the middle of it all. */
+export const STADIUM = (() => {
+  const { x, z } = spot((beachStreet(1, 750) + beachStreet(2, 750)) / 2, 750);
+  const [cx, cz] = [Math.round(x), Math.round(z)];
+  return { x: cx, z: cz, halfWidth: 32, halfLength: 50, margin: 4, stand: 14 } as const;
+})();
+
+/** Whether a stud is by the long beach, on the bay's far side. */
+export const byTheBeach = (x: number, z: number) => {
+  const { x: sx, y } = sketch(x, z);
+  return sx > 1250 && y > 60;
+};
+/** Open squares kept clear of buildings: paved, or a lawn. */
+export interface Square {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  lawn?: boolean;
+}
+
+const squareAt = ({ x, z }: Spot, w: number, d: number, lawn = false): Square => {
+  const [x0, z0] = [Math.round(x - w / 2), Math.round(z - d / 2)];
+  return { x0, z0, x1: x0 + w, z1: z0 + d, ...(lawn ? { lawn } : {}) };
+};
+
+/** The Separators' yard, where the separated are put back together. */
+export const SEPARATOR_YARD = squareAt(polar(142, 160), 30, 26);
+/** The paint shop: drive onto its forecourt for a new colour. */
+export const PAINT_SHOPS: readonly { name: string; square: Square }[] = [
+  { name: "Spray It Don't Say It", square: squareAt(polar(240, 150), 24, 22) },
+  { name: "Spray It Don't Say It (Works)", square: squareAt(spot(414, 1597), 24, 22) },
+  {
+    name: "Spray It Don't Say It (Beach)",
+    square: squareAt(spot(beachStreet(1.5, 1200), 1200), 24, 22),
+  },
+];
+export const HELIPAD = squareAt(polar(142, 200), 22, 22);
+export const SQUARES: readonly Square[] = [
+  SEPARATOR_YARD,
+  ...PAINT_SHOPS.map((shop) => shop.square),
+  HELIPAD,
+];
+
+export const middleOf = (square: Square) => ({
+  x: (square.x0 + square.x1) / 2,
+  z: (square.z0 + square.z1) / 2,
+});
+
+/** Where a new game starts: on Grand Stud Avenue, by the marina, with a long straight ahead. */
+export const START = { x: HUB.x - 117, z: HUB.z - 9 } as const;
+
+export const LANDMARKS: readonly Landmark[] = [
+  { name: 'Snapped-On Marina', ...polar(20, 180), icon: '⚓' },
+  { name: 'Brickell Heights', ...polar(330, 175), icon: '🏙️' },
+  { name: 'Coral Gaps', ...spot(420, 245), icon: '🏠' },
+  { name: 'Snap Field', ...spot(310, 66), icon: '🛩️' },
+  { name: 'Windwall Works', ...spot(420, 1490), icon: '🏭' },
+  { name: 'Little Havabrick', ...spot(215, 1490), icon: '☕' },
+  { name: 'Dropped Brick Docks', ...spot(420, 1790), icon: '📦' },
+  { name: 'The Evergreebles', ...spot(190, 1000), icon: '🐊' },
+  { name: 'Mount Stepsore (one brick high)', ...spot(240, 780), icon: '⛰️' },
+  { name: 'North Key', ...spot(850, 270), icon: '🏝️' },
+  { name: 'Loop Key', ...spot(815, 1020), icon: '🏝️' },
+  { name: 'The Studium', x: STADIUM.x, z: STADIUM.z, icon: '🏟️' },
+  { name: 'Clearance Sale Mile', ...spot(beachStreet(1, 500), 500), icon: '🛍️' },
+  { name: 'Loose Connection International', ...spot(1257, 1580), icon: '✈️' },
+  { name: 'Stud Beach', ...spot(1520, 960), icon: '🏖️' },
+  { name: 'Coconut Groove', ...spot(beachStreet(1.5, 900), 900), icon: '🌳' },
+  { name: 'Separator HQ', ...middleOf(SEPARATOR_YARD), icon: '🟧' },
+  ...PAINT_SHOPS.map((shop) => ({ name: shop.name, ...middleOf(shop.square), icon: '🎨' })),
+];
+
+/** The parked vehicles, waiting to be borrowed without asking. */
+const PARKED: readonly VehicleSpawn[] = [
+  { id: 'starter', kind: 'car', x: HUB.x - 128, z: HUB.z - 3, heading: 'west', paint: 4 },
+  { id: 'motorcycle', kind: 'motorcycle', x: HUB.x - 142, z: HUB.z - 8, heading: 'west' },
+  { id: 'bike', kind: 'bike', x: HUB.x - 152, z: HUB.z - 8, heading: 'west' },
+  { id: 'racecar', kind: 'racecar', ...southCross(2, 4), heading: 'east' },
+  { id: 'helicopter', kind: 'helicopter', ...middleOf(HELIPAD), heading: 'south' },
+  { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'east' },
+];
+
+/** Traffic's colours. The yellow ones are Snappy Cabs, which take fares. */
+const TRAFFIC_PAINTS = [323, 14, 5, 15, 14, 4, 378, 29, 14, 1, 27, 71, 14, 226] as const;
+export const CAB_PAINT = 14;
+/** The Brick Separators' orange. */
+export const SEPARATOR_PAINT = 25;
+export const TRAFFIC_COUNT = TRAFFIC_PAINTS.length;
+export const SEPARATOR_COUNT = 4;
+
+const HEADGEAR = ['3901', '62696', '92081', '3625', '86035', '40233', '85974'] as const;
+const FACES = ['3626cp01', '3626bp02', '3626bp04', '3626bp08', '3626bp05'] as const;
+const SHIRTS = [1, 4, 15, 29, 2, 25, 322] as const;
+
+/** Whoever is at the wheel of a car in traffic. */
+const motorist = (index: number): MinifigOutfit => {
+  const torso = SHIRTS[(index * 3) % SHIRTS.length]!;
+  return {
+    head: FACES[index % FACES.length]!,
+    skin: 14,
+    torso,
+    arms: torso,
+    hips: 72,
+    legs: 72,
+    headgear: { part: HEADGEAR[index % HEADGEAR.length]!, color: [70, 0, 308, 19][index % 4]! },
+  };
+};
+/** A Brick Separator, in the orange of the trade. */
+const SEPARATOR: MinifigOutfit = {
+  head: '3626bp04',
+  skin: 14,
+  torso: 25,
+  arms: 25,
+  hips: 0,
+  legs: 0,
+  headgear: { part: '3624', color: 0 },
+};
+
+/** Traffic and patrol cars wait off the map until their pilots put them on a road. */
+export const VEHICLE_SPAWNS: readonly VehicleSpawn[] = [
+  ...PARKED,
+  ...TRAFFIC_PAINTS.map((paint, index): VehicleSpawn => ({
+    id: `traffic${index}`,
+    kind: index % 6 === 5 ? 'motorcycle' : 'car',
+    x: -500 - index * 20,
+    z: -500,
+    heading: 'north',
+    paint,
+    occupant: motorist(index),
+  })),
+  ...Array.from({ length: SEPARATOR_COUNT }, (_, index): VehicleSpawn => ({
+    id: `separator${index}`,
+    kind: 'car',
+    x: -500 - index * 20,
+    z: -540,
+    heading: 'north',
+    paint: SEPARATOR_PAINT,
+    beacon: true,
+    occupant: SEPARATOR,
+  })),
+];

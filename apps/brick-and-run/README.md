@@ -1,0 +1,32 @@
+# Brick & Run
+
+A send-up of open-world crime games: borrow cars, do odd jobs for odder people and keep ahead of
+the Brick Separators, who only want to take you apart.
+
+The city, Brickami, is an original map in the spirit of Miami: a mainland whose avenues fan out from
+a round marina, a beach side of pastel hotels across the bay, two islands between them and six
+bridges. It is laid out in districts: offices round the marina, a shopping mile, the works and the
+container harbour, a football stadium, an airport and the hotels along the beach. There is also a swamp, the Evergreebles, and a mountain one brick high.
+
+- **Borrow any car** with `E`. If someone was in it, that is trouble.
+- **Ram things.** What you hit flies off, what it held up comes down after it, and a building that
+  loses too much of its footing collapses. People come apart and put themselves back together. It is
+  all rebuilt by the time you come back.
+- **Bump cars.** Every car takes its share of a knock: it slides, spins and shunts the next one.
+- **Wreck cars.** Every knock costs one some of its grip: it smokes, then burns, and three and a half
+  seconds later it goes up and may set off the cars beside it. A paint shop clicks the dents out.
+- **After dark** headlights come on, and the lampposts, bridges and stadium light up, unless you have driven through them.
+- **Heat** brings up to four patrol cars. Stay out of sight to cool down, or stop at a
+  Spray It Don't Say It (100 studs) for a new colour. Stand still beside a Separator and you are
+  separated: 10% of your studs, and you wake up at Separator HQ.
+- **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
+- **Yellow cabs** come with passengers: get in one and the fares start.
+- **Twenty lost bricks** lie about, to be found on foot, by foot.
+
+`src/world` holds the map, ground, buildings and road network; `src/play` the jobs, heat and the
+pilots that drive traffic and patrol cars, wired in as an add-on.
+
+```sh
+pnpm dev:run    # http://localhost:5173, or the next free port
+pnpm build:run
+```

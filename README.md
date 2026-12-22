@@ -66,6 +66,14 @@ The two games share the `brick-game` core and bring their own `GameConfig`: see 
 
 ---
 
+## Brick & Run
+
+**A send-up of open-world crime games.** Borrow cars, do odd jobs and knock down buildings in Brickami,
+a sunny city of bricks, while the Brick Separators try to take you apart. Run it locally with
+`pnpm dev:run` · [Brick & Run details](apps/brick-and-run/README.md)
+
+---
+
 ## Getting started
 
 Requires Node.js 22.18+, 24.11+ or 26+ and pnpm 12.16.1.

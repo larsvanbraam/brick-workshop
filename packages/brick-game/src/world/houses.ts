@@ -2,7 +2,7 @@ import { getWorldBounds, isMatchingInsertFrame } from '@brick-workshop/engine';
 import type { Brick, Rotation } from '@brick-workshop/engine';
 
 /**
- * Brick Island's houses, laid brick by brick from a small plan: bonded walls with corner quoins,
+ * Houses for a game's town, laid brick by brick from a small plan: bonded walls with corner quoins,
  * framed and glazed windows, a shut front door in its frame, a contrasting band between storeys
  * and a gabled roof of 45° slopes in two shades with eaves over the walls and a ridge on top.
  * Built facing +z, then turned to face their street.

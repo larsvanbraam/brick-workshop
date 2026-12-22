@@ -1,0 +1,41 @@
+import type { GameConfig } from '@brick-workshop/game/game.ts';
+import { useRunAddon } from './play/addon.tsx';
+import { LANDMARKS, VEHICLE_SPAWNS } from './world/map.ts';
+import { MAP_BOUNDS, MAP_STEP, drawBrickami } from './world/minimap.ts';
+import { BRICKAMI_SOURCE } from './world/source.ts';
+
+/**
+ * Brick & Run: a send-up of open-world crime games in a city of bricks. Borrow cars, do odd jobs
+ * for odder people and keep ahead of the Brick Separators, who only want to take you apart.
+ */
+export const BRICK_AND_RUN: GameConfig = {
+  title: 'Brick & Run',
+  tagline: 'Welcome to Brickami. Nobody locks their car. Nobody has hands for keys.',
+  source: BRICKAMI_SOURCE,
+  createWorker: () => new Worker(new URL('./world/worker.ts', import.meta.url), { type: 'module' }),
+  savePrefix: 'brick-and-run',
+  seed: 7,
+  slug: 'brick-and-run',
+  building: false,
+  map: { bounds: MAP_BOUNDS, step: MAP_STEP, draw: drawBrickami, landmarks: LANDMARKS },
+  saveSlots: true,
+  vehicles: VEHICLE_SPAWNS,
+  vehiclePace: 1.5,
+  chat: {
+    en: [
+      'I moved here for the weather. It is always on.',
+      'My rent went up four plates.',
+      'The Separators pulled my neighbour apart. He is fine. He is a shed now.',
+      'I parked right there. Or was that a different right there?',
+      'Never walk barefoot in this town.',
+      'I waited an hour on the Long Weight Causeway. The name did warn me.',
+    ],
+    nl: [
+      'Ik ben hier voor het weer komen wonen. Het staat altijd aan.',
+      'Mijn huur is vier plaatjes omhoog gegaan.',
+      'De Scheiders hebben mijn buurman uit elkaar gehaald. Hij is nu een schuur.',
+      'Loop hier nooit op blote voeten.',
+    ],
+  },
+  useAddon: useRunAddon,
+};
