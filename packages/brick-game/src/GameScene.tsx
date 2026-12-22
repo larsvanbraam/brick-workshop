@@ -591,6 +591,9 @@ const ChunkView = memo(function ChunkView({
   );
 });
 
+/** Milliseconds the loading screen waits for shaders at the most. */
+const COMPILE_WAIT = 6000;
+
 /**
  * Reports the first view once every start chunk is built and drawn and the minifigure is on show,
  * after one more frame so the loading screen lifts off a finished picture.
@@ -619,7 +622,10 @@ function FirstView({
       invalidate();
       frame = requestAnimationFrame(() => (frames > 1 ? wait(frames - 1, then) : then()));
     };
-    void Promise.resolve(gl.compileAsync(scene, camera))
+    // Not for ever: when a material is replaced while its shader compiles, three never gets round to
+    // saying that it is done.
+    const enough = new Promise((resolve) => setTimeout(resolve, COMPILE_WAIT));
+    void Promise.race([gl.compileAsync(scene, camera), enough])
       .catch(() => {})
       .then(() => {
         if (!cancelled) wait(2, onFirstView);

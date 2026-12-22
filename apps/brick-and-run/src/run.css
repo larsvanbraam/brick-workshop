@@ -7,7 +7,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: calc(100vw - 32px);
+  width: max-content;
+  max-width: min(calc(100vw - 32px), 42vw, 560px);
   padding: 10px 16px;
   border-radius: 10px;
   background: var(--panel);
@@ -42,6 +43,118 @@
 
 .job-card time.late {
   color: #ff8a5c;
+}
+
+/* Each new step comes in large, in the middle of the view, and goes up to its place. */
+.job-card {
+  animation: objective 3.2s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.job-card.plain {
+  animation: none;
+}
+
+@media (max-width: 760px) {
+  .job-card {
+    max-width: calc(100vw - 32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .job-card {
+    animation: none;
+  }
+}
+
+@keyframes objective {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) translateY(13vh) scale(1.2);
+  }
+
+  10%,
+  72% {
+    opacity: 1;
+    transform: translateX(-50%) translateY(13vh) scale(1.4);
+  }
+}
+
+.job-card em {
+  display: block;
+  margin-top: 2px;
+  color: #ffd9a0;
+  font-size: 13px;
+  font-style: normal;
+}
+
+.job-card em.warn {
+  color: #ff8a5c;
+  font-weight: 700;
+}
+
+.marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 0;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.25;
+  text-shadow:
+    0 0 4px #000,
+    0 1px 2px #000;
+  white-space: nowrap;
+}
+
+.mark[hidden] {
+  display: none;
+}
+
+.mark > * {
+  translate: 0 -100%;
+}
+
+.mark b {
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: #d9601a;
+  font-size: 16px;
+  text-shadow: none;
+}
+
+.mark.friend b {
+  background: #1f8f6d;
+}
+
+.mark.foe b {
+  background: #b3261e;
+}
+
+.mark i {
+  width: 0;
+  height: 0;
+  margin-top: 3px;
+  border: 8px solid transparent;
+  border-top: 11px solid #ff8a3c;
+  border-bottom: 0;
+}
+
+.mark.friend i {
+  border-top-color: #3fd0a4;
+}
+
+.mark.foe i {
+  border-top-color: #ff5a4f;
 }
 
 .job-card .meter {
@@ -96,7 +209,7 @@
 
 .heat {
   position: fixed;
-  top: 92px;
+  top: 128px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -142,7 +255,7 @@
 
 .run-card {
   position: fixed;
-  top: 30%;
+  top: 42%;
   left: 50%;
   transform: translateX(-50%);
   display: grid;

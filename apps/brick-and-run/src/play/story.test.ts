@@ -8,7 +8,7 @@ import { brickamiColumn } from '../world/column.ts';
 import { JUNCTIONS, nearestJunction, nearestRoad, wayTo } from '../world/roads.ts';
 import { BRICKAMI_SOURCE } from '../world/source.ts';
 import { brickamiStructures } from '../world/structures.ts';
-import { JOBS, TAIL, advance, begin } from './jobs.ts';
+import { JOBS, TAIL, advance, begin, howTo } from './jobs.ts';
 import type { Job, Lead, Step } from './jobs.ts';
 import { Pilots } from './pilots.ts';
 import { MANOR, STORY, jobById, jobsOpen } from './story.ts';
@@ -81,6 +81,19 @@ function ends(step: Partial<Step>, at: Partial<Parameters<typeof advance>[2]>) {
   }
   return 'going';
 }
+
+describe('what to do', () => {
+  it('names whoever each step is about, and says how it is done', () => {
+    for (const { id, steps } of STORY)
+      for (const step of steps) {
+        if (step.car) expect(step.sign, `${id}: ${step.text}`).toBeTruthy();
+        for (const driving of [true, false])
+          expect(howTo(step, { driving, heat: 0 }).length).toBeLessThan(60);
+      }
+    const clean = STORY.flatMap(({ steps }) => steps).find((step) => step.clean)!;
+    expect(howTo(clean, { driving: true, heat: 2 })).toContain('sight');
+  });
+});
 
 describe('kinds of step', () => {
   it('follows a car from behind, neither seen nor lost', () => {

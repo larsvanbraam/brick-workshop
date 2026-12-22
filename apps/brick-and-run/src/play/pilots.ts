@@ -378,8 +378,9 @@ export class Pilots {
   part(id: string) {
     const state = this.states.get(id);
     if (!state?.role) return null;
-    const { arrived, gone } = state.role;
-    return { vehicle: state.vehicle, arrived, gone: gone || state.taken };
+    const { arrived, gone, prey, waiting } = state.role;
+    const hunting = prey !== undefined && !waiting;
+    return { vehicle: state.vehicle, arrived, gone: gone || state.taken, hunting };
   }
 
   /** The job is over: its cars leave, but for one the player is in. */

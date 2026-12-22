@@ -34,7 +34,9 @@ import {
   LOST_BRICKS,
   advance,
   begin,
+  TAIL,
   giverId,
+  howTo,
   isCab,
   nextFare,
   setsOffAlarm,
@@ -70,6 +72,8 @@ import {
   waitingAt,
 } from './metro.ts';
 import { PLATFORM, STOPS, isUnder } from '../world/under.ts';
+import { Markers } from './Markers.tsx';
+import type { Mark } from './Markers.tsx';
 import { Skyhook } from './Skyhook.tsx';
 import { Skyline } from './Skyline.tsx';
 import { StreetLights } from './StreetLights.tsx';
@@ -206,6 +210,7 @@ export function useRunAddon(host: AddonHost): Addon {
     no: '',
     meter: 0,
     line: '',
+    away: '',
   });
   /** Where the car a job is about is, for the map, and which of a job's guards are in pieces. */
   /** Whether the player is down in the metro, and how often they have been taken somewhere. */
@@ -1351,6 +1356,10 @@ export function useRunAddon(host: AddonHost): Addon {
       health: Math.ceil(state.health.left * 20) / 20,
       meter: Math.round((state.active?.progress.meter ?? 0) * 40) / 40,
       line: vehicle?.kind === 'metro' ? lineTo(vehicle) : '',
+      away:
+        lead && state.active?.job.steps[state.active.progress.step]?.kind === 'tail'
+          ? tailing(Math.hypot(lead.x - at.x, lead.z - at.z))
+          : '',
       no: planned.current
         ? planned.current.afford
           ? (planned.current.lot.no ?? '')
@@ -1370,6 +1379,7 @@ export function useRunAddon(host: AddonHost): Addon {
       now.till === next.till &&
       now.meter === next.meter &&
       now.line === next.line &&
+      now.away === next.away &&
       now.no === next.no
         ? now
         : next,
@@ -1455,6 +1465,52 @@ export function useRunAddon(host: AddonHost): Addon {
   });
 
   const doing = active ? active.job.steps[active.progress.step]! : null;
+  /** The signs over what the job in hand is about, in scene units. */
+  const marks = (): readonly Mark[] => {
+    const now = live.current.active;
+    const step = now?.job.steps[now.progress.step];
+    if (!step) return [];
+    if (step.kind === 'fight')
+      return [...positions]
+        .filter(([id]) => id.startsWith(GUARD))
+        .map(([, { x, y, z }]) => ({ x, y: y + 6.4, z, label: 'Max’s people', tone: 'foe' }));
+    const lead = step.car ? pilots.part('actor0') : null;
+    if (lead && !lead.gone) {
+      const { x, y, z } = lead.vehicle;
+      const signs: Mark[] = [
+        {
+          x,
+          y: y + 7,
+          z,
+          label: step.sign ?? step.text,
+          tone: step.kind === 'guard' ? 'friend' : 'goal',
+        },
+      ];
+      // Whoever is after it, once they come out of hiding.
+      for (const id of ['actor1', 'actor2', 'actor3']) {
+        const foe = pilots.part(id);
+        if (foe && !foe.gone && foe.hunting)
+          signs.push({
+            x: foe.vehicle.x,
+            y: foe.vehicle.y + 6,
+            z: foe.vehicle.z,
+            label: 'Ram this one',
+            tone: 'foe',
+          });
+      }
+      return signs;
+    }
+    const height = brickamiColumn(seed, Math.floor(step.x), Math.floor(step.z)).height * LAYER;
+    return [
+      {
+        x: step.x - frame / 2,
+        y: height + 7,
+        z: frame / 2 - step.z,
+        label: step.sign ?? (step.by === 'wheels' ? 'Drive here' : 'Go here'),
+        tone: 'goal',
+      },
+    ];
+  };
   const goal = doing && (doing.kind === 'stop' ? { ...doing, ...quarry } : doing);
   const pins = useMemo<MapPin[]>(
     () => [
@@ -1540,6 +1596,7 @@ export function useRunAddon(host: AddonHost): Addon {
         <Debris rubble={rubble} />
         <Toppled fallen={fallenOver} frame={frame} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
+        {playing && active && <Markers marks={marks} />}
         <Skyhook pilots={pilots} probe={probe} covered={sheltered} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
         <Headlights vehicles={vehicles} clock={host.clock} />
@@ -1558,6 +1615,10 @@ export function useRunAddon(host: AddonHost): Addon {
       <>
         {active && goal && (
           <JobCard
+            // Anew for every step, so that each comes in where it is seen.
+            key={`${active.job.id}${active.progress.step}`}
+            driving={driving !== null}
+            away={hud.away}
             icon={active.job.icon}
             name={active.job.name}
             step={goal}
@@ -1567,7 +1628,7 @@ export function useRunAddon(host: AddonHost): Addon {
           />
         )}
         {!active && hud.line && (
-          <div className="job-card" role="status">
+          <div className="job-card plain" role="status">
             <span aria-hidden>🚇</span>
             <div>
               <small>Brickami Metro</small>
@@ -1923,6 +1984,14 @@ const FAILED: Record<Exclude<Outcome, 'going' | 'step' | 'done'>, Omit<Card, 'to
   wrecked: { title: 'In pieces', text: 'That was the one thing it was not supposed to be in.' },
 };
 
+/** What to do about how far behind somebody is. */
+const tailing = (studs: number) =>
+  studs < TAIL.near + 4
+    ? 'Too close! Drop back'
+    : studs > TAIL.far - 14
+      ? 'Losing them! Catch up'
+      : '';
+
 /** What a train's driver has to know: which stop is next, and how far. */
 function lineTo(train: Vehicle) {
   const middle = middleOfTrain(train);
@@ -1963,14 +2032,24 @@ function RunScene({
   const arrow = useRef<Mesh>(null);
   const bricks = useRef<Group>(null);
   // Before the vehicles move, so they go by where the player is now.
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock, camera }, delta) => {
     onFrame(Math.min(delta, 0.1));
     const time = clock.elapsedTime;
     if (beacon.current) beacon.current.rotation.y = time;
     const car = marked === null ? undefined : vehicles.find(({ id }) => id === marked);
     if (arrow.current) {
       arrow.current.visible = car?.settled ?? false;
-      if (car) arrow.current.position.set(car.x, car.y + 7.5 + Math.sin(time * 4) * 0.4, car.z);
+      if (car) {
+        // Never smaller than can be made out, however far ahead it is.
+        const far = Math.hypot(car.x - camera.position.x, car.z - camera.position.z);
+        const size = Math.max(1, far / 26);
+        arrow.current.scale.setScalar(size);
+        arrow.current.position.set(
+          car.x,
+          car.y + 5.6 + size * 1.4 + Math.sin(time * 4) * 0.4,
+          car.z,
+        );
+      }
       arrow.current.rotation.y = time * 2;
     }
     if (bricks.current) for (const brick of bricks.current.children) brick.rotation.y = time * 1.4;
@@ -2069,6 +2148,8 @@ function JobCard({
   left,
   heat,
   meter,
+  driving,
+  away,
 }: {
   icon: string;
   name: string;
@@ -2076,6 +2157,9 @@ function JobCard({
   left: number | null;
   heat: number;
   meter: number;
+  driving: boolean;
+  /** How a tail is going, by how far off it is. */
+  away: string;
 }) {
   const label = step.kind && METERS[step.kind];
   return (
@@ -2084,6 +2168,7 @@ function JobCard({
       <div>
         <small>{name}</small>
         <strong>{step.clean && heat > 0 ? 'Shake off the Separators first' : step.text}</strong>
+        <em className={away ? 'warn' : undefined}>{away || howTo(step, { driving, heat })}</em>
         {label && (
           <div className={step.kind === 'tail' && meter > 0.5 ? 'meter low' : 'meter'}>
             <small>{label}</small>

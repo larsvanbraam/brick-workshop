@@ -41,12 +41,14 @@ export const STORY: readonly Job[] = [
       {
         ...road(2, 180),
         text: 'Get a car, and find the surveyor on Bricks Mortimer Boulevard',
+        sign: 'The surveyor is here',
         by: 'wheels',
       },
       {
         ...GATE,
         kind: 'tail',
-        text: 'Follow the surveyor. Not too close',
+        text: 'Follow the white car. Not too close',
+        sign: 'The surveyor',
         car: { ...road(2, 190), paint: WHITE },
         call: ['Penny, by phone', 'There he goes. Hang back, and act like traffic.'],
       },
@@ -71,7 +73,8 @@ export const STORY: readonly Job[] = [
       {
         ...southCross(2, 2),
         kind: 'stop',
-        text: 'Stop the courier: ram the car, or shoot it to pieces',
+        text: 'Stop the black car: ram it, or shoot it to pieces',
+        sign: 'The courier',
         car: { ...southCross(2, 1), paint: BLACK },
         route: [southCross(1, 2), southCross(1, 3), southCross(3, 3), southCross(3, 1)],
         call: ['Penny, by phone', 'Black car! Hit it until something important falls off.'],
@@ -110,7 +113,8 @@ export const STORY: readonly Job[] = [
       {
         ...road(2, 190),
         kind: 'guard',
-        text: 'See the van safely to Reassembly General',
+        text: 'See the yellow van safely to Reassembly General',
+        sign: 'The van',
         car: { ...southCross(3, 2), paint: VAN },
         ambush: [0.3, 0.55, 0.8],
         call: ['Bill, by phone', 'The van waits if you fall behind. It is very polite.'],
@@ -142,6 +146,7 @@ export const STORY: readonly Job[] = [
         kind: 'hold',
         hold: 12,
         text: 'Get out and crack the safe. Stay close to it',
+        sign: 'The safe',
         call: ['Polly, by phone', 'Left, right, left. No, your other left. Keep turning.'],
       },
       {
@@ -186,6 +191,7 @@ export const STORY: readonly Job[] = [
         kind: 'hold',
         hold: 14,
         text: 'Hold the plug in while Mike reads the news',
+        sign: 'The plug',
         call: [
           'Radio Clutch',
           'Good evening, Brickami. Somebody wants to put you back in the box.',
@@ -213,6 +219,7 @@ export const STORY: readonly Job[] = [
         kind: 'stop',
         seconds: 150,
         text: 'Stop the first car of trays',
+        sign: 'Stolen houses',
         car: { ...beachCross(2, 9), paint: BLACK },
         route: [beachCross(3, 9), beachCross(3, 5), beachCross(2, 5), beachCross(2, 9)],
         call: ['Penny, by phone', 'That is them! Mind the houses. They are in the boot.'],
@@ -222,6 +229,7 @@ export const STORY: readonly Job[] = [
         kind: 'stop',
         seconds: 170,
         text: 'Now the second, and it is quicker',
+        sign: 'More stolen houses',
         car: { ...beachCross(1, 9), paint: BLACK, kind: 'racecar' },
         route: [beachCross(0, 9), beachCross(0, 4), beachCross(3, 4), beachCross(3, 9)],
         call: [MAX, 'Those were ALPHABETICAL! Alphabetical by COLOUR!'],
@@ -256,6 +264,7 @@ export const STORY: readonly Job[] = [
         ...GATE,
         kind: 'stop',
         text: 'Max is getting away! Stop his car',
+        sign: 'Max',
         car: { ...GATE, paint: 5, kind: 'racecar' },
         route: [
           beachCross(0, 9),

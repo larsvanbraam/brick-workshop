@@ -29,6 +29,8 @@ export interface Step extends Spot {
   seconds?: number;
   /** Must be driving; or on foot. */
   by?: 'wheels' | 'foot';
+  /** Who or what it is about, for the sign over it. */
+  sign?: string;
   /** Reaching it only counts without heat. */
   clean?: boolean;
   /**
@@ -277,6 +279,31 @@ export const TAIL = { near: 17, far: 78 } as const;
 const SEEN = 3.5;
 const LOST = 7;
 const FORGOTTEN = 6;
+
+/** How a step is done, in a line under what it asks. */
+export function howTo(step: Step, at: { driving: boolean; heat: number }): string {
+  if (step.clean && at.heat > 0) return 'Get out of their sight, or have the car resprayed';
+  switch (step.kind) {
+    case 'tail':
+      return at.driving
+        ? 'Stay 25 to 65 studs behind: the sign says how far'
+        : 'You will want a car';
+    case 'stop':
+      return at.driving
+        ? 'Ram it from behind, again and again'
+        : 'Shoot it, or get a car and ram it';
+    case 'guard':
+      return 'Stay near it, and ram the black cars before they do';
+    case 'hold':
+      return at.driving ? 'Get out of the car first' : 'Stand in the light until the bar is full';
+    case 'fight':
+      return 'Hit everybody in black until they fall apart';
+    default:
+      if (step.by === 'wheels' && !at.driving) return 'Any car will do. Stand by one to get in';
+      if (step.by === 'foot' && at.driving) return 'Get out of the car first';
+      return 'Follow the sign, or the arrow round the map';
+  }
+}
 
 export type Outcome = 'going' | 'step' | 'done' | 'late' | 'seen' | 'lost' | 'wrecked';
 
