@@ -10,6 +10,8 @@ container harbour, a football stadium, an airport and the hotels along the beach
 kind, The Big Brick and the tower with a piece missing among them. There is also a swamp, the Evergreebles, and a mountain one brick high.
 
 - **Borrow any car** with `E`. If someone was in it, that is trouble.
+- **Build.** What you smash ends up in your pockets as bricks. `B` turns them into a ramp that launches
+  cars, a barricade that turns traffic round, a platform or a bunker. Knock one down for its bricks back.
 - **Ram things.** What you hit flies off, what it held up comes down after it, and a building that
   loses too much of its footing collapses. People come apart and put themselves back together. It is
   all rebuilt by the time you come back.

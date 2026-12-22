@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import type { Group, Mesh } from 'three';
-import { PLATE_HEIGHT } from '@brick-workshop/engine';
+import { PLATE_HEIGHT, getWorldBounds } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { voiceFor } from '@brick-workshop/audio/voice';
 import type { Hazard, WandererSpec } from '@brick-workshop/npc/wanderers';
@@ -39,6 +39,9 @@ import {
 } from './jobs.ts';
 import type { Fare, Job, Progress, Spot, Step } from './jobs.ts';
 import { Arsenal } from './Arsenal.tsx';
+import { BLUEPRINTS, POCKETS, lotFor, raise, salvage } from './build.ts';
+import { Ghost } from './Ghost.tsx';
+import type { Planned } from './Ghost.tsx';
 import { Blasts, Fireworks, boom } from './Blasts.tsx';
 import { BLAST, Damage, knockDamage } from './damage.ts';
 import type { Place } from './damage.ts';
@@ -80,7 +83,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -105,6 +108,7 @@ interface Kept {
   held?: unknown;
   /** What has been bought (see `readEstate`). */
   estate?: unknown;
+  bricks?: unknown;
 }
 
 const isKept = (value: unknown): value is Kept => {
@@ -158,6 +162,14 @@ export function useRunAddon(host: AddonHost): Addon {
   const [estate] = useState(() => readEstate(kept?.estate));
   const [owned, setOwned] = useState<ReadonlySet<string>>(() => new Set(estate.owned));
   /** The marker stood in, and which of its offers is picked. */
+  /** Bricks in the player's pockets, and the blueprint being built from, if they are building. */
+  const [bricks, setBricks] = useState(() =>
+    typeof kept?.bricks === 'number' && Number.isFinite(kept.bricks)
+      ? Math.max(0, Math.min(POCKETS.most, Math.floor(kept.bricks)))
+      : POCKETS.start,
+  );
+  const [drawing, setDrawing] = useState<number | null>(null);
+  const planned = useRef<Planned | null>(null);
   const [counter, setCounter] = useState<{ id: string; index: number } | null>(null);
   const [hud, setHud] = useState({
     level: 0,
@@ -168,6 +180,7 @@ export function useRunAddon(host: AddonHost): Addon {
     burning: false,
     health: 1,
     till: 0,
+    no: '',
   });
   const [card, setCard] = useState<Card | null>(null);
   /** Where everyone about stands, in scene units, as the scene last put them. */
@@ -194,6 +207,10 @@ export function useRunAddon(host: AddonHost): Addon {
     tills: new Map(Object.entries(estate.tills)) as ReadonlyMap<string, number>,
     garages: estate.garages,
     counter,
+    bricks,
+    drawing,
+    /** How many things have been built, to tell them apart. */
+    built: Math.floor(Date.now() / 1000) % 1_000_000,
     heat: calm() as Heat,
     health: whole(),
     fare: null as Fare | null,
@@ -267,6 +284,8 @@ export function useRunAddon(host: AddonHost): Addon {
         find: (id: string) => findRef.current(weaponById(id)!),
         /** Studs in the pocket. */
         rich: (amount = 10_000) => earn(amount),
+        /** Bricks too. */
+        bricks: (amount = 500) => pocket(amount),
         /** Every weapon, full. */
         arm: () => carry(everything()),
         wield: (id: string) => carry(live.current.carried, id),
@@ -317,8 +336,16 @@ export function useRunAddon(host: AddonHost): Addon {
   // Driving into things: what is hit flies off, and whatever it held up comes down after it.
   const { smash, moveTo } = host;
   /** Draws what was knocked down: lampposts and palms go over in one piece, walls go to pieces. */
+  const pocket = useCallback((amount: number) => {
+    const next = Math.max(0, Math.min(POCKETS.most, live.current.bricks + amount));
+    live.current.bricks = next;
+    setBricks(next);
+  }, []);
   const comeDown = useCallback(
     (fallen: readonly Brick[], push: { x: number; z: number }, floor: number) => {
+      const own = fallen.filter(({ id }) => id.startsWith('built'));
+      pocket(salvage(fallen.length - own.length, own.length));
+      for (const { id } of own) pilots.built.delete(id.split('-', 1)[0]!);
       const whole = new Map<string, Brick[]>();
       const loose: Brick[] = [];
       for (const brick of fallen) {
@@ -331,7 +358,7 @@ export function useRunAddon(host: AddonHost): Addon {
       rubble.scatter(loose, frame, push, floor);
       return loose.length;
     },
-    [broken, fallenOver, rubble, frame],
+    [broken, fallenOver, rubble, frame, pocket, pilots],
   );
   useEffect(() => {
     let quiet = 0;
@@ -668,7 +695,31 @@ export function useRunAddon(host: AddonHost): Addon {
     },
     [vehicles, pilots, damage],
   );
+  const drawUp = (next: number | null) => {
+    live.current.drawing = next;
+    setDrawing(next);
+  };
+  /** Builds what is drawn up, if there is room and there are bricks for it. */
+  const build = () => {
+    const plan = planned.current;
+    const state = live.current;
+    if (!plan || plan.lot.no || !plan.afford) return chime('place');
+    const id = ++state.built;
+    const raised = raise(plan.blueprint, plan.lot, id);
+    host.place(raised);
+    pocket(-raised.length);
+    const { x, z, width, depth } = plan.lot;
+    pilots.built.set(`built${id}`, { x0: x, z0: z, x1: x + width, z1: z + depth });
+    chime('all');
+  };
   const choose = (pick: { by: number } | { at: number }) => {
+    const drawn = live.current.drawing;
+    if (drawn !== null && !live.current.counter) {
+      const { length } = BLUEPRINTS;
+      const next = 'by' in pick ? (drawn + pick.by + length) % length : pick.at;
+      if (next < length) drawUp(next);
+      return;
+    }
     const at = live.current.counter;
     const venue = at && venueById(at.id);
     if (venue) {
@@ -868,6 +919,26 @@ export function useRunAddon(host: AddonHost): Addon {
       } else finish(job, at);
     }
 
+    // What is drawn up goes a step ahead of the player, wherever they look.
+    if (vehicle && state.drawing !== null) drawUp(null);
+    const blueprint = state.drawing === null ? undefined : BLUEPRINTS[state.drawing];
+    const yaw = probe.current?.look.yaw ?? 0;
+    planned.current = blueprint
+      ? {
+          blueprint,
+          afford: state.bricks >= blueprint.pieces.length,
+          lot: lotFor(
+            blueprint,
+            { ...at, y: walker.y / PLATE_HEIGHT },
+            // The scene runs z the other way.
+            { dx: -Math.sin(yaw), dz: Math.cos(yaw) },
+            (box) => host.piecesIn(box).map((brick) => getWorldBounds(brick)),
+          ),
+        }
+      : null;
+    for (const [id, { x0, z0 }] of pilots.built)
+      if (Math.hypot(x0 - at.x, z0 - at.z) > 240) pilots.built.delete(id);
+
     // Tills fill, and the marker stood in opens its counter.
     state.tills = trade(state.tills, state.owned, delta);
     const venue = vehicle ? null : venueAt(at.x, at.z);
@@ -948,6 +1019,11 @@ export function useRunAddon(host: AddonHost): Addon {
       left: state.active?.progress.left == null ? null : Math.ceil(state.active.progress.left),
       wear: vehicle ? Math.round(damage.level(vehicle.id) * 20) / 20 : 0,
       health: Math.ceil(state.health.left * 20) / 20,
+      no: planned.current
+        ? planned.current.afford
+          ? (planned.current.lot.no ?? '')
+          : 'Smash something for more bricks'
+        : '',
       till: Math.floor(state.tills.get(state.counter?.id ?? '') ?? 0),
       burning: vehicle ? damage.burning(vehicle.id) : false,
     };
@@ -959,7 +1035,8 @@ export function useRunAddon(host: AddonHost): Addon {
       now.wear === next.wear &&
       now.burning === next.burning &&
       now.health === next.health &&
-      now.till === next.till
+      now.till === next.till &&
+      now.no === next.no
         ? now
         : next,
     );
@@ -1066,7 +1143,10 @@ export function useRunAddon(host: AddonHost): Addon {
           weapon={weapon}
           strikes={strikes}
           targets={targets}
-          counter={counter ? accept : null}
+          counter={counter ? accept : drawing === null ? null : build}
+          onBuild={() => {
+            if (!live.current.counter) drawUp(live.current.drawing === null ? 0 : null);
+          }}
           onUse={useShot}
           onLand={land}
           onSwing={swingAt}
@@ -1074,6 +1154,7 @@ export function useRunAddon(host: AddonHost): Addon {
           onFind={find}
         />
         <RunScene onFrame={onFrame} frame={frame} goal={goal} found={found} owned={owned} />
+        <Ghost plan={planned} frame={frame} />
         <Debris rubble={rubble} />
         <Toppled fallen={fallenOver} frame={frame} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
@@ -1136,7 +1217,10 @@ export function useRunAddon(host: AddonHost): Addon {
         {driving === null && venue && (
           <Counter venue={venue} offers={offers} index={counter.index} studs={studs} />
         )}
-        {driving === null && !venue && (
+        {driving === null && !venue && drawing !== null && (
+          <Drawing index={drawing} bricks={bricks} no={hud.no} />
+        )}
+        {driving === null && !venue && drawing === null && (
           <>
             {weapon.kind !== 'swing' && <div className="sight" aria-hidden />}
             <div className={`in-hand ${weapon.rarity}`} role="status">
@@ -1146,7 +1230,8 @@ export function useRunAddon(host: AddonHost): Addon {
                 <UseHint />{' '}
                 {weapon === FISTS
                   ? 'punch'
-                  : { swing: 'swing', shoot: 'fire', throw: 'throw' }[weapon.kind]}
+                  : { swing: 'swing', shoot: 'fire', throw: 'throw' }[weapon.kind]}{' '}
+                · <Key k="B" pad="LT" /> build
                 {carried.size > 0 && (
                   <>
                     {' '}
@@ -1167,8 +1252,9 @@ export function useRunAddon(host: AddonHost): Addon {
     ),
     status: (
       <span className="studs">
-        {studs.toLocaleString()} studs · {done.size} of {JOBS.length} jobs · {found.size} of{' '}
-        {LOST_BRICKS.length} lost bricks · {carried.size} of {WEAPONS.length - 1} weapons
+        {studs.toLocaleString()} studs · {bricks} bricks · {done.size} of {JOBS.length} jobs ·{' '}
+        {found.size} of {LOST_BRICKS.length} lost bricks · {carried.size} of {WEAPONS.length - 1}{' '}
+        weapons
       </span>
     ),
     pins,
@@ -1180,6 +1266,7 @@ export function useRunAddon(host: AddonHost): Addon {
         found: [...live.current.found],
         weapons: packWeapons(live.current.carried),
         held: live.current.held,
+        bricks: live.current.bricks,
         estate: {
           owned: [...live.current.owned],
           tills: Object.fromEntries(live.current.tills),
@@ -1238,6 +1325,37 @@ function Counter({
             · <kbd>{pad ? 'LB' : 'Q'}</kbd> {pad ? <kbd>RB</kbd> : 'or wheel'} to choose
           </>
         )}
+      </footer>
+    </div>
+  );
+}
+
+/** What is being built, what it takes, and why it cannot go there. */
+function Drawing({ index, bricks, no }: { index: number; bricks: number; no: string }) {
+  const pad = useUsingPad();
+  return (
+    <div className="counter" role="status">
+      <header>
+        <strong>🧱 Building</strong>
+        <span>{bricks} bricks</span>
+      </header>
+      <ul>
+        {BLUEPRINTS.map(({ id, name, detail, pieces }, i) => (
+          <li
+            key={id}
+            className={[i === index ? 'picked' : '', pieces.length > bricks ? 'no' : ''].join(' ')}
+          >
+            <span>
+              {name}
+              <small>{(i === index && no) || detail}</small>
+            </span>
+            <b>{pieces.length}</b>
+          </li>
+        ))}
+      </ul>
+      <footer>
+        <kbd>{pad ? 'RT' : 'G'}</kbd> {pad ? '' : 'or click '}to build ·{' '}
+        <kbd>{pad ? 'RB' : 'Q'}</kbd> next · <kbd>{pad ? 'LT' : 'B'}</kbd> done
       </footer>
     </div>
   );

@@ -872,7 +872,14 @@ function Game({
     [vehicles, onDrive],
   );
   /** Set once `commit` is made, further down. */
-  const commitRef = useRef<(removedIds: readonly string[]) => void>(() => {});
+  const commitRef = useRef<(removedIds: readonly string[], added?: readonly Brick[]) => void>(
+    () => {},
+  );
+  const piecesIn = useCallback<AddonHost['piecesIn']>(
+    (box) => index.near({ ...box, minY: 0, maxY: 0 }),
+    [index],
+  );
+  const place = useCallback<AddonHost['place']>((bricks) => commitRef.current([], bricks), []);
   const smash = useCallback<AddonHost['smash']>(
     (box, breakable) => {
       const fallen = index.wreck(box, breakable);
@@ -893,6 +900,8 @@ function Game({
     driving,
     moveTo,
     smash,
+    piecesIn,
+    place,
     playing,
     locale,
     saved: saved?.addon,
@@ -969,7 +978,7 @@ function Game({
   );
 
   useEffect(() => {
-    commitRef.current = (removedIds) => commit([], removedIds, []);
+    commitRef.current = (removedIds, added = []) => commit(added, removedIds, []);
   }, [commit]);
 
   const say = useCallback((message: string) => setToast(message), []);

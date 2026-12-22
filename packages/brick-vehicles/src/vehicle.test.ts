@@ -50,6 +50,37 @@ function car(kind: VehicleKind = 'car', on = world(), x = 0, z = 0, yaw = 0) {
   return vehicle;
 }
 
+describe('a ramp', () => {
+  it('launches a car that takes it at speed, and not one that creeps up it', () => {
+    const jump = (speed: number) => {
+      const on = new WalkWorld([], 128, Infinity);
+      on.setBoxes('ramp', [
+        { minX: -40, maxX: 40, minY: 0, maxY: 1.2, minZ: -120, maxZ: 40 },
+        ...[0, 1, 2, 3, 4].map((step) => ({
+          minX: -3,
+          maxX: 3,
+          minY: 1.2,
+          maxY: 1.2 + (step + 1) * 1.2,
+          minZ: -22 - step * 2,
+          maxZ: -20 - step * 2,
+        })),
+      ]);
+      const vehicle = parkVehicle('v', 'car', 0, 0, 0);
+      vehicle.driven = true;
+      stepVehicle(on, vehicle, IDLE, 1 / 60);
+      let top = 0;
+      for (let i = 0; i < 400 && vehicle.z > -80; i++) {
+        vehicle.speed = vehicle.grounded ? speed : vehicle.speed;
+        stepVehicle(on, vehicle, { ...IDLE, throttle: 0.2 }, 1 / 60);
+        top = Math.max(top, vehicle.y);
+      }
+      return top;
+    };
+    expect(jump(20)).toBeGreaterThan(8);
+    expect(jump(5)).toBeLessThan(7.6);
+  });
+});
+
 describe('vehicles', () => {
   it('waits for the ground before it settles on it', () => {
     const empty = new WalkWorld([], AREA, Infinity);

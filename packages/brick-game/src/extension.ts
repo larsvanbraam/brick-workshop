@@ -45,6 +45,13 @@ export interface AddonHost {
     box: { minX: number; maxX: number; minY: number; maxY: number; minZ: number; maxZ: number },
     breakable: (structure: string) => boolean,
   ) => readonly Brick[];
+  /** The pieces that reach into a box, in world studs and plates. */
+  piecesIn: (box: { minX: number; maxX: number; minZ: number; maxZ: number }) => readonly Brick[];
+  /**
+   * Puts pieces into the world as they are, with IDs of their own. Like what is smashed, they last
+   * until their chunk is next loaded.
+   */
+  place: (bricks: readonly Brick[]) => void;
   playing: boolean;
   locale: Locale;
   /** What the add-on kept in the save game being resumed (see `Addon.save`), if any. */

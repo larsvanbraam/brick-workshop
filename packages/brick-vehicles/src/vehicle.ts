@@ -774,6 +774,12 @@ function turning(spec: VehicleSpec, vehicle: Vehicle) {
   return -vehicle.steer * spec.turnRate * grip * fast * Math.sign(vehicle.speed);
 }
 
+/**
+ * What makes a jump of a ramp: how fast it has to go, how steeply it has to point up and how far
+ * the ground has to tip away under its nose, in radians; and how much more than physics it gets.
+ */
+const RAMP = { speed: 8, pitch: 0.3, drop: 0.5, spring: 1.25 } as const;
+
 function stepGround(
   world: WalkWorld,
   spec: VehicleSpec,
@@ -806,6 +812,18 @@ function stepGround(
   const tilt = vehicle.grounded
     ? groundTilt(world, spec, vehicle)
     : { pitch: vehicle.pitch, roll: 0 };
+  // Over the end of a ramp the ground under its nose falls away while it still points up: off it goes.
+  if (
+    vehicle.grounded &&
+    vehicle.speed > RAMP.speed &&
+    vehicle.pitch > RAMP.pitch &&
+    tilt.pitch < vehicle.pitch - RAMP.drop
+  ) {
+    vehicle.grounded = false;
+    vehicle.velocityY = vehicle.speed * Math.sin(vehicle.pitch) * RAMP.spring;
+    vehicle.y += PROBE * 2;
+    return hit;
+  }
   vehicle.pitch = ease(vehicle.pitch, tilt.pitch, 10, dt);
   // Single-track vehicles lean into the turn; four wheels roll with the ground.
   const lean = spec.track

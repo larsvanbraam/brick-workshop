@@ -45,6 +45,8 @@ export const BRICK_AND_RUN: GameConfig = {
   controls: [
     { group: 'Weapons', action: 'punch, swing, fire or throw', key: 'click / G', pad: 'RT' },
     { group: 'Weapons', action: 'next weapon', key: 'Q / wheel', pad: 'RB' },
+    { group: 'Building', action: 'build, and done building', key: 'B', pad: 'LT' },
+    { group: 'Building', action: 'put it there', key: 'click / G', pad: 'RT' },
     { group: 'Weapons', action: 'pick one', key: '1–9', pad: 'LB / RB' },
   ],
   useAddon: useRunAddon,

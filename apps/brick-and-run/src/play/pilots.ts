@@ -73,6 +73,9 @@ interface State {
   queued: boolean;
   /** Seconds left of squeezing past whatever held it up. */
   squeeze: number;
+  /** Seconds held up by something built across the road, and of turning round for it. */
+  walled: number;
+  turning: number;
   /** Seconds spent off the road. */
   lost: number;
   /** Seconds of backing out of whatever it is stuck against, and of having been stuck. */
@@ -106,6 +109,8 @@ export class Pilots {
   /** How many Separators are after the player: the heat level. */
   wanted = 0;
   player: Player | null = null;
+  /** What the player has built, by ID, in world studs: cars stop for it, and turn round. */
+  readonly built = new Map<string, { x0: number; z0: number; x1: number; z1: number }>();
   private readonly states = new Map<string, State>();
   private readonly frame: number;
   private readonly walk: WalkWorld;
@@ -150,6 +155,8 @@ export class Pilots {
         waited: 0,
         queued: false,
         squeeze: 0,
+        walled: 0,
+        turning: 0,
         lost: 0,
         reverse: 0,
         stuck: 0,
@@ -528,6 +535,18 @@ export class Pilots {
     return this.toScene(spot.x, spot.z);
   }
 
+  /** Whether something the player built stands just ahead of its nose. */
+  private walledOff({ x, z, yaw }: Vehicle) {
+    if (!this.built.size) return false;
+    const ahead = forwardOf(yaw);
+    return [5.5, 8].some((along) => {
+      const at = this.toWorld(x + ahead.x * along, z + ahead.z * along);
+      for (const { x0, z0, x1, z1 } of this.built.values())
+        if (at.x > x0 - 1 && at.x < x1 + 1 && at.z > z0 - 1 && at.z < z1 + 1) return true;
+      return false;
+    });
+  }
+
   /** Whether something stands in the way just ahead. */
   private blocked(state: State, player: Player) {
     const { vehicle } = state;
@@ -578,7 +597,17 @@ export class Pilots {
     goal: number | null = null,
   ) {
     const { vehicle } = state;
-    const held = this.blocked(state, player);
+    state.turning = Math.max(0, state.turning - delta);
+    const walled = state.turning <= 0 && this.walledOff(vehicle);
+    state.walled = walled ? state.walled + delta : 0;
+    if (state.walled > 2.5 && state.route) {
+      // It is not going to move. Back the way it came.
+      const { from, to } = state.route;
+      state.route = { from: to, to: from, along: 0 };
+      state.walled = 0;
+      state.turning = 3;
+    }
+    const held = walled || this.blocked(state, player);
     state.squeeze = Math.max(0, state.squeeze - delta);
     state.waited = held && !state.queued ? state.waited + delta : 0;
     if (state.waited > 4) [state.waited, state.squeeze] = [0, 2.5];

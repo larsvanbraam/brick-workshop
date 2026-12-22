@@ -248,6 +248,27 @@ describe('pilots', () => {
     expect(along()).toBeLessThan(STOP_LINE);
   });
 
+  it('stops traffic for something built across the road, and turns it round', () => {
+    const { vehicles, pilots, run } = setup(0);
+    run(2);
+    const car = vehicles.find(({ id, settled }) => settled && id.startsWith('traffic'))!;
+    const nose = 14;
+    const at = {
+      x: car.x - Math.sin(car.yaw) * nose + FRAME / 2,
+      z: FRAME / 2 - (car.z - Math.cos(car.yaw) * nose),
+    };
+    const wall = { x0: at.x - 5, z0: at.z - 5, x1: at.x + 5, z1: at.z + 5 };
+    pilots.built.set('built1', wall);
+    let inside = 0;
+    run(12, () => {
+      const [x, z] = [car.x + FRAME / 2, FRAME / 2 - car.z];
+      if (x > wall.x0 && x < wall.x1 && z > wall.z0 && z < wall.z1) inside++;
+    });
+    expect(inside).toBe(0);
+    // Not waiting there for ever: off again, some way from it.
+    expect(Math.hypot(car.x + FRAME / 2 - at.x, FRAME / 2 - car.z - at.z)).toBeGreaterThan(15);
+  });
+
   it('knocks a car away and keeps going, whoever is parked behind it', () => {
     const cars = [0, -9, -18].map((z, i) => {
       const id = `parked${i}`;

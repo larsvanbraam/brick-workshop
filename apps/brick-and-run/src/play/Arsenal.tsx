@@ -59,6 +59,8 @@ export interface ArsenalProps {
   onSwing: (weapon: Weapon, from: Vec, way: Vec) => void;
   /** Standing at a counter: what is used then is the counter. */
   counter: (() => void) | null;
+  /** Building, or done building. */
+  onBuild: () => void;
   /** The next weapon along, or the one at a place in the row. */
   onPick: (pick: { by: number } | { at: number }) => void;
   /** Walked over one. Says whether it was any use. */
@@ -107,6 +109,7 @@ export function Arsenal(props: ArsenalProps) {
     /** The trigger: let go, pulled to fire, or pulled for something else. */
     padFire: 'up' as 'up' | 'firing' | 'spent',
     padStep: false,
+    padBuild: false,
     /** Whether a controller was the last thing used, and so gets help aiming. */
     assist: false,
   });
@@ -136,6 +139,7 @@ export function Arsenal(props: ArsenalProps) {
       if (event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return;
       if (!live.current.active) return;
       if (event.code === 'KeyG' && !event.repeat) press();
+      else if (event.code === 'KeyB' && !event.repeat) live.current.onBuild();
       else if (event.code === 'KeyQ' && !event.repeat) live.current.onPick({ by: 1 });
       else if (/^Digit[1-9]$/.test(event.code))
         live.current.onPick({ at: Number(event.code.slice(5)) - 1 });
@@ -241,6 +245,9 @@ export function Arsenal(props: ArsenalProps) {
     const step = pad?.has('rb') ? 1 : pad?.has('lb') ? -1 : 0;
     if (ready && step && !mind.padStep) live.current.onPick({ by: step });
     mind.padStep = step !== 0;
+    const build = pad?.has('lt') ?? false;
+    if (ready && build && !mind.padBuild) live.current.onBuild();
+    mind.padBuild = build;
 
     /** In plain sight: nothing solid between the eye and them. */
     const sees = ({ x, y, z }: Vec) => {
