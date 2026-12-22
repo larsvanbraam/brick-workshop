@@ -8,6 +8,18 @@ import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
  * outfit it wears. The walker and the people of Brick World share it.
  */
 
+/** A piece of something held in the hand. */
+export interface HeldPart {
+  part: string;
+  color: number;
+  /**
+   * Where it sits, in LDraw units about the grip, with the thing held upright and pointing ahead:
+   * up is -y and the front is -z, as LDraw's own tools and swords have it. `turn` is an LDraw matrix.
+   */
+  at: readonly [number, number, number];
+  turn: readonly [number, number, number, number, number, number, number, number, number];
+}
+
 /** What a minifigure wears, as LDraw colour codes and part IDs. */
 export interface MinifigOutfit {
   /** The head's part: its print is the face. */
@@ -21,6 +33,8 @@ export interface MinifigOutfit {
   legs: number;
   /** Hair or a hat, worn on the head. */
   headgear?: { part: string; color: number };
+  /** What it holds in its right hand. */
+  held?: readonly HeldPart[];
 }
 
 /** Yellow skin, a red shirt and blue trousers: the walker's own figure. */
@@ -67,6 +81,21 @@ const LEFT_HAND = ldrawMatrix([
 ]);
 
 /**
+ * From something held upright and pointing ahead to the hand of an arm hanging down: with the arm
+ * raised straight ahead, it is upright and points ahead again.
+ */
+const IN_HAND = ldrawMatrix([-9.3, 25, -15, 1, 0, 0, 0, 0, -1, 0, 1, 0]);
+
+/** Something held, from its parts, about its grip in LDraw's frame. Parts not loaded are left out. */
+export function buildHeld(models: Record<string, Group>, held: readonly HeldPart[]) {
+  const item = new Group();
+  for (const { part, color, at, turn } of held)
+    if (models[part])
+      item.add(placed(coloredLDrawModel(models[part], color), ldrawMatrix([...at, ...turn])));
+  return item;
+}
+
+/**
  * The minifigure in LDraw space and units: the top of its torso at the origin, y pointing down and
  * its face toward -z, as a seated driver needs it. Each leg turns about its hip, each arm about
  * its shoulder carrying its hand along, and the head on the neck; turning a limb about x by a
@@ -105,12 +134,18 @@ export function buildMinifig(
     body.add(pivot);
     return pivot;
   };
+  const rightArm = arm('3818', RIGHT_ARM, RIGHT_HAND);
+  if (outfit.held) {
+    const item = buildHeld(models, outfit.held);
+    item.applyMatrix4(IN_HAND);
+    rightArm.add(item);
+  }
   return {
     body,
     head: neck,
     rightLeg: leg('3816'),
     leftLeg: leg('3817'),
-    rightArm: arm('3818', RIGHT_ARM, RIGHT_HAND),
+    rightArm,
     leftArm: arm('3819', LEFT_ARM, LEFT_HAND),
   };
 }
@@ -128,7 +163,9 @@ export function assembleMinifig(
   // which turns its front to +z, so it is turned round to face the way the walker looks.
   body.scale.set(...LDRAW_SCALE);
   body.rotation.y = Math.PI;
-  const feet = new Box3().setFromObject(body).min.y;
+  // By its legs alone: something long in its hand may hang lower than its feet.
+  body.updateMatrixWorld(true);
+  const feet = new Box3().setFromObject(rig.leftLeg).min.y;
   body.position.y = -feet;
   const root = new Group();
   root.visible = false;

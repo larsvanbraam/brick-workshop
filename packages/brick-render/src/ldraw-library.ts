@@ -6,6 +6,7 @@ import type { Plugin, ViteDevServer } from 'vite-plus';
 import { PARTS } from '@brick-workshop/engine';
 import { ANIMAL_PARTS } from './animal-parts.ts';
 import { MINIFIG_BODY, MINIFIG_PARTS } from './minifig-parts.ts';
+import { TOOL_PARTS } from './tool-parts.ts';
 import { VEHICLE_PARTS } from './vehicle-parts.ts';
 
 export interface LibraryManifest {
@@ -148,6 +149,7 @@ const SHIPPED_PARTS = [
   ...MINIFIG_PARTS,
   ...ANIMAL_PARTS,
   ...VEHICLE_PARTS,
+  ...TOOL_PARTS,
 ];
 /** The catalogue and the walker's figure alone, for a library without the people and animals. */
 const BODY_PARTS = [...PARTS.map((part) => part.id), ...MINIFIG_BODY];

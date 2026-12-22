@@ -92,6 +92,10 @@
       "types": "./src/tilt-shift.ts",
       "import": "./src/tilt-shift.ts"
     },
+    "./tool-parts": {
+      "types": "./src/tool-parts.ts",
+      "import": "./src/tool-parts.ts"
+    },
     "./vehicle-parts": {
       "types": "./src/vehicle-parts.ts",
       "import": "./src/vehicle-parts.ts"

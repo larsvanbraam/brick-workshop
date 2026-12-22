@@ -8,6 +8,7 @@ import { COLOR_CONFIG, cloneLDrawModel } from './ldraw-materials';
 import { decodeBakedParts } from './ldraw-baked';
 import { ANIMAL_PARTS } from './animal-parts';
 import { MINIFIG_PARTS } from './minifig-parts';
+import { TOOL_PARTS } from './tool-parts';
 import { VEHICLE_PARTS } from './vehicle-parts';
 
 const modelLoaders = new WeakMap<Group, LDrawLoader>();
@@ -182,6 +183,7 @@ function loadParsedModels(partIds: readonly string[]): Promise<Record<string, Gr
       MINIFIG_PARTS.includes(id) ||
       ANIMAL_PARTS.includes(id) ||
       VEHICLE_PARTS.includes(id) ||
+      TOOL_PARTS.includes(id) ||
       PARTS.some((part) => part.id === id),
   );
   if (supported.length) {

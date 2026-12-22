@@ -5,15 +5,17 @@ import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { voiceFor } from '@brick-workshop/audio/voice';
 import type { Hazard, WandererSpec } from '@brick-workshop/npc/wanderers';
-import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
+import { VEHICLES, distanceTo, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
+import { Key } from '@brick-workshop/game/input-hint.tsx';
+import { CLASSIC_OUTFIT } from '@brick-workshop/walk/minifig';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
 import type { Addon, AddonHost, PeopleContext } from '@brick-workshop/game/extension.ts';
 import type { MapPin } from '@brick-workshop/game/Minimap.tsx';
 import { wanderRules } from '@brick-workshop/game/npcs.ts';
 import { brickamiColumn, inland } from '../world/column.ts';
-import { HUB, PAINT_SHOPS, SEPARATOR_YARD, middleOf } from '../world/map.ts';
+import { CITY_LAYER, HUB, PAINT_SHOPS, SEPARATOR_YARD, middleOf } from '../world/map.ts';
 import { MAX_HEAT, SEPARATE_SECONDS, calm, cause, heatLevel, stepHeat } from './heat.ts';
 import type { Heat } from './heat.ts';
 import {
@@ -28,6 +30,7 @@ import {
   setsOffAlarm,
 } from './jobs.ts';
 import type { Fare, Job, Progress, Spot, Step } from './jobs.ts';
+import { Arsenal } from './Arsenal.tsx';
 import { Blasts, Fireworks, boom } from './Blasts.tsx';
 import { BLAST, Damage, knockDamage } from './damage.ts';
 import type { Place } from './damage.ts';
@@ -37,6 +40,19 @@ import { Fallen, TOPPLES, Toppled } from './Toppled.tsx';
 import { Pilots, SIGHT } from './pilots.ts';
 import type { PilotEvents } from './pilots.ts';
 import { StreetLights } from './StreetLights.tsx';
+import {
+  FISTS,
+  WEAPONS,
+  cycle,
+  everything,
+  packWeapons,
+  pickUp,
+  ready,
+  unpackWeapons,
+  weaponById,
+} from './weapons.ts';
+import type { Carried, Weapon } from './weapons.ts';
+import type { Struck, Vec } from './shots.ts';
 import { TrafficLights } from './TrafficLights.tsx';
 import { signalTime } from '../world/signals.ts';
 
@@ -66,6 +82,9 @@ interface Kept {
   studs: number;
   done: string[];
   found: number[];
+  /** What is carried (see `packWeapons`), and what is in hand. */
+  weapons?: unknown;
+  held?: unknown;
 }
 
 const isKept = (value: unknown): value is Kept => {
@@ -105,6 +124,17 @@ export function useRunAddon(host: AddonHost): Addon {
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set(kept?.done));
   const [found, setFound] = useState<ReadonlySet<number>>(() => new Set(kept?.found));
   const [active, setActive] = useState<Active | null>(null);
+  const [carried, setCarried] = useState<Carried>(() =>
+    // In development, `?weapons` in the address starts with the lot.
+    import.meta.env.DEV && new URLSearchParams(window.location.search).has('weapons')
+      ? everything()
+      : unpackWeapons(kept?.weapons),
+  );
+  const [held, setHeld] = useState(() => {
+    const id = typeof kept?.held === 'string' ? kept.held : FISTS.id;
+    return ready(unpackWeapons(kept?.weapons)).some((weapon) => weapon.id === id) ? id : FISTS.id;
+  });
+  const weapon = weaponById(held) ?? FISTS;
   const [hud, setHud] = useState({
     level: 0,
     held: 0,
@@ -132,6 +162,8 @@ export function useRunAddon(host: AddonHost): Addon {
     done,
     found,
     active,
+    carried,
+    held,
     heat: calm() as Heat,
     fare: null as Fare | null,
   });
@@ -201,6 +233,10 @@ export function useRunAddon(host: AddonHost): Addon {
         probe,
         damage,
         people: positions,
+        find: (id: string) => findRef.current(weaponById(id)!),
+        /** Every weapon, full. */
+        arm: () => carry(everything()),
+        wield: (id: string) => carry(live.current.carried, id),
         talk: (id: string) => talkRef.current(id),
       },
     });
@@ -320,59 +356,211 @@ export function useRunAddon(host: AddonHost): Addon {
     };
   }, [vehicles, frame, smash, comeDown, hurt, show, trouble]);
 
-  /** A vehicle goes up, and takes what it can with it. */
+  /** The player falls to pieces, pays for the missing ones and carries on. */
+  const comeApart = (walker: Place, push: { x: number; z: number }) => {
+    rubble.burst(walker, [14, 14, 14, 4, 4, 1, 1, 0], push);
+    const bill = Math.round(live.current.studs * 0.05);
+    earn(-bill);
+    show({
+      title: 'Some reassembly required',
+      text: `You found all your pieces. Replacing the hat cost ${bill} studs.`,
+      tone: 'bad',
+    });
+  };
+  /** A bang: throws, hurts, knocks over and knocks down whatever is near. */
   const loudUntil = useRef(0);
-  const explode = (vehicle: Vehicle, walker: Place) => {
-    const at = { x: vehicle.x, y: vehicle.y, z: vehicle.z };
-    const mine = vehicle.driven;
-    const away = Math.hypot(walker.x - at.x, walker.z - at.z);
-    const coat = vehicle.paint ?? 71;
-    const bits = Array.from({ length: 30 }, (_, i) => [coat, coat, 71, 0, 72, 47][i % 6]!);
-    // The player first, so that the car is nobody's when it goes.
-    if (mine || away < 8) {
-      const [dx, dz] = away > 0.5 ? [walker.x - at.x, walker.z - at.z] : [0, 0];
-      const out = away > 0.5 ? 7 / away : 0;
-      rubble.burst(walker, [14, 14, 14, 4, 4, 1, 1, 0], { x: dx * out, z: dz * out });
-      if (mine) moveTo(at.x, at.y + 0.3, at.z);
-      const bill = Math.round(live.current.studs * 0.05);
-      earn(-bill);
-      show({
-        title: 'Some reassembly required',
-        text: `You found all your pieces. Replacing the hat cost ${bill} studs.`,
-        tone: 'bad',
-      });
+  const detonate = (at: Place, walker: Place | null, but?: Vehicle) => {
+    const listener = probe.current?.walker ?? at;
+    const away = Math.hypot(listener.x - at.x, listener.z - at.z);
+    if (walker && away < 8 && !vehicles.some(({ driven }) => driven)) {
+      const out = 7 / Math.max(1, away);
+      comeApart(walker, { x: (walker.x - at.x) * out, z: (walker.z - at.z) * out });
     }
-    pilots.wreck(vehicle);
     pilots.blast(at, BLAST);
     damage.blast(
       at,
-      vehicles.filter((other) => other !== vehicle && other.settled && !other.rail),
+      vehicles.filter((other) => other !== but && other.settled && !other.rail),
     );
     fireworks.explode(at);
-    rubble.burst(at, bits, { x: 0, z: 0 }, 0.9);
     boom(away);
     blasts.push({
       hazard: { ...at, radius: 11, velocityX: 0, velocityZ: 0 },
       until: performance.now() + 150,
     });
-    const centre = toWorld(at, frame);
-    const foot = at.y / PLATE_HEIGHT;
-    const fallen = smash(
-      {
-        minX: centre.x - 6,
-        maxX: centre.x + 6,
-        minZ: centre.z - 6,
-        maxZ: centre.z + 6,
-        minY: foot + 0.5,
-        maxY: foot + 14,
-      },
-      (structure) => BREAKABLE.test(structure),
-    );
-    if (fallen.length) comeDown(fallen, { x: 0, z: 0 }, at.y);
+    breakWall(at, 6, 14, { x: 0, z: 0 });
     // A chain of them is one offence.
     if (performance.now() < loudUntil.current) return;
     loudUntil.current = performance.now() + 2500;
     trouble('bumpSeparator');
+  };
+  /** Knocks bricks out round a spot, `half` studs either way and `high` plates up. */
+  const breakWall = (at: Place, half: number, high: number, push: { x: number; z: number }) => {
+    const centre = toWorld(at, frame);
+    // Never the ground itself.
+    const foot = Math.max(at.y / PLATE_HEIGHT - high / 2, CITY_LAYER * 3 + 0.5);
+    const fallen = smash(
+      {
+        minX: centre.x - half,
+        maxX: centre.x + half,
+        minZ: centre.z - half,
+        maxZ: centre.z + half,
+        minY: foot,
+        maxY: foot + high,
+      },
+      (structure) => BREAKABLE.test(structure),
+    );
+    if (fallen.length) comeDown(fallen, push, CITY_LAYER * LAYER);
+    return fallen.length;
+  };
+
+  /** What is at a spot in the scene, for a shot or a blade to hit. */
+  const strikes = (at: Vec): Struck | null => {
+    for (const each of vehicles)
+      if (
+        each.settled &&
+        !each.driven &&
+        at.y > each.y &&
+        at.y < each.y + VEHICLES[each.kind].height &&
+        Math.abs(each.x - at.x) < 12 &&
+        distanceTo(each, at.x, at.z) < 0.2
+      )
+        return { kind: 'vehicle', id: each.id };
+    for (const { x, y, z } of positions.values())
+      if (at.y > y && at.y < y + 4.6 && Math.hypot(x - at.x, z - at.z) < 0.95)
+        return { kind: 'person', at: { x, y, z } };
+    const r = 0.08;
+    const solid = walk.query({
+      minX: at.x - r,
+      maxX: at.x + r,
+      minY: at.y - r,
+      maxY: at.y + r,
+      minZ: at.z - r,
+      maxZ: at.z + r,
+    });
+    return solid.length ? { kind: 'solid' } : null;
+  };
+  /** How much of each patch of wall's patience is gone. */
+  const [worn] = useState(() => new Map<string, number>());
+  const rowdyUntil = useRef(0);
+  /** A blow or a shot lands. */
+  const land = (used: Weapon, struck: Struck, at: Vec, way: Vec) => {
+    if (used.blast) return detonate(at, probe.current?.walker ?? null);
+    const offence = () => {
+      if (performance.now() < rowdyUntil.current) return;
+      rowdyUntil.current = performance.now() + 2500;
+      trouble('bump');
+    };
+    const push = { x: way.x * used.push, z: way.z * used.push };
+    if (struck.kind === 'person') {
+      blasts.push({
+        hazard: {
+          ...struck.at,
+          radius: 0.4,
+          velocityX: way.x * (6 + used.push),
+          velocityZ: way.z * (6 + used.push),
+        },
+        until: performance.now() + 120,
+      });
+      return;
+    }
+    if (struck.kind === 'vehicle') {
+      const hit = vehicles.find(({ id }) => id === struck.id);
+      if (!hit) return;
+      hurt(hit, used.hurt);
+      pilots.strike(hit.id, at, push);
+      rubble.burst({ ...at, y: at.y - 2 }, [hit.paint ?? 71, 71], { x: 0, z: 0 }, 0.4);
+      chime('place');
+      return offence();
+    }
+    // Walls take a while to give; nothing happens to the ground.
+    if (!used.wall || at.y < CITY_LAYER * LAYER + 0.4) return;
+    const patch = `${Math.round(at.x / 3)},${Math.round(at.y / 3)},${Math.round(at.z / 3)}`;
+    const wear = (worn.get(patch) ?? 0) + used.wall;
+    worn.set(patch, wear);
+    rubble.burst({ ...at, y: at.y - 2 }, [71], { x: -way.x * 3, z: -way.z * 3 }, 0.3);
+    if (wear < 1) return;
+    worn.delete(patch);
+    const inside = { x: at.x + way.x * 0.5, y: at.y, z: at.z + way.z * 0.5 };
+    if (!breakWall(inside, used.breaks, used.breaks * 5, { x: way.x * 9, z: way.z * 9 })) return;
+    chime('clang');
+    offence();
+  };
+  /** Everything a swing reaches in front of the player, not only the first. */
+  const swingAt = (used: Weapon, from: Vec, way: Vec) => {
+    const ahead = Math.hypot(way.x, way.z) || 1;
+    const [ax, az] = [way.x / ahead, way.z / ahead];
+    for (const { x, y, z } of [...positions.values()]) {
+      const [dx, dz] = [x - from.x, z - from.z];
+      const far = Math.hypot(dx, dz);
+      if (far > used.reach + 0.6 || Math.abs(y + 2.6 - from.y) > 3) continue;
+      if (far > 1 && (dx * ax + dz * az) / far < 0.5) continue;
+      land(used, { kind: 'person', at: { x, y, z } }, { x, y: y + 2, z }, way);
+    }
+    const met = new Set<string>();
+    for (let far = 0.8; far <= used.reach; far += 0.4) {
+      const at = { x: from.x + way.x * far, y: from.y + way.y * far, z: from.z + way.z * far };
+      const struck = strikes(at);
+      if (!struck || struck.kind === 'person') continue;
+      const key = struck.kind === 'vehicle' ? struck.id : 'solid';
+      if (met.has(key)) continue;
+      met.add(key);
+      land(used, struck, at, way);
+      if (struck.kind === 'solid') break;
+    }
+  };
+  const carry = useCallback((next: Carried, hold?: string) => {
+    live.current.carried = next;
+    setCarried(next);
+    // An empty one goes back in the pocket.
+    const id = hold ?? live.current.held;
+    const still = ready(next).some((each) => each.id === id) ? id : FISTS.id;
+    live.current.held = still;
+    setHeld(still);
+  }, []);
+  const useShot = (used: Weapon) => {
+    const left = live.current.carried.get(used.id) ?? 0;
+    if (used.ammo) carry(new Map(live.current.carried).set(used.id, left - 1));
+    chime(used.kind === 'throw' ? 'pick' : 'place');
+  };
+  const choose = (pick: { by: number } | { at: number }) => {
+    const { carried: now, held: id } = live.current;
+    const next = 'by' in pick ? cycle(now, id, pick.by) : ready(now)[pick.at]?.id;
+    if (next && next !== id) carry(now, next);
+  };
+  const find = (lying: Weapon) => {
+    const { carried: now } = live.current;
+    const next = pickUp(now, lying);
+    if (!next) return false;
+    const first = !now.has(lying.id);
+    carry(next, first ? lying.id : undefined);
+    chime(first ? 'all' : 'pick');
+    if (first)
+      show({
+        title: lying.name,
+        text: `${lying.rarity[0]!.toUpperCase()}${lying.rarity.slice(1)}. Somebody is going to miss this.`,
+        tone: 'good',
+      });
+    return true;
+  };
+  const outfit = useMemo(
+    () => (weapon.parts.length ? { ...CLASSIC_OUTFIT, held: weapon.parts } : undefined),
+    [weapon],
+  );
+
+  /** A vehicle goes up, and takes what it can with it. */
+  const explode = (vehicle: Vehicle, walker: Place) => {
+    const at = { x: vehicle.x, y: vehicle.y, z: vehicle.z };
+    const mine = vehicle.driven;
+    const coat = vehicle.paint ?? 71;
+    const bits = Array.from({ length: 30 }, (_, i) => [coat, coat, 71, 0, 72, 47][i % 6]!);
+    // The player first, so that the car is nobody's when it goes.
+    if (mine) {
+      comeApart(walker, { x: 0, z: 0 });
+      moveTo(at.x, at.y + 0.3, at.z);
+    }
+    pilots.wreck(vehicle);
+    detonate(at, mine ? null : walker, vehicle);
+    rubble.burst(at, bits, { x: 0, z: 0 }, 0.9);
   };
 
   const hazards = useCallback((): readonly Hazard[] => {
@@ -610,6 +798,11 @@ export function useRunAddon(host: AddonHost): Addon {
     talkRef.current = talkTo;
   });
 
+  const findRef = useRef(find);
+  useEffect(() => {
+    findRef.current = find;
+  });
+
   const goal = active ? active.job.steps[active.progress.step]! : null;
   const pins = useMemo<MapPin[]>(
     () => [
@@ -629,8 +822,21 @@ export function useRunAddon(host: AddonHost): Addon {
   );
 
   return {
+    outfit,
     scene: (
       <>
+        <Arsenal
+          frame={frame}
+          probe={probe}
+          active={playing && driving === null}
+          weapon={weapon}
+          strikes={strikes}
+          onUse={useShot}
+          onLand={land}
+          onSwing={swingAt}
+          onPick={choose}
+          onFind={find}
+        />
         <RunScene onFrame={onFrame} frame={frame} goal={goal} found={found} />
         <Debris rubble={rubble} />
         <Toppled fallen={fallenOver} frame={frame} />
@@ -676,6 +882,27 @@ export function useRunAddon(host: AddonHost): Addon {
             </span>
           </div>
         )}
+        {driving === null && (
+          <>
+            {weapon.kind !== 'swing' && <div className="sight" aria-hidden />}
+            <div className={`in-hand ${weapon.rarity}`} role="status">
+              <strong>{weapon.name}</strong>
+              <span>
+                {weapon.ammo ? `${carried.get(weapon.id) ?? 0} left · ` : ''}
+                <Key k="G" pad="RT" /> or click to{' '}
+                {weapon === FISTS
+                  ? 'punch'
+                  : { swing: 'swing', shoot: 'fire', throw: 'throw' }[weapon.kind]}
+                {carried.size > 0 && (
+                  <>
+                    {' '}
+                    · <Key k="Q" pad="RB" /> next
+                  </>
+                )}
+              </span>
+            </div>
+          </>
+        )}
         {card && (
           <div className={`run-card ${card.tone}`} role="status">
             <strong>{card.title}</strong>
@@ -687,7 +914,7 @@ export function useRunAddon(host: AddonHost): Addon {
     status: (
       <span className="studs">
         {studs.toLocaleString()} studs · {done.size} of {JOBS.length} jobs · {found.size} of{' '}
-        {LOST_BRICKS.length} lost bricks
+        {LOST_BRICKS.length} lost bricks · {carried.size} of {WEAPONS.length - 1} weapons
       </span>
     ),
     pins,
@@ -697,6 +924,8 @@ export function useRunAddon(host: AddonHost): Addon {
         studs: live.current.studs,
         done: [...live.current.done],
         found: [...live.current.found],
+        weapons: packWeapons(live.current.carried),
+        held: live.current.held,
       }) satisfies Kept,
     owns: (id) => id.startsWith('job:'),
     talkTo,

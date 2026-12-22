@@ -14,6 +14,9 @@ container harbour, a football stadium, an airport and the hotels along the beach
   all rebuilt by the time you come back.
 - **Mind the lights.** Traffic stops for red and for anyone in the road. People keep to the pavements
   and cross at the zebra crossings, while the cars there are stopped.
+- **Weapons** lie about the city: fourteen, from your own fists to The Great Separator. The better it is,
+  the fewer there are and the further out of the way. A click or `G` uses one, `Q` or the wheel changes.
+  Dynamite and rockets go off like a car does.
 - **Bump cars.** Every car takes its share of a knock: it slides, spins and shunts the next one.
 - **Wreck cars.** Every knock costs one some of its grip: it smokes, then burns, and three and a half
   seconds later it goes up and may set off the cars beside it. A paint shop clicks the dents out.
@@ -32,3 +35,6 @@ pilots that drive traffic and patrol cars, wired in as an add-on.
 pnpm dev:run    # http://localhost:5173, or the next free port
 pnpm build:run
 ```
+
+In development, `?weapons` in the address starts you with every weapon, full; so does
+`brickAndRun.arm()` in the browser's console, at any time.

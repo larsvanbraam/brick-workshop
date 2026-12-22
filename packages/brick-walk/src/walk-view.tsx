@@ -28,6 +28,11 @@ export interface WalkProbe {
   world: WalkWorld;
   /** Which way the camera looks, in radians: yaw 0 looks toward -z, pitch up is positive. */
   look: { yaw: number; pitch: number };
+  /**
+   * How far the right arm is raised, in radians from hanging down, for whoever has it aim or swing
+   * something; it swings along with the walk when left out.
+   */
+  arm?: number | null;
 }
 
 /**
@@ -279,10 +284,13 @@ export function WalkMode({
   useEffect(() => {
     ready.current = onFigureReady;
   }, [onFigureReady]);
-  const hat = outfit?.headgear?.part;
+  /** The parts it wears and holds beyond the plain body, as one string so a new list is not news. */
+  const extras = [outfit?.headgear?.part, ...(outfit?.held ?? []).map(({ part }) => part)]
+    .filter(Boolean)
+    .join();
   useEffect(() => {
     let cancelled = false;
-    loadLDrawModels(hat ? [...MINIFIG_BODY, hat] : MINIFIG_BODY)
+    loadLDrawModels(extras ? [...MINIFIG_BODY, ...extras.split(',')] : MINIFIG_BODY)
       .then((loaded) => {
         if (!cancelled) setModels(loaded);
       })
@@ -292,7 +300,7 @@ export function WalkMode({
     return () => {
       cancelled = true;
     };
-  }, [hat]);
+  }, [extras]);
   const ldrawFigureRef = useRef<MinifigRig | null>(null);
   const ldrawFigure = useMemo(
     () => (models ? assembleMinifig(models, outfit) : null),
@@ -554,6 +562,8 @@ export function WalkMode({
         flying: current.flying,
         time: clock.elapsedTime,
       });
+      const arm = probe?.current?.arm;
+      if (arm != null) rig.rightArm?.rotation.set(arm * rig.forward, 0, 0);
       // Posed and placed: the next frame draws the real figure, so a loading screen may go.
       if (rig === ldrawFigureRef.current && !announced.current) {
         announced.current = true;

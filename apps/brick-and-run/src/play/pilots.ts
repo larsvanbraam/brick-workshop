@@ -14,7 +14,14 @@ import { knock, massOf, spinFrom, touch } from './crash.ts';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { lightsAhead, signalTime } from '../world/signals.ts';
 import type { Terrain } from '@brick-workshop/game/world/terrain.ts';
-import { JUNCTIONS, laneSpot, nearestJunction, roadLength, towards } from '../world/roads.ts';
+import {
+  JUNCTIONS,
+  laneSpot,
+  nearestJunction,
+  nearestRoad,
+  roadLength,
+  towards,
+} from '../world/roads.ts';
 
 /**
  * Who drives Brickami's other cars. Traffic keeps to the right-hand lanes, turns where it likes at
@@ -66,6 +73,8 @@ interface State {
   queued: boolean;
   /** Seconds left of squeezing past whatever held it up. */
   squeeze: number;
+  /** Seconds spent off the road. */
+  lost: number;
   /** Seconds of backing out of whatever it is stuck against, and of having been stuck. */
   reverse: number;
   stuck: number;
@@ -141,6 +150,7 @@ export class Pilots {
         waited: 0,
         queued: false,
         squeeze: 0,
+        lost: 0,
         reverse: 0,
         stuck: 0,
         out: 0,
@@ -217,6 +227,19 @@ export class Pilots {
     state.stunned = 0;
     state.out = 7;
     this.hide(state);
+  }
+
+  /** Pushes a car from a blow at a spot, in studs a second. */
+  strike(id: string, at: { x: number; z: number }, push: { x: number; z: number }) {
+    const state = this.states.get(id);
+    if (!state || state.vehicle.driven) return;
+    const { vehicle } = state;
+    const force = Math.hypot(push.x, push.z);
+    if (force < 1) return;
+    const [nx, nz] = [push.x / force, push.z / force];
+    const weight = massOf(vehicle);
+    const spin = spinFrom(vehicle, { nx, nz, depth: 0, x: at.x, z: at.z }, force * 1.6);
+    this.shove(state, push.x / weight, push.z / weight, spin, force);
   }
 
   /** Throws every car near a blast away from it. */
@@ -544,6 +567,16 @@ export class Pilots {
     state.squeeze = Math.max(0, state.squeeze - delta);
     state.waited = held && !state.queued ? state.waited + delta : 0;
     if (state.waited > 4) [state.waited, state.squeeze] = [0, 2.5];
+    // Knocked or chased off the road, it does not plough home through the houses: once the player is
+    // not looking too closely it carries on from somewhere on the road.
+    const at = this.toWorld(vehicle.x, vehicle.z);
+    const lost = (nearestRoad(at.x, at.z)?.distance ?? Infinity) > 11;
+    state.lost = lost ? state.lost + delta : 0;
+    if (state.lost > 0 && Math.hypot(vehicle.x - player.x, vehicle.z - player.z) > 28) {
+      if (this.appear(state)) state.lost = 0;
+      else this.hide(state);
+      return;
+    }
     const target = this.carrot(state, 8, goal);
     const [dx, dz] = [target.x - vehicle.x, target.z - vehicle.z];
     const turn = wrap(Math.atan2(-dx, -dz) - vehicle.yaw);

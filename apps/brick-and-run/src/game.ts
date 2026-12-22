@@ -38,5 +38,10 @@ export const BRICK_AND_RUN: GameConfig = {
       'Loop hier nooit op blote voeten.',
     ],
   },
+  controls: [
+    { group: 'Weapons', action: 'punch, swing, fire or throw', key: 'click / G', pad: 'RT' },
+    { group: 'Weapons', action: 'next weapon', key: 'Q / wheel', pad: 'RB' },
+    { group: 'Weapons', action: 'pick one', key: '1–9', pad: 'LB / RB' },
+  ],
   useAddon: useRunAddon,
 };
