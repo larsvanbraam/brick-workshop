@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { atRest } from '@brick-workshop/render/at-rest';
 import { EdgeLod } from '@brick-workshop/render/edge-lod';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
@@ -475,6 +476,7 @@ export function Vehicles({
       live.shown.set(vehicle.id, shown);
       const firstPerson = vehicle.driven && live.view === 'first';
       poseVehicle(rig, vehicle, shown, vehicle.driven && !firstPerson);
+      restOf(rig).pose(vehicle, shown);
     }
 
     // A steam locomotive's chimney puffs while it works, harder the faster it goes.
@@ -594,6 +596,30 @@ export function Vehicles({
       {drawn}
     </>
   );
+}
+
+/** Tells a rig that stands just as it did from one that has to be worked out again. */
+class Rest {
+  private readonly parts: { still: boolean }[];
+  private last: readonly unknown[] = [];
+
+  constructor(rig: VehicleRig) {
+    this.parts = [rig.root, ...rig.trailers].map((root) => atRest(root));
+  }
+
+  pose(vehicle: Vehicle, y: number) {
+    const { x, z, yaw, pitch, roll, steer, wheelTurn, propeller, driven, occupied } = vehicle;
+    const now = [x, y, z, yaw, pitch, roll, steer, wheelTurn, propeller, driven, occupied];
+    const still = now.every((value, i) => value === this.last[i]);
+    this.last = now;
+    for (const part of this.parts) part.still = still;
+  }
+}
+const rests = new WeakMap<VehicleRig, Rest>();
+function restOf(rig: VehicleRig) {
+  let own = rests.get(rig);
+  if (!own) rests.set(rig, (own = new Rest(rig)));
+  return own;
 }
 
 /** Each rig's outlines, found once. */

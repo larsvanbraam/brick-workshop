@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./at-rest": {
+      "types": "./src/at-rest.ts",
+      "import": "./src/at-rest.ts"
+    },
     "./edge-lod": {
       "types": "./src/edge-lod.ts",
       "import": "./src/edge-lod.ts"

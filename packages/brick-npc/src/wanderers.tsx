@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { atRest } from '@brick-workshop/render/at-rest';
 import { EdgeLod } from '@brick-workshop/render/edge-lod';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Group, Vector3 } from 'three';
@@ -200,6 +201,7 @@ export function Wanderers({
       }
       rig.rig.root.visible = true;
       group.add(rig.rig.root);
+      atRest(rig.rig.root);
       const traits = { temper: spec.temper, pace: spec.pace };
       people.set(spec.id, {
         npc: createWanderer(walker, seeded(spec.seed), traits),

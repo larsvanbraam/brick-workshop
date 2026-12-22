@@ -1195,6 +1195,7 @@ export class LDrawBatch {
   private readonly colorize: Colorize;
   private readonly hideCovered: boolean;
   private readonly solidGround: boolean;
+  private readonly plainGlass: boolean;
   private readonly gap: number;
   private readonly cullEach: boolean;
   private studLevel: StudLevel = 'full';
@@ -1206,7 +1207,9 @@ export class LDrawBatch {
    * a fixed scale, like the instructions, keep them as they are. `hideCovered` leaves out what
    * no camera can see: studs an opaque brick sits on, and the hollow undersides of opaque bricks
    * whose bottom is closed off. `solidGround` says the build stands on something opaque, so the
-   * undersides of bricks on the ground are closed off too. `gap` opens a hairline joint of that
+   * undersides of bricks on the ground are closed off too. `plainGlass` leaves the same out of
+   * see-through bricks, whose insides do show, but are ten times as many triangles as the rest of
+   * them: right for a street full of glass, not for a model on a table. `gap` opens a hairline joint of that
    * many LDraw units between neighbouring bricks, for photo-like renders; it shows into what
    * `hideCovered` would leave out, so the two are best not combined. `cullEach: false` skips
    * culling and sorting each brick on the CPU every frame and culls the batch as a whole: much
@@ -1222,6 +1225,7 @@ export class LDrawBatch {
       fadeEdges = false,
       hideCovered = true,
       solidGround = false,
+      plainGlass = false,
       gap = 0,
       cullEach = true,
       reserve,
@@ -1230,6 +1234,7 @@ export class LDrawBatch {
       fadeEdges?: boolean;
       hideCovered?: boolean;
       solidGround?: boolean;
+      plainGlass?: boolean;
       gap?: number;
       cullEach?: boolean;
       reserve?: { instances: number; vertices: number; indices: number };
@@ -1242,6 +1247,7 @@ export class LDrawBatch {
     this.colorize = colorize;
     this.hideCovered = hideCovered;
     this.solidGround = solidGround;
+    this.plainGlass = plainGlass;
     this.gap = gap;
     const viewport = { value: 1 };
     this.object.name = 'Native brick batch';
@@ -1474,7 +1480,7 @@ export class LDrawBatch {
       if (++work % 48 === 0) yield;
       const current = tracked.get(brick.id);
       if (current) forget(brick.id, current);
-      const opaque = OPAQUE_COLORS.has(brick.color);
+      const opaque = this.plainGlass || OPAQUE_COLORS.has(brick.color);
       const sites = (surface: 'top' | 'bottom') =>
         opaque
           ? getConnectionSites(brick, surface).map((site) => siteKey(site.x, site.y, site.z))

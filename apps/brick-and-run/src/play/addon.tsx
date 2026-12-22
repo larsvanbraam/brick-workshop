@@ -349,6 +349,7 @@ export function useRunAddon(host: AddonHost): Addon {
       brickAndRun: {
         clock: host.clock,
         walk,
+        pieces: host.piecesIn,
         live,
         pilots,
         vehicles,

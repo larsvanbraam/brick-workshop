@@ -299,13 +299,16 @@ export function GameScene(props: GameSceneProps) {
           )}
         </>
       )}
-      <Aimer
-        drawings={drawings}
-        bricks={props.bricks}
-        buildArea={buildArea}
-        reach={REACH[props.view]}
-        onAim={props.onAim}
-      />
+      {/* What is aimed at matters to whoever builds, and to the debug window, which tells it. */}
+      {(game().building || debug.options.enabled) && (
+        <Aimer
+          drawings={drawings}
+          bricks={props.bricks}
+          buildArea={buildArea}
+          reach={REACH[props.view]}
+          onAim={props.onAim}
+        />
+      )}
       <MouseButtons active={hands} onMouse={props.onMouse} />
       <Ghost brick={props.ghost} valid={props.ghostValid} buildArea={buildArea} />
     </Canvas>
@@ -418,6 +421,30 @@ function studLevel(distance: number, was: StudLevel): StudLevel {
   });
   return STUD_LEVELS[level];
 }
+
+/** Studs a second from which the camera is in a hurry, as from a car: twice as fast as on foot. */
+const HURRY = 15;
+const pace = { time: -1, x: 0, z: 0, speed: 0 };
+/** Whether the camera is on the move at speed, worked out once a frame however many chunks ask. */
+function hurried(camera: Camera, time: number) {
+  if (time !== pace.time) {
+    const passed = time - pace.time;
+    const { x, z } = camera.position;
+    const speed = Math.hypot(x - pace.x, z - pace.z) / Math.max(passed, 1e-3);
+    // A jump to somewhere else is not speed.
+    if (passed < 0.5 && speed < 200) pace.speed += (speed - pace.speed) * Math.min(1, passed * 2.5);
+    Object.assign(pace, { time, x, z });
+  }
+  return pace.speed > HURRY;
+}
+/**
+ * The stud level for a camera in a hurry. Every step means building the chunk again and sending it to
+ * the graphics card, and past a car window nobody sees the difference: so a chunk is built with its
+ * plainest studs, and stays as it is until the camera slows down.
+ */
+const hurriedLevel = (was: StudLevel, distance: number): StudLevel =>
+  was === 'none' && distance < STUDS.none - STUDS.margin ? 'tiny' : was;
+
 /** Conditional edges go first, then every edge. */
 const EDGES = { all: 14, plain: 28 } as const;
 
@@ -511,6 +538,7 @@ const ChunkView = memo(function ChunkView({
       new LDrawBatch(undefined, {
         fadeEdges: true,
         solidGround: true,
+        plainGlass: true,
         cullEach: false,
         reserve: CHUNK_RESERVE,
         cache: CHUNK_LOOKS,
@@ -525,13 +553,15 @@ const ChunkView = memo(function ChunkView({
   // and rebuild it a moment later.
   const [far, setFar] = useState<StudLevel>(() => {
     const here = camera.position.y === DEFAULT_CAMERA_HEIGHT ? focus : camera.position;
-    return studLevel(chunkDistance(chunk, buildArea, here), 'full');
+    const distance = chunkDistance(chunk, buildArea, here);
+    return pace.speed > HURRY ? 'tiny' : studLevel(distance, 'full');
   });
   useFrame((state) => {
     native.cullPartially(viewFrustum(state.camera, state.clock.elapsedTime));
     const distance = chunkDistance(chunk, buildArea, camera.position);
     native.setEdges(distance < EDGES.all ? 'all' : distance < EDGES.plain ? 'plain' : 'none');
-    setFar((was) => studLevel(distance, was));
+    const hurry = hurried(state.camera, state.clock.elapsedTime);
+    setFar((was) => (hurry ? hurriedLevel(was, distance) : studLevel(distance, was)));
   });
   useEffect(() => {
     drawings.set(chunk, { native, objects: [native.object, simple.object] });
