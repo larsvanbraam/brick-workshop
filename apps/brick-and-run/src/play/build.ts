@@ -1,4 +1,6 @@
 import { getWorldBounds } from '@brick-workshop/engine';
+import type { Brick } from '@brick-workshop/engine';
+import { chunkOf } from '@brick-workshop/game/chunks.ts';
 import { turnPieces } from '@brick-workshop/game/world/houses.ts';
 import type { Piece } from '@brick-workshop/game/world/houses.ts';
 import { WIDE, floor, pile, walls } from '../world/icons.ts';
@@ -180,3 +182,106 @@ export const raise = (blueprint: Blueprint, lot: Lot, number: number) =>
       z: piece.z + lot.z,
     }),
   );
+
+/** Something the player built: which blueprint, where, and which of its pieces are gone since. */
+export interface Building {
+  number: number;
+  blueprint: Blueprint;
+  lot: Lot;
+  gone: Set<number>;
+  /** Whether it is there for good, or only until the player has been away. */
+  kept: boolean;
+}
+
+/** The most that is kept: a city has only so much room, and a save game too. */
+export const MOST_KEPT = 80;
+
+const whole = (value: unknown): value is number => Number.isInteger(value);
+
+/** Everything the player has built and not knocked down again. */
+export class Buildings {
+  private readonly standing = new Map<number, Building>();
+  private next = 1;
+
+  /** From what a save game kept, with anything that makes no sense left out. */
+  constructor(saved?: unknown) {
+    if (!Array.isArray(saved)) return;
+    for (const entry of saved.slice(0, MOST_KEPT)) {
+      if (typeof entry !== 'object' || entry === null) continue;
+      const { id, x, y, z, quarters, gone } = entry as Record<string, unknown>;
+      const blueprint = BLUEPRINTS.find((each) => each.id === id);
+      if (!blueprint || !whole(x) || !whole(y) || !whole(z) || !whole(quarters)) continue;
+      const turned = quarters % 2 !== 0;
+      const { width: w, depth: d } = blueprint;
+      const lot = { x, y, z, quarters, width: turned ? d : w, depth: turned ? w : d };
+      const building = this.add(blueprint, lot, true);
+      if (Array.isArray(gone)) for (const index of gone) if (whole(index)) building.gone.add(index);
+    }
+  }
+
+  add(blueprint: Blueprint, lot: Lot, kept: boolean): Building {
+    const building = { number: this.next++, blueprint, lot, gone: new Set<number>(), kept };
+    this.standing.set(building.number, building);
+    return building;
+  }
+
+  all(): readonly Building[] {
+    return [...this.standing.values()];
+  }
+
+  /** How many are there for good. */
+  get kept() {
+    return this.all().filter((building) => building.kept).length;
+  }
+
+  /** The pieces of one still in place. */
+  pieces({ blueprint, lot, number, gone }: Building) {
+    return raise(blueprint, lot, number).filter((_, index) => !gone.has(index));
+  }
+
+  /** The pieces to put back in a chunk as it loads. */
+  inChunk(key: string): Brick[] {
+    return this.all()
+      .filter((building) => building.kept)
+      .flatMap((building) => this.pieces(building))
+      .filter((piece) => chunkOf(piece) === key);
+  }
+
+  /** Pieces knocked out, by their IDs. One with nothing left is forgotten. */
+  lose(ids: Iterable<string>) {
+    for (const id of ids) {
+      const match = /^built(\d+)-(\d+)$/.exec(id);
+      const building = match && this.standing.get(Number(match[1]));
+      if (!building) continue;
+      building.gone.add(Number(match[2]));
+      if (building.gone.size >= building.blueprint.pieces.length)
+        this.standing.delete(building.number);
+    }
+  }
+
+  /** Forgets those that were not for good, once the player is this far from them. */
+  leave(at: { x: number; z: number }, far: number) {
+    for (const { number, lot, kept } of this.all())
+      if (!kept && Math.hypot(lot.x - at.x, lot.z - at.z) > far) this.standing.delete(number);
+  }
+
+  /** The ground taken by what still stands in anyone's way: at least half of it is left. */
+  *walls() {
+    for (const { lot, gone, blueprint } of this.standing.values())
+      if (gone.size < blueprint.pieces.length / 2)
+        yield { x0: lot.x, z0: lot.z, x1: lot.x + lot.width, z1: lot.z + lot.depth };
+  }
+
+  save() {
+    return this.all()
+      .filter((building) => building.kept)
+      .map(({ blueprint, lot: { x, y, z, quarters }, gone }) => ({
+        id: blueprint.id,
+        x,
+        y,
+        z,
+        quarters,
+        ...(gone.size ? { gone: [...gone] } : {}),
+      }));
+  }
+}

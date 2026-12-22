@@ -83,11 +83,11 @@ describe('the stash', () => {
   });
 
   it('lies on open, level ground, off the roads', () => {
-    for (const { weapon: lying, x, z } of STASH) {
+    for (const { weapon: lying, x, z, layer = CITY_LAYER } of STASH) {
       const name = `${lying.id} at ${x},${z}`;
       const column = brickamiColumn(SEED, Math.floor(x), Math.floor(z));
       expect(column.water, name).toBe(0);
-      expect(column.height, name).toBe(CITY_LAYER);
+      expect(column.height, name).toBe(layer);
       expect(column.biome, name).not.toBe('road');
       expect(nearestRoad(Math.floor(x), Math.floor(z))?.distance ?? 99, name).toBeGreaterThan(6.5);
       const inside = brickamiStructures(SEED).find(

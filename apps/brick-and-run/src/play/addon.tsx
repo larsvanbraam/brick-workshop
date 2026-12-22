@@ -39,7 +39,8 @@ import {
 } from './jobs.ts';
 import type { Fare, Job, Progress, Spot, Step } from './jobs.ts';
 import { Arsenal } from './Arsenal.tsx';
-import { BLUEPRINTS, POCKETS, lotFor, raise, salvage } from './build.ts';
+import { BLUEPRINTS, Buildings, MOST_KEPT, POCKETS, lotFor, salvage } from './build.ts';
+import { brickamiStructuresIn } from '../world/structures.ts';
 import { Ghost } from './Ghost.tsx';
 import type { Planned } from './Ghost.tsx';
 import { Blasts, Fireworks, boom } from './Blasts.tsx';
@@ -51,6 +52,7 @@ import { Debris, Rubble } from './Debris.tsx';
 import { Fallen, TOPPLES, Toppled } from './Toppled.tsx';
 import { Pilots, SIGHT } from './pilots.ts';
 import type { PilotEvents } from './pilots.ts';
+import { Skyline } from './Skyline.tsx';
 import { StreetLights } from './StreetLights.tsx';
 import {
   FISTS,
@@ -83,7 +85,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|estate|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -109,6 +111,7 @@ interface Kept {
   /** What has been bought (see `readEstate`). */
   estate?: unknown;
   bricks?: unknown;
+  buildings?: unknown;
 }
 
 const isKept = (value: unknown): value is Kept => {
@@ -170,6 +173,7 @@ export function useRunAddon(host: AddonHost): Addon {
   );
   const [drawing, setDrawing] = useState<number | null>(null);
   const planned = useRef<Planned | null>(null);
+  const [buildings] = useState(() => new Buildings(kept?.buildings));
   const [counter, setCounter] = useState<{ id: string; index: number } | null>(null);
   const [hud, setHud] = useState({
     level: 0,
@@ -209,8 +213,6 @@ export function useRunAddon(host: AddonHost): Addon {
     counter,
     bricks,
     drawing,
-    /** How many things have been built, to tell them apart. */
-    built: Math.floor(Date.now() / 1000) % 1_000_000,
     heat: calm() as Heat,
     health: whole(),
     fare: null as Fare | null,
@@ -284,6 +286,12 @@ export function useRunAddon(host: AddonHost): Addon {
         find: (id: string) => findRef.current(weaponById(id)!),
         /** Studs in the pocket. */
         rich: (amount = 10_000) => earn(amount),
+        buildings,
+        /** What stands near a spot, by the start of its pieces' IDs. */
+        near: (x: number, z: number, start: string) =>
+          host
+            .piecesIn({ minX: x - 14, maxX: x + 14, minZ: z - 14, maxZ: z + 14 })
+            .filter(({ id }) => id.startsWith(start)).length,
         /** Bricks too. */
         bricks: (amount = 500) => pocket(amount),
         /** Every weapon, full. */
@@ -345,7 +353,10 @@ export function useRunAddon(host: AddonHost): Addon {
     (fallen: readonly Brick[], push: { x: number; z: number }, floor: number) => {
       const own = fallen.filter(({ id }) => id.startsWith('built'));
       pocket(salvage(fallen.length - own.length, own.length));
-      for (const { id } of own) pilots.built.delete(id.split('-', 1)[0]!);
+      if (own.length) {
+        buildings.lose(own.map(({ id }) => id));
+        pilots.built = [...buildings.walls()];
+      }
       const whole = new Map<string, Brick[]>();
       const loose: Brick[] = [];
       for (const brick of fallen) {
@@ -358,7 +369,7 @@ export function useRunAddon(host: AddonHost): Addon {
       rubble.scatter(loose, frame, push, floor);
       return loose.length;
     },
-    [broken, fallenOver, rubble, frame, pocket, pilots],
+    [broken, fallenOver, rubble, frame, pocket, pilots, buildings],
   );
   useEffect(() => {
     let quiet = 0;
@@ -699,17 +710,30 @@ export function useRunAddon(host: AddonHost): Addon {
     live.current.drawing = next;
     setDrawing(next);
   };
+  const standing = useCallback((chunk: string) => buildings.inChunk(chunk), [buildings]);
+  useEffect(() => {
+    pilots.built = [...buildings.walls()];
+  }, [pilots, buildings]);
   /** Builds what is drawn up, if there is room and there are bricks for it. */
   const build = () => {
     const plan = planned.current;
-    const state = live.current;
     if (!plan || plan.lot.no || !plan.afford) return chime('place');
-    const id = ++state.built;
-    const raised = raise(plan.blueprint, plan.lot, id);
+    const { x, z, width, depth } = plan.lot;
+    // Where something was knocked down it will be back, and there is no room for both.
+    const taken = brickamiStructuresIn(seed, x, z, x + width, z + depth).length > 0;
+    const full = buildings.kept >= MOST_KEPT;
+    const raised = buildings.pieces(buildings.add(plan.blueprint, plan.lot, !taken && !full));
     host.place(raised);
     pocket(-raised.length);
-    const { x, z, width, depth } = plan.lot;
-    pilots.built.set(`built${id}`, { x0: x, z0: z, x1: x + width, z1: z + depth });
+    pilots.built = [...buildings.walls()];
+    if (taken || full)
+      show({
+        title: 'Not for keeps',
+        text: taken
+          ? 'Somebody will rebuild what stood here, and yours will have to go.'
+          : `${MOST_KEPT} buildings is all the city will put up with. Knock one down first.`,
+        tone: 'bad',
+      });
     chime('all');
   };
   const choose = (pick: { by: number } | { at: number }) => {
@@ -936,8 +960,7 @@ export function useRunAddon(host: AddonHost): Addon {
           ),
         }
       : null;
-    for (const [id, { x0, z0 }] of pilots.built)
-      if (Math.hypot(x0 - at.x, z0 - at.z) > 240) pilots.built.delete(id);
+    buildings.leave(at, 240);
 
     // Tills fill, and the marker stood in opens its counter.
     state.tills = trade(state.tills, state.owned, delta);
@@ -1153,13 +1176,21 @@ export function useRunAddon(host: AddonHost): Addon {
           onPick={choose}
           onFind={find}
         />
-        <RunScene onFrame={onFrame} frame={frame} goal={goal} found={found} owned={owned} />
+        <RunScene
+          seed={seed}
+          onFrame={onFrame}
+          frame={frame}
+          goal={goal}
+          found={found}
+          owned={owned}
+        />
         <Ghost plan={planned} frame={frame} />
         <Debris rubble={rubble} />
         <Toppled fallen={fallenOver} frame={frame} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
         <Headlights vehicles={vehicles} clock={host.clock} />
+        <Skyline seed={seed} frame={frame} clock={host.clock} />
         <StreetLights
           seed={seed}
           frame={frame}
@@ -1259,6 +1290,7 @@ export function useRunAddon(host: AddonHost): Addon {
     ),
     pins,
     people,
+    standing,
     save: () =>
       ({
         studs: live.current.studs,
@@ -1267,6 +1299,7 @@ export function useRunAddon(host: AddonHost): Addon {
         weapons: packWeapons(live.current.carried),
         held: live.current.held,
         bricks: live.current.bricks,
+        buildings: buildings.save(),
         estate: {
           owned: [...live.current.owned],
           tills: Object.fromEntries(live.current.tills),
@@ -1396,12 +1429,14 @@ function giverSpecs({ terrain, buildArea, keys, isLoaded }: PeopleContext): Wand
 
 /** Steps the game each frame, and draws where to go and the bricks still lost. */
 function RunScene({
+  seed,
   onFrame,
   frame,
   goal,
   found,
   owned,
 }: {
+  seed: number;
   onFrame: (delta: number) => void;
   frame: number;
   goal: Step | null;
@@ -1423,7 +1458,13 @@ function RunScene({
     if (bricks.current) for (const brick of bricks.current.children) brick.rotation.y = time * 1.4;
     invalidate();
   }, -1);
-  const place = ({ x, z }: Spot) => [x - frame / 2, 4 * LAYER, frame / 2 - z] as const;
+  // On the ground, which up the mountain is a long way up.
+  const place = ({ x, z }: Spot) =>
+    [
+      x - frame / 2,
+      brickamiColumn(seed, Math.floor(x), Math.floor(z)).height * LAYER,
+      frame / 2 - z,
+    ] as const;
   const markers = useMemo(
     () =>
       VENUES.map(({ id, kind, x, z }) => (

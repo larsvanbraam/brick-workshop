@@ -2,7 +2,15 @@ import { DEFAULT_MOTION_BLUR, MOTION_BLUR_LEVELS, isMotionBlurLevel } from './mo
 import type { MotionBlurLevel } from './motion-blur.ts';
 import { DEFAULT_TILT_SHIFT, isTiltShiftSetting } from './tilt-shift.ts';
 import type { TiltShiftSetting } from './tilt-shift.ts';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { getPart } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { Loader } from '@brick-workshop/render/loader';
@@ -119,7 +127,7 @@ import type { Locale } from './locale.ts';
 import { residentById } from './npcs.ts';
 import { SpeechBubble } from './SpeechBubble.tsx';
 import { useNoAddon } from './extension.ts';
-import type { AddonHost } from './extension.ts';
+import type { Addon, AddonHost } from './extension.ts';
 import { chime } from './chime.ts';
 
 /**
@@ -422,6 +430,8 @@ function Game({
     for (const [key] of stale) next.delete(key);
     farStore.set(next);
   }, [edits, farStore]);
+  /** What the add-on keeps standing in a chunk; set once the add-on is made, further down. */
+  const standingRef = useRef<Addon['standing']>(undefined);
   /** A chunk from the loader, with the player's edits to it laid over, put into the world. */
   const addChunk = useCallback(
     (chunk: ChunkMessage) => {
@@ -435,7 +445,10 @@ function Game({
             chunkDistance(chunk.key, cx, cz) > unloadRadius(distanceRef.current)
           )
             return true;
-          bricks = withEdits(chunk.key, chunk.bricks, editsRef.current);
+          bricks = [
+            ...withEdits(chunk.key, chunk.bricks, editsRef.current),
+            ...(standingRef.current?.(chunk.key) ?? []),
+          ];
         }
         while (filed < bricks.length) {
           index.add(bricks[filed++]);
@@ -487,10 +500,12 @@ function Game({
   useEffect(() => {
     const created = new ChunkLoader(seed, receive, receiveFar, game().createWorker);
     // Only the edits to the chunk asked for: what was put down in it and taken off it.
-    created.editsFor = (key) =>
-      editsRef.current.filter((edit) =>
+    created.editsFor = (key) => [
+      ...editsRef.current.filter((edit) =>
         edit.op === 'add' ? chunkOf(edit.brick) === key : (edit.chunk ?? key) === key,
-      );
+      ),
+      ...(standingRef.current?.(key) ?? []).map((brick) => ({ op: 'add' as const, brick })),
+    ];
     loader.current = created;
     return () => {
       created.dispose();
@@ -888,6 +903,8 @@ function Game({
     },
     [index],
   );
+  // The world holds still behind the open map.
+  const live = playing && !mapOpen;
   const useAddon = game().useAddon ?? useNoAddon;
   const addon = useAddon({
     seed,
@@ -902,7 +919,7 @@ function Game({
     smash,
     piecesIn,
     place,
-    playing,
+    playing: live,
     locale,
     saved: saved?.addon,
     speak,
@@ -910,6 +927,10 @@ function Game({
     nearbyPerson,
   });
   const addonRef = useRef(addon);
+  // Before the loader's own effects ask for the first chunks.
+  useLayoutEffect(() => {
+    standingRef.current = addon.standing;
+  });
   useEffect(() => {
     addonRef.current = addon;
   });
@@ -978,8 +999,17 @@ function Game({
   );
 
   useEffect(() => {
-    commitRef.current = (removedIds, added = []) => commit(added, removedIds, []);
-  }, [commit]);
+    commitRef.current = (removedIds, added = []) => {
+      // What an add-on put there or lost for good shows from afar too: those far looks are made anew.
+      const lost = removedIds.flatMap((id) =>
+        id.includes('@') ? [] : (index.bricks.get(id) ?? []),
+      );
+      const stale = new Set([...added, ...lost].map((brick) => chunkOf(brick)));
+      commit(added, removedIds, []);
+      const looks = [...farStore.current].filter(([key]) => !stale.has(key));
+      if (looks.length < farStore.current.size) farStore.set(new Map(looks));
+    };
+  }, [commit, index, farStore]);
 
   const say = useCallback((message: string) => setToast(message), []);
   /**
@@ -1435,7 +1465,7 @@ function Game({
           flying={flying}
           onFlyingChange={onFlyingChange}
           onViewChange={setView}
-          gamepad={playing ? 'build' : 'off'}
+          gamepad={live ? 'build' : 'off'}
           simpleControls={simpleControls}
           motionBlur={MOTION_BLUR_LEVELS[motionBlur]}
           tiltShift={tiltShift}
@@ -1444,7 +1474,7 @@ function Game({
           onAim={onAim}
           onMouse={onMouse}
           map={game().map ? mapStore : undefined}
-          playing={playing}
+          playing={live}
           clock={clock}
           volcano={volcano}
           glows={glows}

@@ -1,6 +1,7 @@
 import { random } from '@brick-workshop/game/world/noise.ts';
 import { spot } from '../world/coast.ts';
 import { CITY_LAYER, HUB, ROADS, STADIUM } from '../world/map.ts';
+import { SUMMIT, SUMMIT_LAYER } from '../world/wild.ts';
 import { SIGNALS } from '../world/signals.ts';
 import { FISTS, WEAPONS } from './weapons.ts';
 import type { Rarity, Weapon } from './weapons.ts';
@@ -14,6 +15,8 @@ export interface Stashed {
   weapon: Weapon;
   x: number;
   z: number;
+  /** Brick layers of the ground it lies on, if that is not the city's. */
+  layer?: number;
 }
 
 /** How many of each lie about, by rarity. The rare ones and up have places of their own. */
@@ -25,12 +28,12 @@ export const COPIES: Readonly<Record<Rarity, number>> = {
 };
 
 /** Out of the way places, for what is worth going out of the way for. */
-const HIDDEN: Readonly<Record<string, readonly { x: number; z: number }[]>> = {
+const HIDDEN: Readonly<Record<string, readonly { x: number; z: number; layer?: number }[]>> = {
   dynamite: [spot(100, 1745), spot(690, 1830)],
   stutter: [{ x: STADIUM.x, z: STADIUM.z }, spot(238, 82)],
   greatsword: [spot(912, 168), spot(815, 1258)],
   rocket: [spot(1120, 1762)],
-  separator: [spot(140, 110)],
+  separator: [{ x: SUMMIT.x - 8, z: SUMMIT.z + 6, layer: SUMMIT_LAYER }],
 };
 
 const kerbs = (() => {
@@ -70,7 +73,12 @@ export const STASH: readonly Stashed[] = (() => {
     const places = HIDDEN[weapon.id];
     if (places) {
       found.push(
-        ...places.map(({ x, z }) => ({ weapon, x: Math.floor(x) + 0.5, z: Math.floor(z) + 0.5 })),
+        ...places.map(({ x, z, layer }) => ({
+          weapon,
+          x: Math.floor(x) + 0.5,
+          z: Math.floor(z) + 0.5,
+          ...(layer === undefined ? {} : { layer }),
+        })),
       );
       continue;
     }

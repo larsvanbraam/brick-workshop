@@ -17,7 +17,18 @@ import type { BlockPlan, Rooftop } from './buildings.ts';
 import { brickamiColumn } from './column.ts';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
 import { drawnCoast, spot } from './coast.ts';
-import { awning, bungalow, diner, pumps, stilts, townhouse, turret, villa } from './homes.ts';
+import {
+  awning,
+  bungalow,
+  cabin,
+  diner,
+  lookout,
+  pumps,
+  stilts,
+  townhouse,
+  turret,
+  villa,
+} from './homes.ts';
 import type { Coat, Design as Drawn } from './homes.ts';
 import {
   balconyHotel,
@@ -59,6 +70,22 @@ import {
 import type { District, Square } from './map.ts';
 import { JOBS, LOST_BRICKS } from '../play/jobs.ts';
 import { STASH } from '../play/stash.ts';
+import { CLEARINGS } from './wild.ts';
+import {
+  fountain,
+  gardenHouse,
+  gatepost,
+  hedge,
+  jetty,
+  manorHall,
+  manorTower,
+  manorWing,
+  maze,
+  net,
+  parasol,
+  yacht,
+} from './manor.ts';
+import { ESTATE, estateGround } from './estate.ts';
 import { nearestRoad } from './roads.ts';
 import { POSTS } from './signals.ts';
 
@@ -816,6 +843,7 @@ function palms(seed: number, lots: Lots) {
     const road = nearestRoad(x + 2, z + 2);
     if (road && road.distance < ROAD_WIDTH / 2 + 2) return;
     if (VEHICLE_SPAWNS.some((spawn) => Math.hypot(spawn.x - x - 2, spawn.z - z - 2) < 9)) return;
+    if (estateGround(x + 2, z + 2)) return;
     if (!hidesSignal(x + 2.5, z + 2.5) && lots.clear(palm, 0)) lots.add(palm);
   };
   for (const road of ROADS) {
@@ -830,7 +858,12 @@ function palms(seed: number, lots: Lots) {
           const x = ax + dx * along;
           const z = az + dz * along;
           const district = districtOf(x, z);
-          const share = district === 'deco' ? 0.85 : district === 'suburb' ? 0.35 : 0.15;
+          const share =
+            district === 'deco' || district === 'estate'
+              ? 0.85
+              : district === 'suburb'
+                ? 0.35
+                : 0.15;
           if (hash2(seed + 63, Math.round(x), Math.round(z) + side) > share) continue;
           const out = ROAD_WIDTH / 2 + 3;
           plant(
@@ -849,6 +882,76 @@ function palms(seed: number, lots: Lots) {
           z + Math.floor(hash2(seed + 67, x, z) * 9),
           true,
         );
+}
+
+/** What little is built in the woods: cabins in their clearings, and a lookout on the summit. */
+function backwoods(lots: Lots) {
+  Object.entries(CLEARINGS).forEach(([name, { x, z, layer }], i) => {
+    const { color, build, ...size } = name === 'summit' ? lookout() : cabin();
+    const at = { x: x - size.width / 2, z: z - size.depth / 2 };
+    lots.add(landmark(`wild${i}`, at, size, color, build, { foot: layer * 3 }));
+  });
+}
+
+/** Loop Key: Bricksby Manor, facing the road, and everything in its grounds. */
+function estate(seed: number, lots: Lots) {
+  const { middle, court, house, pool, court2, walk } = ESTATE;
+  let index = 0;
+  const put = (
+    { color, build, ...size }: Drawn,
+    x: number,
+    z: number,
+    options: { quarters?: number; foot?: number } = {},
+  ) => lots.add(landmark(`estate${index++}`, { x, z }, size, color, build, options));
+  const mirrored = (drawn: Drawn, out: number, z: number, quarters = 0) => {
+    const width = quarters % 2 ? drawn.depth : drawn.width;
+    put(drawn, middle - out - width, z, { quarters });
+    put(drawn, middle + out, z, { quarters });
+  };
+  // Turned to face the road, so the backs line up along the terrace.
+  put(manorHall(), middle - 14, house.z1 - 24, { quarters: 2 });
+  mirrored(manorWing(), 14, house.z1 - 16, 2);
+  mirrored(manorTower(), 38, house.z1 - 20, 2);
+  put(fountain(), court.x - 7, court.z - 7);
+  mirrored(gatepost(), 8, 1408);
+  mirrored(hedge(24), 13, 1409);
+  mirrored(hedge(24), 38, 1409);
+  for (const z of [pool.z0 - 1, pool.z0 + 11]) mirrored(parasol(), 26, z);
+  put(maze(ESTATE.maze.size), ESTATE.maze.x, ESTATE.maze.z);
+  put(net(), (court2.x0 + court2.x1) / 2 - 9, Math.floor((court2.z0 + court2.z1) / 2));
+  put(gardenHouse(), 1086, 1300);
+  const palm = (x: number, z: number, courses: number) =>
+    lots.add({
+      id: `palm${9000 + index++}`,
+      x,
+      z,
+      width: 5,
+      depth: 5,
+      height: courses * 3 + 6,
+      color: 2,
+      block: false,
+      build: () => buildPalm(courses),
+    });
+  for (const side of [-1, 1]) {
+    for (const [out, z] of [
+      [13, 1414],
+      [28, 1420],
+      [32, 1448],
+      [50, 1500],
+      [50, 1528],
+    ] as const)
+      palm(middle + side * out - 2, z, 8 + (z % 3));
+  }
+  // The jetty starts where the beach ends, and the yacht lies across its end.
+  const { z0 } = walk;
+  const land = (x: number) =>
+    [0, 5].every((dz) => brickamiColumn(seed, x, z0 + dz).height >= CITY_LAYER);
+  let shore = 900;
+  while (!land(shore) && shore < 1000) shore++;
+  const length = 42;
+  const foot = SEA_LAYER * 3;
+  put(jetty(length), shore - length, z0, { foot });
+  put(yacht(), shore - length - 13, z0 - 24, { foot });
 }
 
 /** The stations and the hospitals, each at the back of its square with its front to the forecourt. */
@@ -881,6 +984,8 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   if (known) return known;
   const lots = new Lots();
   civic(lots);
+  backwoods(lots);
+  estate(seed, lots);
   trafficLights(lots);
   stadium(lots);
   airport(seed, lots);

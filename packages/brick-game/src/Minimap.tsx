@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { game } from './game.ts';
+import { readPads } from './gamepad.ts';
+import { Labels, clampView, openView, panView, wholeScale, zoomView } from './map-view.ts';
+import type { MapViewState, Size } from './map-view.ts';
 import { Key } from './input-hint.tsx';
 
 /**
@@ -87,6 +90,8 @@ export function MapProbe({
 
 /** The map's picture, drawn once and shared by both maps. */
 let picture: HTMLCanvasElement | null = null;
+/** What lies past the picture's edge: more of what is in its corner, which is sea. */
+let beyond = '#3a78bd';
 function mapPicture(seed: number) {
   if (picture) return picture;
   const { width, height, draw } = mapGeometry();
@@ -94,11 +99,9 @@ function mapPicture(seed: number) {
   picture.width = width;
   picture.height = height;
   const context = picture.getContext('2d')!;
-  context.putImageData(
-    new ImageData(draw(seed) as Uint8ClampedArray<ArrayBuffer>, width, height),
-    0,
-    0,
-  );
+  const pixels = draw(seed) as Uint8ClampedArray<ArrayBuffer>;
+  beyond = `rgb(${pixels[0]} ${pixels[1]} ${pixels[2]})`;
+  context.putImageData(new ImageData(pixels, width, height), 0, 0);
   return picture;
 }
 
@@ -155,6 +158,8 @@ function drawArrow(
   context.restore();
 }
 
+const labelFont = (size: number) => `600 ${Math.round(size * 0.62)}px system-ui, sans-serif`;
+
 function drawPin(
   context: CanvasRenderingContext2D,
   x: number,
@@ -182,7 +187,7 @@ function drawPin(
   context.textBaseline = 'middle';
   context.fillText(icon, x, y + size * 0.05);
   if (!label) return;
-  context.font = `600 ${Math.round(size * 0.62)}px system-ui, sans-serif`;
+  context.font = labelFont(size);
   context.lineWidth = 3.5;
   context.strokeStyle = 'rgb(20 20 20 / 0.75)';
   context.fillStyle = '#ffffff';
@@ -257,6 +262,23 @@ const NEAR = 220;
 /** The corner map's size in CSS pixels. */
 const CORNER = 188;
 
+/** Pixels a second the open map glides at under a held key or a stick. */
+const GLIDE = 520;
+const MAP_KEYS: ReadonlySet<string> = new Set([
+  'ArrowRight',
+  'ArrowLeft',
+  'ArrowUp',
+  'ArrowDown',
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'Equal',
+  'Minus',
+  'NumpadAdd',
+  'NumpadSubtract',
+]);
+
 export function Minimap({
   seed,
   store,
@@ -273,6 +295,9 @@ export function Minimap({
 }) {
   const corner = useRef<HTMLCanvasElement>(null);
   const full = useRef<HTMLCanvasElement>(null);
+  /** What the open map shows, and drawing it again after a change. */
+  const view = useRef<MapViewState | null>(null);
+  const redraw = useRef(() => {});
   // The picture takes a moment to draw, so it waits for the first quiet moment.
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -301,18 +326,16 @@ export function Minimap({
       const image = mapPicture(seed);
       const geometry = mapGeometry();
       const { bounds, step } = geometry;
-      // World studs to canvas pixels: the whole map, or the walker's surroundings.
-      const scale = open
-        ? Math.min(width / (bounds.x1 - bounds.x0), height / (bounds.z1 - bounds.z0))
-        : width / NEAR;
-      const left = open
-        ? bounds.x1 + (width / scale - (bounds.x1 - bounds.x0)) / 2
-        : position.x + NEAR / 2;
-      const top = open
-        ? bounds.z0 - (height / scale - (bounds.z1 - bounds.z0)) / 2
-        : position.z - height / scale / 2;
+      // World studs to canvas pixels: the open map's view, or the walker's surroundings.
+      const size = { width, height };
+      if (open)
+        view.current = clampView(view.current ?? openView(position, bounds, size), bounds, size);
+      const shown = (open && view.current) || { ...position, scale: width / NEAR };
+      const { scale } = shown;
+      const left = shown.x + width / scale / 2;
+      const top = shown.z - height / scale / 2;
       const { toX, toY } = mapView(left, top, scale);
-      context.fillStyle = '#3a78bd';
+      context.fillStyle = beyond;
       context.fillRect(0, 0, width, height);
       // The picture runs along world x, so it goes on the other way round.
       context.save();
@@ -320,14 +343,14 @@ export function Minimap({
       context.scale(-1, 1);
       context.drawImage(image, 0, 0, geometry.width * step * scale, geometry.height * step * scale);
       context.restore();
-      const pin = open ? Math.max(18, Math.min(28, width / 40)) : 15;
-      for (const landmark of geometry.landmarks) {
-        const x = toX(landmark.x);
-        const y = toY(landmark.z);
-        if (x < -pin || y < -pin || x > width + pin || y > height + pin) continue;
-        drawPin(context, x, y, landmark.icon, pin, open ? landmark.name : undefined);
-      }
-      for (const each of pins ?? []) {
+      const pin = open ? 24 : 15;
+      const labels = new Labels();
+      const near = open && scale > wholeScale(bounds, size) * 1.6;
+      const all: MapPin[] = [...(pins ?? []), ...geometry.landmarks];
+      // Where to go first, so that nothing hides it or takes the room of its name.
+      all.sort((a, b) => Number(b.target ?? false) - Number(a.target ?? false));
+      const drawn: (() => void)[] = [];
+      for (const each of all) {
         let x = toX(each.x);
         let y = toY(each.z);
         if (each.target && !open) {
@@ -339,15 +362,174 @@ export function Minimap({
             x = middle + ((x - middle) / away) * room;
             y = middle + ((y - middle) / away) * room;
           }
+        } else if (each.target) {
+          x = Math.max(pin, Math.min(width - pin, x));
+          y = Math.max(pin, Math.min(height - pin, y));
         } else if (x < -pin || y < -pin || x > width + pin || y > height + pin) continue;
-        const label = open && !each.target ? each.name : undefined;
-        drawPin(context, x, y, each.icon, pin, label, each.target ? '#3ee06a' : undefined);
+        let label: string | undefined;
+        if (open) {
+          // Two pins on one spot are one too many until there is room to tell them apart.
+          const free = labels.claim(x, y, pin * (near ? 0.9 : 1.2), pin * (near ? 0.9 : 1.2));
+          if (!free && !each.target) continue;
+          context.font = labelFont(pin);
+          const name = each.name;
+          if (
+            name &&
+            labels.claim(x, y + pin * 1.35, context.measureText(name).width + 6, pin * 0.7)
+          )
+            label = name;
+        }
+        const ring = each.target ? '#3ee06a' : undefined;
+        drawn.push(() => drawPin(context, x, y, each.icon, pin, label, ring));
       }
+      // The first go on top.
+      for (const draw of drawn.reverse()) draw();
       drawArrow(context, toX(position.x), toY(position.z), position.yaw, open ? 14 : 10);
     };
+    redraw.current = draw;
     draw();
     return store.subscribe(draw);
   }, [ready, open, seed, store, pins]);
+
+  const move = useCallback((change: (view: MapViewState, size: Size) => MapViewState) => {
+    const canvas = full.current;
+    if (!canvas || !view.current) return;
+    view.current = change(view.current, {
+      width: canvas.clientWidth,
+      height: canvas.clientHeight,
+    });
+    redraw.current();
+  }, []);
+  /** Closer or further, round a point of the map or its middle. */
+  const zoom = useCallback(
+    (factor: number, at?: { x: number; y: number }) =>
+      move((now, size) =>
+        zoomView(
+          now,
+          factor,
+          at ?? { x: size.width / 2, y: size.height / 2 },
+          mapGeometry().bounds,
+          size,
+        ),
+      ),
+    [move],
+  );
+  const pan = useCallback(
+    (dx: number, dy: number) =>
+      move((now, size) => panView(now, dx, dy, mapGeometry().bounds, size)),
+    [move],
+  );
+  /** Back to the walker, or out to all of it. */
+  const reset = useCallback(
+    (whole: boolean) =>
+      move((now, size) => {
+        const { bounds } = mapGeometry();
+        if (whole) return clampView({ ...now, scale: 0 }, bounds, size);
+        return store.position ? openView(store.position, bounds, size) : now;
+      }),
+    [move, store],
+  );
+
+  // The wheel, a drag and two fingers, on the open map. The mouse is let go of for it, and taken
+  // back when it closes.
+  useEffect(() => {
+    if (!open) return;
+    const canvas = full.current;
+    if (!canvas) return;
+    const locked = document.pointerLockElement;
+    if (locked) document.exitPointerLock();
+    const fingers = new Map<number, { x: number; y: number }>();
+    const spot = (event: { clientX: number; clientY: number }) => {
+      const box = canvas.getBoundingClientRect();
+      return { x: event.clientX - box.left, y: event.clientY - box.top };
+    };
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      // A notch of a wheel and a slide of two fingers alike.
+      const by = Math.max(-120, Math.min(120, event.deltaY * (event.deltaMode ? 30 : 1)));
+      zoom(Math.exp(-by * (event.ctrlKey ? 0.012 : 0.0028)), spot(event));
+    };
+    const down = (event: PointerEvent) => {
+      canvas.setPointerCapture(event.pointerId);
+      fingers.set(event.pointerId, spot(event));
+    };
+    const drag = (event: PointerEvent) => {
+      const was = fingers.get(event.pointerId);
+      if (!was) return;
+      const now = spot(event);
+      const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
+      fingers.set(event.pointerId, now);
+      if (!other) return pan(now.x - was.x, now.y - was.y);
+      const apart = (at: { x: number; y: number }) => Math.hypot(at.x - other.x, at.y - other.y);
+      pan((now.x - was.x) / 2, (now.y - was.y) / 2);
+      zoom(apart(now) / Math.max(1, apart(was)), {
+        x: (now.x + other.x) / 2,
+        y: (now.y + other.y) / 2,
+      });
+    };
+    const up = (event: PointerEvent) => void fingers.delete(event.pointerId);
+    canvas.addEventListener('wheel', wheel, { passive: false });
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', drag);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    return () => {
+      canvas.removeEventListener('wheel', wheel);
+      canvas.removeEventListener('pointerdown', down);
+      canvas.removeEventListener('pointermove', drag);
+      canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointercancel', up);
+      view.current = null;
+      if (locked?.isConnected) Promise.resolve(locked.requestPointerLock()).catch(() => {});
+    };
+  }, [open, zoom, pan]);
+
+  // Held keys, and a controller's sticks and triggers, glide.
+  useEffect(() => {
+    if (!open) return;
+    const held = new Set<string>();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.code === 'Digit0') return reset(true);
+      if (event.code === 'Space') return reset(false);
+      if (MAP_KEYS.has(event.code)) {
+        event.preventDefault();
+        held.add(event.code);
+      }
+    };
+    const keyup = (event: KeyboardEvent) => void held.delete(event.code);
+    let last = performance.now();
+    let frame = requestAnimationFrame(function tick(now) {
+      frame = requestAnimationFrame(tick);
+      const seconds = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const on = (...codes: string[]) => (codes.some((code) => held.has(code)) ? 1 : 0);
+      const pads = navigator.getGamepads?.() ?? [];
+      const buttons = readPads(pads)?.down;
+      const stick = (axis: number) => {
+        const push = Math.max(...pads.map((pad) => pad?.axes[axis] ?? 0), 0);
+        const pull = Math.min(...pads.map((pad) => pad?.axes[axis] ?? 0), 0);
+        const most = push > -pull ? push : pull;
+        return Math.abs(most) > 0.2 ? most : 0;
+      };
+      const right = on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA') + stick(0) + stick(2);
+      const below = on('ArrowDown', 'KeyS') - on('ArrowUp', 'KeyW') + stick(1) + stick(3);
+      const closer =
+        on('Equal', 'NumpadAdd') -
+        on('Minus', 'NumpadSubtract') +
+        (buttons?.has('rt') || buttons?.has('rb') ? 1 : 0) -
+        (buttons?.has('lt') || buttons?.has('lb') ? 1 : 0);
+      if (right || below) pan(-right * GLIDE * seconds, -below * GLIDE * seconds);
+      if (closer) zoom(Math.exp(closer * 1.8 * seconds));
+    });
+    window.addEventListener('keydown', keydown);
+    window.addEventListener('keyup', keyup);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', keydown);
+      window.removeEventListener('keyup', keyup);
+    };
+  }, [open, pan, zoom, reset]);
 
   useEffect(() => {
     if (!open) return;
@@ -374,11 +556,28 @@ export function Minimap({
       />
       {open && (
         <div className="world-map" role="dialog" aria-label="Map" onClick={onClose}>
-          <div className="world-map-panel">
+          <div className="world-map-panel" onClick={(event) => event.stopPropagation()}>
             <h2>{game().title}</h2>
-            <canvas ref={full} className="world-map-canvas" />
+            <div className="world-map-frame">
+              <canvas ref={full} className="world-map-canvas" />
+              <div className="world-map-tools">
+                <button type="button" aria-label="Closer" onClick={() => zoom(1.5)}>
+                  +
+                </button>
+                <button type="button" aria-label="Further" onClick={() => zoom(1 / 1.5)}>
+                  −
+                </button>
+                <button type="button" aria-label="To where I am" onClick={() => reset(false)}>
+                  ◎
+                </button>
+                <button type="button" aria-label="The whole map" onClick={() => reset(true)}>
+                  ⤢
+                </button>
+              </div>
+            </div>
             <p>
-              <Key k="N" pad="D-pad ↓" /> or <Key k="Esc" pad="B" /> to close
+              <Key k="Wheel" pad="LT RT" /> zoom · <Key k="Drag" pad="Stick" /> move ·{' '}
+              <Key k="N" pad="D-pad ↓" /> or <Key k="Esc" pad="B" /> close
             </p>
           </div>
         </div>

@@ -11,7 +11,8 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
 
 - **Borrow any car** with `E`. If someone was in it, that is trouble.
 - **Build.** What you smash ends up in your pockets as bricks. `B` turns them into a ramp that launches
-  cars, a barricade that turns traffic round, a platform or a bunker. Knock one down for its bricks back.
+  cars, a barricade that turns traffic round, a platform or a bunker. Knock one down for its bricks
+  back. They stay, in each save game its own, but for one put where a smashed building will return.
 - **Ram things.** What you hit flies off, what it held up comes down after it, and a building that
   loses too much of its footing collapses. People come apart and put themselves back together. It is
   all rebuilt by the time you come back.
@@ -36,6 +37,12 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
 - **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
 - **Yellow cabs** come with passengers: get in one and the fares start.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.
+
+The north of the mainland is wild: Mount Brickmore, 60 bricks tall, with a road up to the lookout on its
+summit, in a forest with a lake (`src/world/wild.ts`). From further off than the world is drawn, a
+coarse shape stands in for it (`src/play/Skyline.tsx`). Loop Key is a private island, with Bricksby Manor,
+its gardens, pool and yacht (`src/world/estate.ts` for the ground, `manor.ts` for what stands on it).
+The manor is for sale.
 
 Homes and shops come in a dozen kinds (`src/world/homes.ts`), mixed by district: stilt houses by the
 water, awnings and diners on the shopping mile. Hotels and factories do too (`src/world/works.ts`).

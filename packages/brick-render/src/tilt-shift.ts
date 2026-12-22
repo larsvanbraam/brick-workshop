@@ -8,7 +8,7 @@ import { Uniform } from 'three';
  * - `band`: a horizontal band across the middle of the screen, softening towards the top and
  *   the bottom, like a tilted lens. Cheap, and blind to what is near or far.
  * - `depth`: the minifigure and the world round it stay sharp; the far distance softens, and so
- *   does whatever comes right up to the camera. A real macro lens blurs from just behind the
+ *   does whatever comes right up to the camera. The sky stays as it is. A real macro lens blurs from just behind the
  *   subject, but in a game that reads as needing glasses, so the sharp zone runs well past it.
  *
  * One gather pass: each pixel averages a disc of its neighbours as wide as its own blur. A
@@ -31,6 +31,8 @@ const FRAGMENT = /* glsl */ `
   float blurAt(const in vec2 uv) {
     #ifdef DEPTH_FOCUS
       float away = max(-getViewZ(readDepth(uv)), 1e-3);
+      // The sky, which leaves no depth of its own: there is nothing in it to be out of focus.
+      if (away > cameraFar * 0.97) return 0.0;
       // Behind the focus: sharp for a good stretch, then softening into the distance.
       float far = smoothstep(focus + farStart, focus + farEnd, away) * farStrength;
       // In front: only what is much closer than the focus, as a share of it.

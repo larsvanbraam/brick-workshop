@@ -4,7 +4,7 @@ import { validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
 import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
-import { MAX_LAYERS, Terrain } from '@brick-workshop/game/world/terrain.ts';
+import { Terrain } from '@brick-workshop/game/world/terrain.ts';
 import { findSpawn } from '@brick-workshop/game/world/generate.ts';
 import {
   buildBlock,
@@ -26,6 +26,7 @@ import {
 import { brickamiColumn } from './column.ts';
 import { VENUES } from '../play/trade.ts';
 import { spot } from './coast.ts';
+import { CLEARINGS, LAKE, LAYERS, SUMMIT, SUMMIT_LAYER, SUMMIT_ROAD } from './wild.ts';
 import { ICONS } from './icons.ts';
 import { lampLevel, streetLights } from './lights.ts';
 import {
@@ -56,7 +57,7 @@ describe('Brickami', () => {
     for (let z = MAP_BOUNDS.z0; z < MAP_BOUNDS.z1; z += 10)
       for (let x = MAP_BOUNDS.x0; x < MAP_BOUNDS.x1; x += 10) {
         const column = brickamiColumn(SEED, x, z);
-        expect(column.height).toBeLessThanOrEqual(MAX_LAYERS);
+        expect(column.height).toBeLessThanOrEqual(LAYERS);
         if (!column.water) land++;
       }
     // Many times Brick Island's ground, in studs.
@@ -246,6 +247,40 @@ describe('Brickami', () => {
       const at = ICON_SPOTS[id];
       expect(Math.hypot((x0 + x1) / 2 - at.x, (z0 + z1) / 2 - at.z), name).toBeLessThan(90);
     }
+  });
+
+  it('has a mountain in its woods, and a road a car can take to the top', () => {
+    const at = (x: number, z: number) => brickamiColumn(SEED, Math.floor(x), Math.floor(z));
+    expect(at(SUMMIT.x, SUMMIT.z)).toMatchObject({ height: SUMMIT_LAYER, biome: 'snow' });
+    expect(at(LAKE.x, LAKE.z).water).toBe(LAKE.level);
+    const biomes = new Map<string, number>();
+    for (let y = 60; y < 440; y += 6)
+      for (let x = 130; x < 680; x += 6) {
+        const { x: wx, z } = spot(x, y);
+        const { biome } = at(wx, z);
+        biomes.set(biome, (biomes.get(biome) ?? 0) + 1);
+      }
+    expect(biomes.get('forest')).toBeGreaterThan(1500);
+    expect(biomes.get('rock')).toBeGreaterThan(150);
+    // Never more than a layer at a time, all the way up its middle.
+    let last = at(SUMMIT_ROAD[0]![0], SUMMIT_ROAD[0]![1]).height;
+    for (let i = 0; i + 1 < SUMMIT_ROAD.length; i++) {
+      const [a, b] = [SUMMIT_ROAD[i]!, SUMMIT_ROAD[i + 1]!];
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (let along = 0; along < length; along++) {
+        const t = along / length;
+        const column = at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+        expect(column.biome).toBe('road');
+        expect(Math.abs(column.height - last)).toBeLessThan(2);
+        last = column.height;
+      }
+    }
+    for (const { x, z, layer } of Object.values(CLEARINGS))
+      for (const [dx, dz] of [
+        [-7, -7],
+        [7, 7],
+      ])
+        expect(at(x + dx!, z + dz!).height).toBe(layer);
   });
 
   it('lights its streets, from dusk to dawn', () => {

@@ -6,6 +6,7 @@ import {
   RINGS,
   START,
   beachCross,
+  districtOf,
   northCross,
   polar,
   southCross,
@@ -289,14 +290,17 @@ export const isCab = (vehicle: { paint?: number; kind: string; id: string } | nu
 /** The next cab fare: someone a few blocks from here, going somewhere further. */
 export function nextFare(here: Spot, dice: () => number): Fare {
   const kerbside = (near: number, far: number, from: Spot): Spot => {
-    const options = JUNCTIONS.flatMap(({ id, next }) =>
-      next
-        .filter((to) => roadLength(id, to) > 40)
-        .map((to) => laneSpot(id, to, roadLength(id, to) / 2)),
-    ).filter(({ x, z }) => {
-      const away = Math.hypot(x - from.x, z - from.z);
-      return away > near && away < far;
-    });
+    // Nobody hails a cab up a mountain.
+    const options = JUNCTIONS.filter(({ x, z }) => districtOf(x, z) !== 'wild')
+      .flatMap(({ id, next }) =>
+        next
+          .filter((to) => roadLength(id, to) > 40)
+          .map((to) => laneSpot(id, to, roadLength(id, to) / 2)),
+      )
+      .filter(({ x, z }) => {
+        const away = Math.hypot(x - from.x, z - from.z);
+        return away > near && away < far;
+      });
     return options[Math.floor(dice() * options.length)] ?? START;
   };
   const pickup = kerbside(35, 170, here);
@@ -322,7 +326,7 @@ export function nextFare(here: Spot, dice: () => number): Fare {
 export const LOST_BRICKS: readonly Spot[] = [
   ...[125, 170, 205, 245].map((degrees) => curb(1, degrees, 9)),
   ...[115, 155, 195, 235].map((degrees) => curb(3, degrees, -9)),
-  ...[1, 2, 3].map((i) => corner(northCross(i, i), -18, 9)),
+  ...[1, 2, 3].map((i) => corner(northCross(i, 4), -18, 9)),
   ...[1, 2, 3].map((i) => corner(southCross(i, i), -18, 9)),
   ...[1, 4, 8, 10, 11, 12].map((row, i) => corner(beachCross(i % 4, row), -18, 9)),
 ];

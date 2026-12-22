@@ -35,8 +35,11 @@ export function streetLights(seed: number): readonly StreetLight[] {
   return lights;
 }
 
-/** How far on the street lights are at a time of day: 0 by day, 1 from dusk to dawn. */
+/**
+ * How far on the street lights are at a time of day: 0 by day, 1 from dusk to dawn. They start to
+ * glow while the sun is still well up, and are fully on before it sets.
+ */
 export function lampLevel(time: number) {
   const sun = Math.sin((time - 0.25) * Math.PI * 2);
-  return Math.max(0, Math.min(1, (0.16 - sun) / 0.16));
+  return Math.max(0, Math.min(1, (0.3 - sun) / 0.24));
 }

@@ -27,7 +27,6 @@ import type { Rarity, Weapon } from './weapons.ts';
 
 /** The player's weapons at work: aiming, swinging, what is in the air, and what lies about to find. */
 
-const GROUND = CITY_LAYER * 1.2;
 const SEEN = 90;
 /** Seconds from a swing's start to its landing, and to the arm being back. */
 const LANDS = 0.11;
@@ -367,6 +366,7 @@ export function Arsenal(props: ArsenalProps) {
       // What lies about near here, turning slowly over its ring.
       for (const stashed of STASH) {
         const [x, z] = [stashed.x - frame / 2, frame / 2 - stashed.z];
+        const ground = (stashed.layer ?? CITY_LAYER) * 1.2;
         const away = Math.hypot(x - walker.x, z - walker.z);
         const taken = rig.taken.get(stashed);
         if (taken !== undefined && now - taken > AGAIN && away > SEEN) rig.taken.delete(stashed);
@@ -383,7 +383,7 @@ export function Arsenal(props: ArsenalProps) {
           );
           ring.raycast = () => {};
           lying.add(turning, ring);
-          lying.position.set(x, GROUND + 0.15, z);
+          lying.position.set(x, ground + 0.15, z);
           rig.lying.set(stashed, lying);
           rig.root.add(lying);
         }
@@ -393,7 +393,7 @@ export function Arsenal(props: ArsenalProps) {
         const turning = lying.getObjectByName('turning')!;
         turning.position.y = 1.7 + Math.sin(now * 2 + stashed.x) * 0.2;
         turning.rotation.y = now * 1.2;
-        if (ready && away < 1.8 && Math.abs(walker.y - GROUND) < 3)
+        if (ready && away < 1.8 && Math.abs(walker.y - ground) < 3)
           if (live.current.onFind(stashed.weapon)) rig.taken.set(stashed, now);
       }
     }

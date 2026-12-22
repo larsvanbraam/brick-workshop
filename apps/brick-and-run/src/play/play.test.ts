@@ -258,7 +258,7 @@ describe('pilots', () => {
       z: FRAME / 2 - (car.z - Math.cos(car.yaw) * nose),
     };
     const wall = { x0: at.x - 5, z0: at.z - 5, x1: at.x + 5, z1: at.z + 5 };
-    pilots.built.set('built1', wall);
+    pilots.built = [wall];
     let inside = 0;
     run(12, () => {
       const [x, z] = [car.x + FRAME / 2, FRAME / 2 - car.z];

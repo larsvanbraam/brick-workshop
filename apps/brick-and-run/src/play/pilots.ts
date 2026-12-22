@@ -109,8 +109,8 @@ export class Pilots {
   /** How many Separators are after the player: the heat level. */
   wanted = 0;
   player: Player | null = null;
-  /** What the player has built, by ID, in world studs: cars stop for it, and turn round. */
-  readonly built = new Map<string, { x0: number; z0: number; x1: number; z1: number }>();
+  /** What the player has built, in world studs: cars stop for it, and turn round. */
+  built: readonly { x0: number; z0: number; x1: number; z1: number }[] = [];
   private readonly states = new Map<string, State>();
   private readonly frame: number;
   private readonly walk: WalkWorld;
@@ -374,6 +374,9 @@ export class Pilots {
       for (const other of this.states.values())
         if (other !== state && other.vehicle.settled)
           clear &&= Math.hypot(other.vehicle.x - x, other.vehicle.z - z) > 16;
+      // Nor in the middle of something built.
+      for (const { x0, z0, x1, z1 } of this.built)
+        clear &&= spot.x < x0 - 8 || spot.x > x1 + 8 || spot.z < z0 - 8 || spot.z > z1 + 8;
       if (!clear) continue;
       this.events.onFresh?.(state.vehicle);
       state.route = { from: from.id, to, along };
@@ -537,11 +540,11 @@ export class Pilots {
 
   /** Whether something the player built stands just ahead of its nose. */
   private walledOff({ x, z, yaw }: Vehicle) {
-    if (!this.built.size) return false;
+    if (!this.built.length) return false;
     const ahead = forwardOf(yaw);
     return [5.5, 8].some((along) => {
       const at = this.toWorld(x + ahead.x * along, z + ahead.z * along);
-      for (const { x0, z0, x1, z1 } of this.built.values())
+      for (const { x0, z0, x1, z1 } of this.built)
         if (at.x > x0 - 1 && at.x < x1 + 1 && at.z > z0 - 1 && at.z < z1 + 1) return true;
       return false;
     });

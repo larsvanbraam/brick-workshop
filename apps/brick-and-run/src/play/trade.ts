@@ -1,5 +1,6 @@
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { HOUSE_YARDS, PAINT_SHOPS, SHOP_YARDS } from '../world/map.ts';
+import { ESTATE } from '../world/estate.ts';
 import type { Square } from '../world/map.ts';
 import { FISTS, WEAPONS, pickUp } from './weapons.ts';
 import type { Carried, Weapon } from './weapons.ts';
@@ -55,6 +56,16 @@ export const VENUES: readonly Venue[] = [
     z: yard.z0 + 16,
     garage: { x: yard.x0 + 24, z: yard.z0 + 17 },
   })),
+  {
+    id: `house${HOUSE_YARDS.length}`,
+    kind: 'house',
+    name: 'Bricksby Manor',
+    price: 25000,
+    icon: '🏰',
+    x: ESTATE.middle,
+    z: ESTATE.front.z0 + 7,
+    garage: { x: ESTATE.middle + 24, z: ESTATE.front.z0 + 7 },
+  },
   ...PAINT_SHOPS.map(({ name, square }, i): Venue => ({
     id: `paint${i}`,
     kind: 'business',

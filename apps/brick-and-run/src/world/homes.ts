@@ -45,7 +45,7 @@ interface Room {
 }
 
 /** Four walls with their door and windows. Gives the height of their top. */
-function room(add: Add, box: Box, y: number, wall: number, frame: number, plan: Room = {}) {
+export function room(add: Add, box: Box, y: number, wall: number, frame: number, plan: Room = {}) {
   const { x, z, w, d } = box;
   const { door, front = [], back = [], sides = [], bay, band = {} } = plan;
   const window = (at: readonly number[], i: number, course: number) =>
@@ -73,7 +73,7 @@ function room(add: Add, box: Box, y: number, wall: number, frame: number, plan: 
 }
 
 /** A gabled roof with eaves a stud out at the front and the back. */
-function gable(add: Add, { x, z, w, d }: Box, y: number, roof: number, end: number) {
+export function gable(add: Add, { x, z, w, d }: Box, y: number, roof: number, end: number) {
   for (let k = 0; k < d / 2; k++) {
     const at = y + k * 3;
     for (let i = 0; i < w; i += 2) {
@@ -339,4 +339,44 @@ export function pumps({ accent, trim }: Coat): Design {
     return pieces;
   };
   return { width: 24, depth: 12, height: 30, color: accent, build };
+}
+
+/** A log cabin: one room under a steep dark roof, with a stack of firewood by the door. */
+export function cabin(): Design {
+  const build = () => {
+    const { pieces, add } = pile();
+    const house: Box = { x: 0, z: 1, w: 12, d: 8 };
+    const top = room(add, house, 0, 70, 308, {
+      door: 6,
+      front: [2],
+      back: [2, 7],
+      sides: [3],
+      band: { 1: 308, 3: 308, 5: 308 },
+    });
+    gable(add, house, top, 288, 70);
+    for (let i = 0; i < 2; i++) add('3001', i ? 28 : 70, 1, i * 3, 10, 90);
+    return pieces;
+  };
+  return { width: 12, depth: 12, height: 36, color: 288, build };
+}
+
+/** A fire lookout: a hut on a tall frame, glass all round. */
+export function lookout(): Design {
+  const build = () => {
+    const { pieces, add } = pile();
+    for (const x of [0, 6])
+      for (const z of [0, 6])
+        for (let i = 0; i < 12; i++) add('3003', i % 4 === 3 ? 308 : 70, x, i * 3, z);
+    // Across, since the deck's planks run front to back.
+    for (const z of [0, 6]) add(WIDE[8]!, 308, 0, 36, z, 90);
+    const deck: Box = { x: 0, z: 0, w: 8, d: 8 };
+    floor(add, deck, 37, 28);
+    for (const x of [0, 6]) add(WIDE[8]!, 28, x, 38, 0);
+    for (let course = 0; course < 4; course++)
+      addRing(add, 'brick', course && course < 3 ? 43 : 320, 0, 0, 8, 8, 39 + course * 3, course);
+    floor(add, deck, 51, 288);
+    for (let i = 0; i < 4; i++) add('3062b', i % 2 ? 15 : 4, 4, 52 + i * 3, 4);
+    return pieces;
+  };
+  return { width: 8, depth: 8, height: 64, color: 288, build };
 }

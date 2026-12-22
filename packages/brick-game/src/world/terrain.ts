@@ -120,6 +120,11 @@ export interface WorldSource {
    * off the roads and keep off them but where it says so; without it roads are for walking on too.
    */
   mayCross?: (x: number, z: number) => boolean;
+  /**
+   * Brick layers of the tallest column, for a world taller than `MAX_LAYERS`. Its ground is then
+   * only laid as deep as can be seen or stood on, since a mountain of solid bricks is a great many.
+   */
+  layers?: number;
   /** Whether caves and undercut cliffs are carved. */
   caves: boolean;
   /** False for a world that never has a volcano, which spares every frame its light. */

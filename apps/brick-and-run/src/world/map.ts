@@ -1,6 +1,6 @@
 /**
  * Brickami's map: a warm coastal city on two shores of a bay, with two islands between them. On the
- * mainland, avenues fan out from a round marina, with a grid of streets to the north and the works
+ * mainland, avenues fan out from a round marina, with a mountain in its woods to the north and the works
  * and docks to the south; a swamp fills the west. Across the bay lies the beach side, its streets
  * bending with the shore. Miami is the inspiration for the mood; the roads, bridges and districts
  * are Brickami's own. Everything is in world studs, x running west and z running south on the map, and heights
@@ -9,6 +9,8 @@
 
 import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { ESTATE } from './estate.ts';
+import { FOREST_ROAD, SUMMIT, SUMMIT_ROAD } from './wild.ts';
 import { BEACH_SIDE, shoresAt, sketch, spot } from './coast.ts';
 
 /** A point on a road, with the road's height there in brick layers. */
@@ -114,7 +116,7 @@ function grid(
   ];
 }
 
-/** Coral Gaps, the mainland's north: a grid leaning a little with the coast. */
+/** The corners along the woods, and where the northern bridge lands: leaning a little with the coast. */
 const NORTH = { xs: [230, 330, 430, 530, 612], ys: [115, 200, 290, 375, 455] } as const;
 export const northCross = (column: number, row: number) =>
   spot(NORTH.xs[column]! + (2 - row) * 5, NORTH.ys[row]! + (column - 2) * 4);
@@ -153,8 +155,8 @@ const CROSS_STREETS = [
 /** The islands' own roads. */
 const NORTH_KEY = [spot(850, 270), spot(824, 345), spot(805, 430), spot(785, 508)];
 const SOUTH_KEY = [
-  spot(805, 940), spot(862, 945), spot(866, 1080), spot(858, 1200), spot(800, 1222), spot(770, 1085),
-]; // prettier-ignore
+  spot(805, 940), spot(808, 1005), spot(818, 1082.5), spot(770, 1085), spot(866, 1080),
+] as const; // prettier-ignore
 
 /** Every road. Roads that meet share a point, which is how traffic finds its way. */
 export const ROADS: readonly Road[] = [
@@ -176,11 +178,17 @@ export const ROADS: readonly Road[] = [
     avenue(`Plate ${index + 1} Street`, degrees, RINGS[3]),
   ),
 
-  ...grid(
-    ['Wedge Street', 'Arch Street', 'Cone Street', 'Dish Street', 'Baywatch Brick Road'],
-    ['Minifig Lane', 'Hairpiece Lane', 'Torso Lane', 'Hips Lane', 'Short Legs Lane'],
-    northCross,
+  // Where the city stops: the last street before the woods, the road round the mountain and up it.
+  street(
+    'Last Stop Lane',
+    [0, 1, 2, 3, 4].map((column) => northCross(column, 4)),
   ),
+  street('Baywatch Brick Road', [northCross(4, 4), northCross(4, 3)]),
+  {
+    name: 'Needle Loop',
+    points: [northCross(4, 3), ...FOREST_ROAD, northCross(0, 4)].map(flat),
+  },
+  { name: 'Brickmore Climb', points: SUMMIT_ROAD },
   street('Wedge Link', [northCross(0, 4), polar(RIM, 150)]),
   street('Arch Link', [northCross(1, 4), polar(RIM, 130)]),
   street('Cone Link', [northCross(2, 4), polar(RIM, 120)]),
@@ -227,14 +235,15 @@ export const ROADS: readonly Road[] = [
     spot(898, 222),
     NORTH_KEY[0]!,
   ]),
-  street('Loop Key Road', [...SOUTH_KEY, SOUTH_KEY[0]!]),
-  street('Loop Key Cut', [SOUTH_KEY[5]!, SOUTH_KEY[2]!]),
+  // Through Bricksby's grounds, since the bridges were there before the money was.
+  street('Loop Key Road', SOUTH_KEY.slice(0, 3)),
+  street('Loop Key Cut', [SOUTH_KEY[3], SOUTH_KEY[2], SOUTH_KEY[4]]),
 
   bridge('Bridge Too Four', northCross(4, 3), NORTH_KEY[2]!),
   bridge('Snap-On Bridge', NORTH_KEY[0]!, beachCross(0, 1)),
-  bridge('Long Weight Causeway', NORTH_KEY[3]!, SOUTH_KEY[0]!),
-  bridge('Clutch Power Bridge', polar(RINGS[1], 260), SOUTH_KEY[5]!),
-  bridge('Tension Bridge', SOUTH_KEY[2]!, beachCross(0, 9)),
+  bridge('Long Weight Causeway', NORTH_KEY[3]!, SOUTH_KEY[0]),
+  bridge('Clutch Power Bridge', polar(RINGS[1], 260), SOUTH_KEY[3]),
+  bridge('Tension Bridge', SOUTH_KEY[4], beachCross(0, 9)),
   bridge('The Overhang', southCross(4, 1), beachCross(0, 13)),
   {
     name: 'Runway',
@@ -251,7 +260,9 @@ export type District =
   | 'park'
   | 'docks'
   | 'swamp'
+  | 'wild'
   | 'shops'
+  | 'estate'
   | 'stadium'
   | 'airport'
   | 'shore';
@@ -271,13 +282,13 @@ export function districtOf(x: number, z: number): District {
     if (y > 355 && y < 650) return 'shops';
     return 'suburb';
   }
-  if (sx > 718) return 'deco';
+  if (sx > 718) return y > 700 ? 'estate' : 'deco';
   const { radius, degrees } = fanPlace(x, z);
   if (radius < RIM + 24) {
     if (radius < RINGS[3]) return 'heights';
     return degrees > 215 ? 'clutchworks' : 'suburb';
   }
-  if (y < 90) return 'shore';
+  if (y < 442) return 'wild';
   if (y < 480) return 'suburb';
   if (y > 1320) {
     if (y > 1645 || sx > 575) return 'docks';
@@ -354,7 +365,7 @@ export const SHOP_YARDS: readonly Square[] = [
 ];
 /** Houses to buy, from a shoebox up: each with room beside it for a car. */
 export const HOUSE_YARDS: readonly Square[] = [
-  beside(between(northCross(2, 2), northCross(2, 3)), 1, 38, 28),
+  beside(between(northCross(2, 4), polar(RIM, 120)), 1, 38, 28),
   squareAt(polar(344, 210), 34, 26),
   beside(spot(beachStreet(3, 1200), 1200), 1, 34, 26),
 ];
@@ -400,7 +411,10 @@ export const START = { x: HUB.x + 117, z: HUB.z - 9 } as const;
 export const LANDMARKS: readonly Landmark[] = [
   { name: 'Snapped-On Marina', ...polar(20, 180), icon: '⚓' },
   { name: 'Brickell Heights', ...polar(330, 175), icon: '🏙️' },
-  { name: 'Coral Gaps', ...spot(420, 245), icon: '🏠' },
+  { name: 'Coral Gaps', ...polar(435, 130), icon: '🏠' },
+  { name: 'Mount Brickmore', ...SUMMIT, icon: '🏔️' },
+  { name: 'The Plastic Pines', ...spot(215, 285), icon: '🌲' },
+  { name: 'Loch Click', ...spot(555, 135), icon: '🎣' },
   { name: 'Snap Field', ...spot(310, 66), icon: '🛩️' },
   { name: 'Windwall Works', ...spot(420, 1490), icon: '🏭' },
   { name: 'Little Havabrick', ...spot(215, 1490), icon: '☕' },
@@ -408,7 +422,8 @@ export const LANDMARKS: readonly Landmark[] = [
   { name: 'The Evergreebles', ...spot(190, 1000), icon: '🐊' },
   { name: 'Mount Stepsore (one brick high)', ...spot(240, 780), icon: '⛰️' },
   { name: 'North Key', ...spot(850, 270), icon: '🏝️' },
-  { name: 'Loop Key', ...spot(815, 1020), icon: '🏝️' },
+  { name: 'Loop Key', ...spot(842, 960), icon: '🏝️' },
+  { name: 'Bricksby Manor', x: ESTATE.middle, z: 1484, icon: '🏰' },
   { name: 'The Big Brick', ...spot(beachStreet(1, 500), 500), icon: '🧱' },
   { name: 'The Missing Piece', ...polar(RINGS[2], 168), icon: '🕳️' },
   { name: 'Loose Fit Tower', ...polar(RINGS[3], 188), icon: '🏗️' },
@@ -444,6 +459,7 @@ const PARKED: readonly VehicleSpawn[] = [
   { id: 'bike', kind: 'bike', x: HUB.x + 152, z: HUB.z + 8, heading: 'east' },
   { id: 'racecar', kind: 'racecar', ...southCross(2, 4), heading: 'west' },
   { id: 'helicopter', kind: 'helicopter', ...middleOf(HELIPAD), heading: 'south' },
+  { id: 'helicopter2', kind: 'helicopter', x: 1105, z: 1439, heading: 'south' },
   // Three of the airliners at the terminal, facing out toward the runways.
   ...[4, 272, 25].map((paint, i): VehicleSpawn => {
     const { x, z } = spot(1160 + (i + 1) * 42, 1550);
@@ -501,7 +517,7 @@ export const VEHICLE_SPAWNS: readonly VehicleSpawn[] = [
     occupant: motorist(index),
   })),
   // The cars in the player's garages, off the map until there is one (see `trade.ts`).
-  ...HOUSE_YARDS.map((_, index): VehicleSpawn => ({
+  ...[...HOUSE_YARDS, ESTATE].map((_, index): VehicleSpawn => ({
     id: `kept${index}`,
     kind: 'car',
     x: -700 - index * 20,

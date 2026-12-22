@@ -247,7 +247,18 @@ function keyboardRows(): Row[] {
           },
         ]
       : []),
-    ...(map ? [{ name: 'Map', bindings: [bind('open or close', 'N')] }] : []),
+    ...(map
+      ? [
+          {
+            name: 'Map',
+            bindings: [
+              bind('open or close', 'N'),
+              bind('zoom', 'Wheel', '+ −'),
+              bind('move', 'Drag'),
+            ],
+          },
+        ]
+      : []),
     ...(controls ?? []).map((extra) => ({
       name: extra.group,
       bindings: [bind(extra.action, extra.key)],
@@ -314,7 +325,19 @@ function controllerRows(): Row[] {
           },
         ]
       : []),
-    ...(map ? [{ name: 'Map', bindings: [bind('open', '▼'), bind('close', 'B')] }] : []),
+    ...(map
+      ? [
+          {
+            name: 'Map',
+            bindings: [
+              bind('open', '▼'),
+              bind('close', 'B'),
+              bind('zoom', 'LT', 'RT'),
+              bind('move', 'Sticks'),
+            ],
+          },
+        ]
+      : []),
     ...(controls ?? []).map((extra) => ({
       name: extra.group,
       bindings: [bind(extra.action, extra.pad)],

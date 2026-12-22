@@ -754,7 +754,7 @@ kbd {
 .world-map-panel {
   display: grid;
   gap: 10px;
-  width: min(100%, 980px);
+  width: min(100%, 1240px);
   padding: 16px;
   border-radius: 14px;
   background: var(--panel);
@@ -772,10 +772,40 @@ kbd {
   font-size: 13px;
 }
 
+/* The map and its buttons. */
+.world-map-frame {
+  position: relative;
+}
+
+.world-map-canvas:active {
+  cursor: grabbing;
+}
+
+.world-map-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.world-map-tools button {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .world-map-canvas {
   width: 100%;
-  aspect-ratio: 720 / 600;
-  max-height: calc(100vh - 140px);
+  height: min(720px, calc(100vh - 150px));
+  cursor: grab;
+  touch-action: none;
   border-radius: 10px;
   background: #3a78bd;
 }

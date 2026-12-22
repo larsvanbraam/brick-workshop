@@ -31,8 +31,8 @@ export interface ChunkResult {
   terrain: string[];
 }
 
-const moved = (bricks: readonly Brick[], dx: number, dz: number) =>
-  bricks.map((brick) => ({ ...brick, x: brick.x + dx, z: brick.z + dz }));
+const moved = (bricks: readonly Brick[], dx: number, dz: number, dy = 0) =>
+  bricks.map((brick) => ({ ...brick, x: brick.x + dx, y: brick.y + dy, z: brick.z + dz }));
 
 function inChunk(brick: Brick, x0: number, z0: number) {
   const bounds = getWorldBounds(brick);
@@ -42,6 +42,26 @@ function inChunk(brick: Brick, x0: number, z0: number) {
     bounds.maxX <= x0 + CHUNK + 1e-6 &&
     bounds.maxZ <= z0 + CHUNK + 1e-6
   );
+}
+
+/** Layers of ground laid under the lowest column of a chunk and its edges, in a tall world. */
+const CRUST = 3;
+
+/**
+ * The layer a chunk's bricks start at, and how many layers there are from there. In a world with
+ * `layers` a chunk up a mountain starts a little under its own lowest ground, not at the bottom.
+ */
+function depthOf(terrain: Terrain, x0: number, z0: number) {
+  if (terrain.source.layers === undefined) return { base: 0, layers: MAX_LAYERS };
+  let [low, high] = [Infinity, 1];
+  for (let z = z0 - MARGIN; z < z0 + CHUNK + MARGIN; z++)
+    for (let x = x0 - MARGIN; x < x0 + CHUNK + MARGIN; x++) {
+      const { height, water } = terrain.column(x, z);
+      low = Math.min(low, height);
+      high = Math.max(high, height, water);
+    }
+  const base = Math.max(0, low - CRUST);
+  return { base, layers: high - base };
 }
 
 /**
@@ -72,7 +92,8 @@ export function generateChunk(
   // The ground: each column's layers, coloured by biome and depth, and water to its surface,
   // with the chunk's cave and undercut cliffs left empty.
   const carving = carveChunk(terrain, x0, z0, CHUNK);
-  const cells: (number | null)[] = new Array(CHUNK * CHUNK * MAX_LAYERS).fill(null);
+  const { base, layers } = depthOf(terrain, x0, z0);
+  const cells: (number | null)[] = new Array(CHUNK * CHUNK * layers).fill(null);
   for (let lz = 0; lz < CHUNK; lz++)
     for (let lx = 0; lx < CHUNK; lx++) {
       const x = x0 + lx;
@@ -80,9 +101,9 @@ export function generateChunk(
       const { height, water } = terrain.column(x, z);
       const hollow = carving.hollows.get(`${x},${z}`);
       const tint = carving.tints.get(`${x},${z}`) ?? { x, z };
-      for (let layer = 0; layer < height; layer++) {
+      for (let layer = base; layer < height; layer++) {
         if (hollow && layer >= hollow.from && layer < hollow.to) continue;
-        cells[(layer * CHUNK + lz) * CHUNK + lx] = cellColor(
+        cells[((layer - base) * CHUNK + lz) * CHUNK + lx] = cellColor(
           terrain,
           tint.x,
           tint.z,
@@ -93,14 +114,14 @@ export function generateChunk(
       if (water > height) {
         const color = waterColor(seed, x, z, water - height);
         for (let layer = height; layer < water; layer++)
-          cells[(layer * CHUNK + lz) * CHUNK + lx] = color;
+          cells[((layer - base) * CHUNK + lz) * CHUNK + lx] = color;
       }
     }
   const fill = fillVoxelModel(
-    { name: `Chunk ${key}`, width: CHUNK, depth: CHUNK, layers: MAX_LAYERS, cells },
+    { name: `Chunk ${key}`, width: CHUNK, depth: CHUNK, layers, cells },
     { buildArea: CHUNK, details: false },
   );
-  const ground = tag(moved(fill.assembly.bricks, x0 - fill.origin.x, z0 - fill.origin.z));
+  const ground = tag(moved(fill.assembly.bricks, x0 - fill.origin.x, z0 - fill.origin.z, base * 3));
   const groundIds = new Set(ground.map((brick) => brick.id));
 
   // The neighbours' ground round the edge, as plain stacks: only their height matters here.
@@ -109,7 +130,7 @@ export function generateChunk(
     for (let x = x0 - MARGIN; x < x0 + CHUNK + MARGIN; x++) {
       if (x >= x0 && x < x0 + CHUNK && z >= z0 && z < z0 + CHUNK) continue;
       const { height, water } = terrain.column(x, z);
-      for (let layer = 0; layer < Math.max(height, water); layer++)
+      for (let layer = base; layer < Math.max(height, water); layer++)
         margin.push({
           id: `margin-${margin.length}`,
           partId: '3005',
@@ -137,7 +158,12 @@ export function generateChunk(
       );
     });
   let plants: Plant[] = grown.map(tag).filter((pieces) => pieces.length && onBoard(pieces));
-  const local = (bricks: readonly Brick[]) => moved(bricks, FRAME - x0, FRAME - z0);
+  // On the small board everything stands on the chunk's own lowest layer. What a neighbour has
+  // further down than that is left out: nothing of this chunk's reaches it.
+  const local = (bricks: readonly Brick[]) => {
+    const placed = moved(bricks, FRAME - x0, FRAME - z0, base * -3);
+    return base ? placed.filter((brick) => brick.y >= 0) : placed;
+  };
 
   // Buildings: the chunk builds those it owns, and keeps its plants and slopes clear of every one
   // that reaches onto the board it is checked on.
@@ -204,7 +230,7 @@ export function generateChunk(
       nextId: () => `ground-${next++}${suffix}`,
     },
   );
-  const result = moved(smoothed.assembly.bricks, x0 - FRAME, z0 - FRAME);
+  const result = moved(smoothed.assembly.bricks, x0 - FRAME, z0 - FRAME, base * 3);
   const kept = result.filter(
     (brick) =>
       groundIds.has(brick.id) ||

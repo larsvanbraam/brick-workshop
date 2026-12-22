@@ -15,7 +15,9 @@ import {
   districtOf,
 } from './map.ts';
 import type { Square } from './map.ts';
+import { wildGround } from './wild.ts';
 import { nearestRoad } from './roads.ts';
+import { estateGround } from './estate.ts';
 import { signalPaint } from './signals.ts';
 
 /** Brickami's ground, column by column, from the drawn map. */
@@ -121,9 +123,10 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
   }
 
   const district = districtOf(x, z);
-  const built = district !== 'shore';
+  const wild = district === 'wild';
+  const built = district !== 'shore' && !wild;
   // The wide beach lies along the far shore; elsewhere the city runs close to the water.
-  const beach = byTheBeach(x, z) ? 46 : built ? 5 : 12;
+  const beach = byTheBeach(x, z) ? 46 : district === 'estate' ? 9 : built ? 5 : 12;
   let height: number = CITY_LAYER;
   let biome: Biome = 'meadow';
   let paint: number | undefined;
@@ -141,8 +144,17 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
     ({ biome, paint } = off < 20 ? { biome: 'pavement' } : parking(x, z));
   else if (district === 'clutchworks') biome = off < 26 ? 'pavement' : 'yard';
   else if (district === 'suburb') biome = off < 22 ? 'yard' : 'meadow';
+  else if (district === 'estate') biome = off < 5 ? 'yard' : 'meadow';
   else if (district === 'deco') biome = off < 24 ? 'pavement' : 'yard';
   let water = 0;
+  if (wild && coast >= beach) {
+    ({ height, water, biome } = wildGround(seed, x, z, coast));
+    // Level round the airstrip, for whoever misses it.
+    if (near?.road.runway) {
+      height = Math.round(CITY_LAYER + (height - CITY_LAYER) * smoothstep(13, 23, off));
+      if (off < 16) [biome, water] = ['meadow', 0];
+    }
+  }
   if (district === 'swamp' && coast >= beach) {
     // The Evergreebles: pools and creeks through marsh, dry beside the roads.
     const wet = fbm(seed + 23, x, z, 26, 3);
@@ -158,6 +170,13 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
   if (tarmac) {
     height = CITY_LAYER;
     ({ biome, paint } = tarmac);
+  }
+
+  const made = district === 'estate' && coast > beach ? estateGround(x, z) : null;
+  if (made) {
+    ({ biome, paint } = made);
+    height = CITY_LAYER - (made.sunk ?? 0);
+    water = made.sunk ? CITY_LAYER : 0;
   }
 
   const square = SQUARES.find((each) => inside(each, x, z));
@@ -183,7 +202,7 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
       height = layer;
       biome = 'pavement';
       paint = off < 1 ? 71 : 19;
-    } else if (off < VERGE && !near.road.bridge && !square && !water) {
+    } else if (off < VERGE && !near.road.bridge && !square && !made && !water) {
       height = Math.round(layer + (height - layer) * smoothstep(1, VERGE, off));
       if (off < 2 && biome !== 'pavement') biome = 'yard';
       if (biome === 'yard') paint = undefined;

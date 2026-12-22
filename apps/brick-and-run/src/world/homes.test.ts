@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { getWorldBounds, validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
-import { awning, bungalow, diner, pumps, stilts, townhouse, turret, villa } from './homes.ts';
+import {
+  awning,
+  bungalow,
+  cabin,
+  diner,
+  lookout,
+  pumps,
+  stilts,
+  townhouse,
+  turret,
+  villa,
+} from './homes.ts';
 import type { Design } from './homes.ts';
 import {
   balconyHotel,
@@ -12,6 +23,21 @@ import {
   silo,
   tanks,
 } from './works.ts';
+
+import {
+  fountain,
+  gardenHouse,
+  gatepost,
+  hedge,
+  jetty,
+  manorHall,
+  manorTower,
+  manorWing,
+  maze,
+  net,
+  parasol,
+  yacht,
+} from './manor.ts';
 
 const COAT = { wall: 15, second: 226, trim: 71, roof: 320, accent: 4 };
 const DESIGNS: Record<string, Design> = {
@@ -28,6 +54,20 @@ const DESIGNS: Record<string, Design> = {
   stack: diner(COAT, 'stack'),
   turret: turret(COAT),
   pumps: pumps(COAT),
+  cabin: cabin(),
+  lookout: lookout(),
+  manorHall: manorHall(),
+  manorWing: manorWing(),
+  manorTower: manorTower(),
+  fountain: fountain(),
+  hedge: hedge(24),
+  gatepost: gatepost(),
+  parasol: parasol(),
+  net: net(),
+  gardenHouse: gardenHouse(),
+  maze: maze(34),
+  jetty: jetty(42),
+  yacht: yacht(),
   balconies3: balconyHotel(COAT, 3),
   balconies6: balconyHotel(COAT, 6),
   rounded3: roundedHotel(COAT, 3),
@@ -41,8 +81,8 @@ const DESIGNS: Record<string, Design> = {
 };
 
 const base: Brick[] = [];
-for (let x = 0; x < 32; x += 2)
-  for (let z = 0; z < 32; z += 2)
+for (let x = 0; x < 56; x += 2)
+  for (let z = 0; z < 56; z += 2)
     base.push({ id: `base${x}-${z}`, partId: '3022', color: 2, x, y: 0, z, rotation: 0 });
 
 describe('homes, shops, hotels and factories', () => {
@@ -56,7 +96,7 @@ describe('homes, shops, hotels and factories', () => {
         y: piece.y + 1,
         z: piece.z + 4,
       }));
-      const wrong = validateAssembly({ name, bricks: [...base, ...bricks], buildArea: 32 }).map(
+      const wrong = validateAssembly({ name, bricks: [...base, ...bricks], buildArea: 56 }).map(
         ({ brickId, code }) => {
           const piece = pieces[Number(brickId?.slice(name.length))];
           return `${code} ${piece?.partId} ${piece?.x},${piece?.y},${piece?.z}`;

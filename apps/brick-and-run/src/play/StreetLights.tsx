@@ -7,10 +7,12 @@ import {
   Float32BufferAttribute,
   Group,
   InstancedMesh,
+  MathUtils,
   Matrix4,
   MeshBasicMaterial,
   PointLight,
   SphereGeometry,
+  Vector3,
 } from 'three';
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { DayClock } from '@brick-workshop/game/sky.ts';
@@ -22,14 +24,22 @@ import type { Fireworks } from './Blasts.tsx';
 
 /**
  * The city's lights at night. Every light about glows and throws a pool on the ground, which costs
- * next to nothing; the nearest to the player is a real light that falls on cars, walls and people.
+ * next to nothing, and brightens slowly as the player nears. One real light falls on cars, walls and
+ * people: it glides along between the lampposts round the player rather than jump from one to the
+ * next.
  */
 
-const SEEN = 170;
-const MOST = 160;
+/** Studs away at which a light starts to show, and at which it is as bright as it gets. */
+const SEEN = 260;
+const FULL = 110;
+const MOST = 400;
+/** How far a lamppost pulls at the real light, in studs, and how quickly that follows. */
+const PULL = 50;
+const FOLLOW = 5;
 /** The colour of a blast, which takes the real light for as long as it flashes. */
 const BLAZE = new Color('#ffb35c');
 const WARM = '#ffc878';
+const DARK = new Color(0, 0, 0);
 const POOL = { lamp: 12, tower: 10, flood: 28 } as const;
 
 export function StreetLights({
@@ -58,6 +68,8 @@ export function StreetLights({
       opacity: 0,
       depthWrite: false,
       blending: AdditiveBlending,
+      // They fade with distance by themselves; fog would light them up in its own colour.
+      fog: false,
     });
     const bulbs = new InstancedMesh(new SphereGeometry(0.75, 12, 8), glow, MOST);
     // Bright in the middle, nothing at the rim.
@@ -74,13 +86,15 @@ export function StreetLights({
     for (const mesh of [bulbs, pools]) {
       mesh.frustumCulled = false;
       mesh.count = 0;
+      // From the start, since the materials are compiled with it.
+      for (let i = 0; i < MOST; i++) mesh.setColorAt(i, DARK);
       mesh.raycast = () => {};
       group.add(mesh);
     }
     // One, and always in the scene, dark by day: every light is worked out for every pixel, lit or
     // not (six of these took the game from sixty frames a second to ten), and adding one later
     // would recompile every material.
-    const real = new PointLight(new Color(WARM), 0, 45, 1.5);
+    const real = new PointLight(new Color(WARM), 0, 60, 1.5);
     group.add(real);
     return { group, bulbs, pools, glow, pool, real };
   }, []);
@@ -89,7 +103,10 @@ export function StreetLights({
     [],
   );
   const matrix = useMemo(() => new Matrix4(), []);
-  useFrame(() => {
+  const shade = useMemo(() => new Color(), []);
+  /** Where the real light is heading and how strong it is there, eased from frame to frame. */
+  const glide = useMemo(() => ({ at: new Vector3(), to: new Vector3(), strength: 0 }), []);
+  useFrame((_, delta) => {
     const walker = probe.current?.walker;
     if (!walker) return;
     const level = lampLevel(clock.time);
@@ -104,7 +121,7 @@ export function StreetLights({
       rig.real.position.copy(flash.at);
       rig.real.intensity = (flash.left / FLASH) ** 2 * 900;
     } else if (!level) rig.real.intensity = 0;
-    if (!level) return;
+    if (!level) return void (glide.strength = 0);
     const [x, z] = [walker.x + frame / 2, frame / 2 - walker.z];
     if (Math.hypot(x - seen.x, z - seen.z) > 6 || seen.broken !== broken.size) {
       Object.assign(seen, { x, z, broken: broken.size });
@@ -127,17 +144,35 @@ export function StreetLights({
         mesh.instanceMatrix.needsUpdate = true;
       }
     }
+    // Every frame, so that no light is seen to switch on or off.
+    let pull = 0;
+    glide.to.set(0, 0, 0);
+    seen.near.forEach((light, index) => {
+      const away = Math.hypot(light.x - x, light.z - z);
+      const shown = MathUtils.smoothstep(SEEN - away, 0, SEEN - FULL);
+      shade.setScalar(shown);
+      rig.bulbs.setColorAt(index, shade);
+      rig.pools.setColorAt(index, shade);
+      if (away >= PULL) return;
+      const weight = (1 - away / PULL) ** 3;
+      pull += weight;
+      glide.to.x += (light.x - frame / 2) * weight;
+      glide.to.y += (light.top * PLATE_HEIGHT + 0.6) * weight;
+      glide.to.z += (frame / 2 - light.z) * weight;
+    });
+    rig.bulbs.instanceColor!.needsUpdate = rig.pools.instanceColor!.needsUpdate = true;
+    const ease = 1 - Math.exp(-FOLLOW * delta);
+    if (pull > 0) {
+      glide.to.divideScalar(pull);
+      // Out of the dark it starts where it belongs; after that it only glides.
+      if (glide.strength < 0.01) glide.at.copy(glide.to);
+      else glide.at.lerp(glide.to, ease);
+    }
+    glide.strength += (Math.min(1, pull * 1.6) - glide.strength) * ease;
     if (blazing) return;
-    const lamp = seen.near[0];
-    if (!lamp) return void (rig.real.intensity = 0);
     rig.real.color.set(WARM);
-    rig.real.position.set(lamp.x - frame / 2, lamp.top * PLATE_HEIGHT + 0.6, frame / 2 - lamp.z);
-    // Dark by the time the next lamp is the nearer, so it does not jump from one to the other.
-    const away = Math.hypot(lamp.x - x, lamp.z - z);
-    const next = seen.near[1];
-    const lead = next ? Math.hypot(next.x - x, next.z - z) - away : 10;
-    rig.real.intensity =
-      level * 170 * Math.max(0, Math.min(1, lead / 5)) * Math.max(0, 1 - away / 60);
+    rig.real.position.copy(glide.at);
+    rig.real.intensity = level * 170 * glide.strength;
   });
   return <primitive object={rig.group} />;
 }

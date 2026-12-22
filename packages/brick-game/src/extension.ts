@@ -48,8 +48,8 @@ export interface AddonHost {
   /** The pieces that reach into a box, in world studs and plates. */
   piecesIn: (box: { minX: number; maxX: number; minZ: number; maxZ: number }) => readonly Brick[];
   /**
-   * Puts pieces into the world as they are, with IDs of their own. Like what is smashed, they last
-   * until their chunk is next loaded.
+   * Puts pieces into the world as they are, with IDs of their own. They last until their chunk is
+   * next loaded, unless the add-on's `standing` gives them again.
    */
   place: (bricks: readonly Brick[]) => void;
   playing: boolean;
@@ -96,6 +96,11 @@ export interface Addon {
     onHurt?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
     onPunch?: (id: string, at: { x: number; y: number; z: number }) => void;
   };
+  /**
+   * Pieces the add-on keeps standing in a chunk, by its key: put in whenever it loads, near or far.
+   * Their IDs have no `@` in them, so that they belong to the chunk they stand in (see `chunkOf`).
+   */
+  standing?: (chunk: string) => readonly Brick[];
   /** What to keep in the save game. */
   save: () => unknown;
   /** Whether a wanderer is the add-on's, so talking to them is up to it. */
