@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { EdgeLod } from '@brick-workshop/render/edge-lod';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Group, Vector3 } from 'three';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
@@ -87,6 +88,8 @@ interface Person {
   hostile: boolean;
   pet: boolean;
   call?: AnimalCall;
+  /** Its outlines, drawn only from near by. */
+  edges: EdgeLod;
   /** Seconds left in pieces after a knock. */
   apart: number;
   /** How much of them still holds, of 1, and the blows they have already felt. */
@@ -207,6 +210,7 @@ export function Wanderers({
         hostile: spec.hostile ?? false,
         pet: spec.pet !== undefined,
         call: spec.call,
+        edges: new EdgeLod([rig.rig.root]),
         apart: 0,
         left: 1,
         felt: new WeakSet(),
@@ -238,6 +242,7 @@ export function Wanderers({
       const active = !at || distance < ACTIVE_RANGE;
       root.visible = active;
       if (!active) continue;
+      person.edges.update(distance);
       if (person.apart > 0) {
         person.apart -= delta;
         root.visible = person.apart <= 0;

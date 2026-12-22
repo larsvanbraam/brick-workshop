@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./edge-lod": {
+      "types": "./src/edge-lod.ts",
+      "import": "./src/edge-lod.ts"
+    },
     "./animal-parts": {
       "types": "./src/animal-parts.ts",
       "import": "./src/animal-parts.ts"

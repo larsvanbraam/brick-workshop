@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { EdgeLod } from '@brick-workshop/render/edge-lod';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { Group } from 'three';
@@ -461,6 +462,7 @@ export function Vehicles({
         if (rig) rig.root.visible = false;
         continue;
       }
+      edgesOf(rig).update(Math.hypot(vehicle.x - camera.position.x, vehicle.z - camera.position.z));
       const last = live.shown.get(vehicle.id);
       const shown =
         last === undefined || !Number.isFinite(last) || Math.abs(vehicle.y - last) > 4
@@ -589,6 +591,14 @@ export function Vehicles({
       {drawn}
     </>
   );
+}
+
+/** Each rig's outlines, found once. */
+const edges = new WeakMap<VehicleRig, EdgeLod>();
+function edgesOf(rig: VehicleRig) {
+  let own = edges.get(rig);
+  if (!own) edges.set(rig, (own = new EdgeLod([rig.root, ...rig.trailers])));
+  return own;
 }
 
 /** Every vehicle's paint, to tell when one has been sprayed. */

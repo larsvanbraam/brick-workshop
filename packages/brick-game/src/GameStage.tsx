@@ -390,7 +390,7 @@ export function GameStage({
       {volcanoes && <primitive object={glow} />}
       {/* No MSAA: at 4 samples it cost about 40% of a frame's GPU time, and the occlusion pass softens edges anyway. */}
       <EffectComposer multisampling={0}>
-        <N8AO {...AMBIENT_OCCLUSION} quality="low" halfRes />
+        <N8AO {...AMBIENT_OCCLUSION} ref={plainOcclusion} quality="low" halfRes />
         {/* Both blurred before tone mapping, while bright light still spreads as light. */}
         {tiltShift !== 'off' && <TiltShift key={tiltShift} mode={tiltShift} probe={probe} />}
         {motionBlur > 0 && <MotionBlur intensity={motionBlur} />}
@@ -400,6 +400,24 @@ export function GameStage({
       </EffectComposer>
     </>
   );
+}
+
+/** The part of N8AO's pass that is set here, which its types leave out. */
+interface OcclusionPass {
+  autoDetectTransparency: boolean;
+  configuration: { transparencyAware: boolean };
+}
+
+/**
+ * Left to itself the occlusion pass draws everything see-through twice more every frame, to shade what
+ * stands behind it: in a street full of windows that was a third of the frame. It also keeps looking
+ * for such materials, so that is switched off too.
+ */
+function plainOcclusion(instance: unknown) {
+  const pass = instance as OcclusionPass | null;
+  if (!pass) return;
+  pass.autoDetectTransparency = false;
+  pass.configuration.transparencyAware = false;
 }
 
 /** Camera motion blur in the effect chain; the intensity changes without rebuilding the chain. */
