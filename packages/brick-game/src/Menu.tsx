@@ -204,10 +204,14 @@ function keyboardRows(): Row[] {
       name: 'Move',
       bindings: [bind('walk', 'WASD'), bind('jump', 'Space'), bind('run', 'Shift')],
     },
-    {
-      name: 'Fly',
-      bindings: [bind('take off', 'Space ×2'), bind('up', 'Space'), bind('down', 'C')],
-    },
+    ...(game().flying === false
+      ? []
+      : [
+          {
+            name: 'Fly',
+            bindings: [bind('take off', 'Space ×2'), bind('up', 'Space'), bind('down', 'C')],
+          },
+        ]),
     ...(vehicles.length > 0
       ? [
           {
@@ -266,15 +270,19 @@ function controllerRows(): Row[] {
         bind('look', 'Right stick'),
       ],
     },
-    {
-      name: 'Fly',
-      bindings: [
-        bind('jump', 'A'),
-        bind('take off', 'Y', 'A ×2'),
-        bind('up', 'A'),
-        bind('down', 'B'),
-      ],
-    },
+    ...(game().flying === false
+      ? [{ name: 'Jump', bindings: [bind('jump', 'A')] }]
+      : [
+          {
+            name: 'Fly',
+            bindings: [
+              bind('jump', 'A'),
+              bind('take off', 'Y', 'A ×2'),
+              bind('up', 'A'),
+              bind('down', 'B'),
+            ],
+          },
+        ]),
     ...(vehicles.length > 0
       ? [
           {

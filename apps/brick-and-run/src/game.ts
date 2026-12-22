@@ -22,6 +22,8 @@ export const BRICK_AND_RUN: GameConfig = {
   map: { bounds: MAP_BOUNDS, step: MAP_STEP, draw: drawBrickami, landmarks: LANDMARKS },
   saveSlots: true,
   vehicles: VEHICLE_SPAWNS,
+  // Nobody outruns the Separators by simply taking off. With the debug window open one can.
+  flying: false,
   vehiclePace: 1.5,
   parts: CITY_PARTS,
   chat: {

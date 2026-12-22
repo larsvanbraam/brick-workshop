@@ -14,10 +14,11 @@ import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import { TOOL_PARTS } from '@brick-workshop/render/tool-parts';
 import { buildHeld } from '@brick-workshop/walk/minifig';
-import { readPads } from '@brick-workshop/game/gamepad.ts';
+import { isPadActive, readPads } from '@brick-workshop/game/gamepad.ts';
 import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { CITY_LAYER } from '../world/map.ts';
+import { LEAN, SHOT, SWING as REACH, lean, pickTarget } from './aim.ts';
 import { STASH } from './stash.ts';
 import type { Stashed } from './stash.ts';
 import { Shots } from './shots.ts';
@@ -50,6 +51,8 @@ export interface ArsenalProps {
   weapon: Weapon;
   /** What is at a spot in the scene. */
   strikes: (at: Vec) => Struck | null;
+  /** Who there is to aim at, by the middle of them. */
+  targets: () => Iterable<Vec>;
   /** Takes a shot from what is carried. */
   onUse: (weapon: Weapon) => void;
   onLand: (weapon: Weapon, struck: Struck, at: Vec, way: Vec) => void;
@@ -102,6 +105,8 @@ export function Arsenal(props: ArsenalProps) {
     /** The trigger: let go, pulled to fire, or pulled for something else. */
     padFire: 'up' as 'up' | 'firing' | 'spent',
     padStep: false,
+    /** Whether a controller was the last thing used, and so gets help aiming. */
+    assist: false,
   });
   const { active } = props;
   useEffect(() => {
@@ -117,6 +122,9 @@ export function Arsenal(props: ArsenalProps) {
     };
     const release = () => {
       state.current.down = false;
+    };
+    const mousemove = () => {
+      state.current.assist = false;
     };
     const mousedown = (event: MouseEvent) => {
       // The click that takes hold of the mouse is not a shot.
@@ -138,6 +146,7 @@ export function Arsenal(props: ArsenalProps) {
         live.current.onPick({ by: event.deltaY > 0 ? 1 : -1 });
     };
     element.addEventListener('mousedown', mousedown);
+    document.addEventListener('mousemove', mousemove);
     window.addEventListener('mouseup', release);
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
@@ -145,6 +154,7 @@ export function Arsenal(props: ArsenalProps) {
     element.addEventListener('wheel', wheel, { passive: true });
     return () => {
       element.removeEventListener('mousedown', mousedown);
+      document.removeEventListener('mousemove', mousemove);
       window.removeEventListener('mouseup', release);
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
@@ -215,7 +225,9 @@ export function Arsenal(props: ArsenalProps) {
     const eye = { x: walker.x, y: walker.y + MINIFIG.eye, z: walker.z };
 
     // A controller: the right trigger uses it, the shoulder buttons change it.
-    const pad = readPads(navigator.getGamepads?.() ?? [])?.down;
+    const pads = navigator.getGamepads?.() ?? [];
+    const pad = readPads(pads)?.down;
+    if (isPadActive(pads)) mind.assist = true;
     const trigger = pad?.has('rt') ?? false;
     // Still held from driving, it is the accelerator: only a fresh pull counts.
     if (!trigger) mind.padFire = 'up';
@@ -227,6 +239,35 @@ export function Arsenal(props: ArsenalProps) {
     const step = pad?.has('rb') ? 1 : pad?.has('lb') ? -1 : 0;
     if (ready && step && !mind.padStep) live.current.onPick({ by: step });
     mind.padStep = step !== 0;
+
+    /** In plain sight: nothing solid between the eye and them. */
+    const sees = ({ x, y, z }: Vec) => {
+      const [dx, dy, dz] = [x - eye.x, y - eye.y, z - eye.z];
+      const away = Math.hypot(dx, dy, dz);
+      for (let far = 1; far < away - 1.2; far += 0.7) {
+        const at = far / away;
+        const met = strikes({ x: eye.x + dx * at, y: eye.y + dy * at, z: eye.z + dz * at });
+        if (met?.kind === 'solid') return false;
+      }
+      return true;
+    };
+    const seek = (within: { cone: number; reach: number }) => {
+      camera.getWorldDirection(rig.ahead);
+      return pickTarget(camera.position, rig.ahead, live.current.targets(), within, sees);
+    };
+    // While the player is looking or walking about, the view leans toward whom they nearly aim at.
+    const steering = pads.some((each) =>
+      each?.axes.slice(0, 4).some((axis) => Math.abs(axis) > 0.2),
+    );
+    if (ready && mind.assist && steering) {
+      const target = seek(weapon.kind === 'swing' ? { ...REACH, cone: 0.4 } : LEAN);
+      if (target) {
+        const { look } = probe.current;
+        const turn = lean(camera.position, look, target, delta);
+        look.yaw += turn.yaw;
+        look.pitch += turn.pitch;
+      }
+    }
 
     mind.rest -= delta;
     mind.swing += delta;
@@ -247,14 +288,23 @@ export function Arsenal(props: ArsenalProps) {
           y: walker.y + 3.1,
           z: walker.z - Math.sin(yaw) * 0.8 + way.z * 1.4,
         };
-        shots.fire(weapon, hand, aim(eye, strikes));
+        const helped = mind.assist && !weapon.blast ? seek(SHOT) : null;
+        shots.fire(weapon, hand, helped ?? aim(eye, strikes));
         live.current.onUse(weapon);
       }
     }
     mind.pressed = false;
     if (!mind.landed && mind.swing >= LANDS) {
       mind.landed = true;
-      if (ready) live.current.onSwing(weapon, { x: eye.x, y: walker.y + 2.6, z: eye.z }, way);
+      const from = { x: eye.x, y: walker.y + 2.6, z: eye.z };
+      const helped = ready && mind.assist ? seek({ ...REACH, reach: weapon.reach + 5 }) : null;
+      if (helped) {
+        const away = Math.hypot(helped.x - from.x, helped.y - from.y, helped.z - from.z) || 1;
+        way.x = (helped.x - from.x) / away;
+        way.y = (helped.y - from.y) / away;
+        way.z = (helped.z - from.z) / away;
+      }
+      if (ready) live.current.onSwing(weapon, from, way);
     }
 
     // The arm: level behind a gun, back and over for a swing or a throw, down with nothing to do.

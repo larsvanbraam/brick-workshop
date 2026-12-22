@@ -544,7 +544,19 @@ function Game({
   const held = slots[selected];
   const [aim, setAim] = useState<Aim | null>(null);
   const [view, setView] = useState<WalkCamera>(() => saved?.place.view ?? 'first');
-  const [flying, setFlying] = useState(() => saved?.place.flying ?? false);
+  /** The live walker and its look, filled by the scene. */
+  const probe = useRef<WalkProbe | null>(null);
+  /** Whether the walker may fly: always, or only while the debug window is open. */
+  const canFly = game().flying !== false || debugOptions.enabled;
+  const canFlyRef = useRef(canFly);
+  const [flies, setFlying] = useState(() => saved?.place.flying ?? false);
+  const flying = flies && canFly;
+  const onFlyingChange = useCallback((next: boolean) => {
+    if (!next || canFlyRef.current) setFlying(next);
+  }, []);
+  useEffect(() => {
+    canFlyRef.current = canFly;
+  }, [canFly]);
   /** The vehicles round the world, where they were parked or where the save left them. */
   const [vehicles] = useState(() =>
     createVehicles(game().vehicles, FRAME, saved, game().vehiclePace),
@@ -562,7 +574,11 @@ function Game({
   }, [driving]);
   const onDrive = useCallback((id: string | null, out?: boolean) => {
     setDriving(id);
-    if (id === null) setFlying(Boolean(out));
+    if (id !== null) return;
+    setFlying(Boolean(out) && canFlyRef.current);
+    // Out of an aircraft in the air, where there is no flying: down it is.
+    const walker = probe.current?.walker;
+    if (walker && !canFlyRef.current) walker.flying = false;
   }, []);
   /** Whether the game has been played yet, so the menu offers to resume rather than to play. */
   const [started, setStarted] = useState(false);
@@ -607,7 +623,6 @@ function Game({
    * seconds while playing, when the menu opens and when the page is left, so the next visit
    * picks up there. A slot gets a save only once it has been played.
    */
-  const probe = useRef<WalkProbe | null>(null);
   const lastSave = useRef<SaveGame | null>(saved);
   /** When the play time was last counted, while playing. */
   const playClock = useRef<number | null>(null);
@@ -1409,7 +1424,7 @@ function Game({
           onChunk={onChunk}
           view={view}
           flying={flying}
-          onFlyingChange={setFlying}
+          onFlyingChange={onFlyingChange}
           onViewChange={setView}
           gamepad={playing ? 'build' : 'off'}
           simpleControls={simpleControls}

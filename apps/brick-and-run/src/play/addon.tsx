@@ -478,6 +478,12 @@ export function useRunAddon(host: AddonHost): Addon {
     });
     return solid.length ? { kind: 'solid' } : null;
   };
+  /** Whom a controller gets help aiming at: people, and patrol cars on a chase. */
+  const targets = function* (): Generator<Vec> {
+    for (const { x, y, z } of positions.values()) yield { x, y: y + 2.4, z };
+    for (const each of vehicles)
+      if (each.settled && each.siren && !each.driven) yield { x: each.x, y: each.y + 2, z: each.z };
+  };
   /** How much of each patch of wall's patience is gone. */
   const [worn] = useState(() => new Map<string, number>());
   const rowdyUntil = useRef(0);
@@ -623,7 +629,9 @@ export function useRunAddon(host: AddonHost): Addon {
   }, [vehicles, blasts]);
   /** People come apart, complain, and put themselves back together. */
   const onKnocked = useCallback(
-    (_id: string, at: { x: number; y: number; z: number }, by: Hazard) => {
+    (id: string, at: { x: number; y: number; z: number }, by: Hazard) => {
+      // In pieces they are nowhere to be hit; the scene says where they are once back together.
+      positions.delete(id);
       const push = { x: by.velocityX * 0.7, z: by.velocityZ * 0.7 };
       rubble.burst(at, [14, 14, 14, 4, 4, 1, 1, 70], push);
       chime('place');
@@ -633,7 +641,7 @@ export function useRunAddon(host: AddonHost): Addon {
       const line = KNOCKED[Math.floor(Math.random() * KNOCKED.length)]!;
       show({ title: by.harm === undefined ? 'Oops' : 'Taken apart', text: line, tone: 'bad' });
     },
-    [rubble, trouble, show],
+    [rubble, trouble, show, positions],
   );
 
   const crossUntil = useRef(0);
@@ -899,6 +907,7 @@ export function useRunAddon(host: AddonHost): Addon {
           active={playing && driving === null}
           weapon={weapon}
           strikes={strikes}
+          targets={targets}
           onUse={useShot}
           onLand={land}
           onSwing={swingAt}

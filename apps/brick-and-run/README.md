@@ -44,5 +44,8 @@ pnpm dev:run    # http://localhost:5173, or the next free port
 pnpm build:run
 ```
 
+On a controller, shots and swings that nearly point at somebody go to them (`src/play/aim.ts`). There is
+no flying on foot, but for whoever has the debug window open (`?debug`, or the backquote key).
+
 In development, `?weapons` in the address starts you with every weapon, full; so does
 `brickAndRun.arm()` in the browser's console, at any time.

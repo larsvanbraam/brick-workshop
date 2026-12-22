@@ -94,6 +94,11 @@ export interface GameConfig {
   saveSlots: boolean;
   /** The vehicles parked round the world for the player to drive, and where. */
   vehicles: readonly VehicleSpawn[];
+  /**
+   * Whether the walker can take off and fly; true if left out. In a game where it cannot, it still
+   * can while the debug window is open.
+   */
+  flying?: boolean;
   /** Parts the world is built from, loaded before play so none has to be on the way. */
   parts?: readonly string[];
   /** How much quicker than usual everything on wheels is; 1 if left out. */
