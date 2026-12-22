@@ -7,7 +7,7 @@ import type { Piece } from '@brick-workshop/game/world/houses.ts';
  * and the glass office towers that stand among the brick ones.
  */
 
-type Add = (
+export type Add = (
   partId: string,
   color: number,
   x: number,
@@ -16,7 +16,7 @@ type Add = (
   rotation?: Rotation,
 ) => void;
 
-function pile() {
+export function pile() {
   const pieces: Piece[] = [];
   const add: Add = (partId, color, x, y, z, rotation = 0) =>
     void pieces.push({ partId, color, x, y, z, rotation });
@@ -25,7 +25,7 @@ function pile() {
 
 const GLASS = 43;
 /** Plates two studs wide, by length. */
-const WIDE: Readonly<Record<number, string>> = {
+export const WIDE: Readonly<Record<number, string>> = {
   2: '3022',
   4: '3020',
   6: '3795',
@@ -35,7 +35,7 @@ const WIDE: Readonly<Record<number, string>> = {
   14: '91988',
 };
 
-interface Box {
+export interface Box {
   x: number;
   z: number;
   /** Studs along x and z, both even. */
@@ -57,7 +57,7 @@ function spans(length: number): number[] {
 }
 
 /** A floor of plates over a box, laid along z or x; `cuts` says where they meet. */
-function floor(
+export function floor(
   add: Add,
   { x, z, w, d }: Box,
   y: number,
@@ -120,7 +120,7 @@ function disc(size: number) {
 }
 
 /** One course of a round wall: the rim of a disc, its runs laid the other way every course. */
-function roundCourse(
+export function roundCourse(
   add: Add,
   size: number,
   x: number,
@@ -152,7 +152,7 @@ function roundCourse(
 }
 
 /** A round floor of plates, for a disc of at most fourteen studs. */
-function roundFloor(add: Add, size: number, x: number, y: number, z: number, color: number) {
+export function roundFloor(add: Add, size: number, x: number, y: number, z: number, color: number) {
   // The disc is the same both ways round, so a row's run serves as a column's.
   const rows = disc(size);
   for (let i = 0; i < size; i += 2) {

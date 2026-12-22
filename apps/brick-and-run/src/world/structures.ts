@@ -16,7 +16,9 @@ import {
 import type { BlockPlan, Rooftop } from './buildings.ts';
 import { brickamiColumn } from './column.ts';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
-import { spot } from './coast.ts';
+import { drawnCoast, spot } from './coast.ts';
+import { awning, bungalow, diner, pumps, stilts, townhouse, turret, villa } from './homes.ts';
+import type { Coat, Design as Drawn } from './homes.ts';
 import { ICONS, buildGlass, glassHeight } from './icons.ts';
 import {
   SHIP,
@@ -197,6 +199,9 @@ function officeStoreys({ x, z }: { x: number; z: number }, next: () => number) {
   return tallest - Math.floor(next() * 3);
 }
 
+/** Whether a spot is a short walk from the sea. */
+const nearWater = ({ x, z }: { x: number; z: number }) => drawnCoast(x, z) < 70;
+
 /** Studs left between neighbours: shops share walls, houses have side gardens. */
 const GAPS: Partial<Record<District, number>> = { shops: 0, suburb: 5, heights: 3 };
 
@@ -225,6 +230,17 @@ function design(district: District, next: () => number, centre: { x: number; z: 
       build: (dice: () => number) => buildBlock(full, dice),
     };
   };
+  /** One of the drawn homes and shops, in the district's colours. */
+  const drawn = (kind: (coat: Coat) => Drawn) => {
+    const [roof] = pick(next, ROOFS);
+    return kind({
+      wall,
+      second: next() < 0.5 ? shade : ground,
+      trim: trim === wall ? 71 : trim,
+      roof,
+      accent: pick(next, ACCENTS),
+    });
+  };
   if (district === 'heights' && next() < 0.38) {
     // Glass among the brick, and taller than it.
     const plan = {
@@ -248,14 +264,21 @@ function design(district: District, next: () => number, centre: { x: number; z: 
       depth: pick(next, [8, 10, 12]),
       storeys: officeStoreys(centre, next),
     });
-  // Shoulder to shoulder, most with a sign on the roof.
-  if (district === 'shops')
+  // Shoulder to shoulder, of all sorts, now and then with a petrol station between them.
+  if (district === 'shops') {
+    const kind = next();
+    if (kind < 0.34) return drawn((coat) => awning(coat, pick(next, [12, 14, 16])));
+    if (kind < 0.5)
+      return drawn((coat) => diner(coat, pick(next, ['cup', 'cake', 'stack'] as const)));
+    if (kind < 0.62) return drawn(turret);
+    if (kind < 0.67) return drawn(pumps);
     return block({
       width: pick(next, [10, 12, 14]),
       depth: 10,
       storeys: next() < 0.7 ? 1 : 2,
       rooftop: next() < 0.75 ? 'sign' : 'vents',
     });
+  }
   if (district === 'deco')
     return block({
       width: pick(next, [12, 14, 16]),
@@ -292,13 +315,30 @@ function design(district: District, next: () => number, centre: { x: number; z: 
     });
   }
   // Mostly homes, with a shop on the odd corner.
-  if (next() < 0.07)
+  if (next() < 0.09) {
+    const kind = next();
+    if (kind < 0.3) return drawn((coat) => awning(coat, 12));
+    if (kind < 0.5)
+      return drawn((coat) => diner(coat, pick(next, ['cup', 'cake', 'stack'] as const)));
+    if (kind < 0.65) return drawn(turret);
+    if (kind < 0.8) return drawn(pumps);
     return block({
       width: pick(next, [10, 12]),
       depth: 8,
       storeys: pick(next, [1, 2, 2]),
       rooftop: pick(next, ['sign', 'garden', 'vents'] as const),
     });
+  }
+  // By the swamp and the sea they stand on legs; everywhere else it is every taste at once.
+  const home = next();
+  const wet = nearWater(centre);
+  if (home < (wet ? 0.4 : 0.06)) return drawn(stilts);
+  if (home < 0.55) {
+    const taste = next();
+    if (taste < 0.36) return drawn(bungalow);
+    if (taste < 0.66) return drawn(villa);
+    return drawn((coat) => townhouse(coat, next() < 0.4 ? 3 : 2));
+  }
   const [roof, roofLight] = pick(next, ROOFS);
   const plan = {
     width: pick(next, [8, 10, 10, 12]),

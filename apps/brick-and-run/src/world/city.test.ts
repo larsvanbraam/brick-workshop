@@ -171,6 +171,17 @@ describe('Brickami', () => {
         }
   });
 
+  it('has streets of different houses and shops, not one over and over', () => {
+    const shapes = new Set(
+      brickamiStructures(SEED)
+        .filter(({ id }) => /^b\d/.test(id))
+        .map(({ bounds: { x0, x1, z0, z1, top } }) =>
+          [Math.min(x1 - x0, z1 - z0), Math.max(x1 - x0, z1 - z0), top].join(),
+        ),
+    );
+    expect(shapes.size).toBeGreaterThan(80);
+  });
+
   it('has its one-off buildings, each near where the map says', () => {
     const structures = brickamiStructures(SEED);
     for (const { id, name } of ICONS) {

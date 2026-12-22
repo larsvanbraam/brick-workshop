@@ -31,6 +31,9 @@ kind, The Big Brick and the tower with a piece missing among them. There is also
 - **Yellow cabs** come with passengers: get in one and the fares start.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.
 
+Homes and shops come in a dozen kinds (`src/world/homes.ts`), mixed by district: stilt houses by the
+water, awnings and diners on the shopping mile.
+
 `src/world` holds the map, ground, buildings and road network; `src/play` the jobs, heat and the
 pilots that drive traffic and patrol cars, wired in as an add-on.
 
