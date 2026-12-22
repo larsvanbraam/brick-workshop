@@ -322,7 +322,7 @@ export function nextFare(here: Spot, dice: () => number): Fare {
 export const LOST_BRICKS: readonly Spot[] = [
   ...[125, 170, 205, 245].map((degrees) => curb(1, degrees, 9)),
   ...[115, 155, 195, 235].map((degrees) => curb(3, degrees, -9)),
-  ...[1, 2, 3].map((i) => corner(northCross(i, i))),
-  ...[1, 2, 3].map((i) => corner(southCross(i, i))),
-  ...[1, 4, 8, 10, 11, 12].map((row, i) => corner(beachCross(i % 4, row))),
+  ...[1, 2, 3].map((i) => corner(northCross(i, i), 18, 9)),
+  ...[1, 2, 3].map((i) => corner(southCross(i, i), 18, 9)),
+  ...[1, 4, 8, 10, 11, 12].map((row, i) => corner(beachCross(i % 4, row), 18, 9)),
 ];

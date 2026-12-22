@@ -230,3 +230,14 @@ export const buildLamp = (): Piece[] => [
   { partId: '2039', color: 0, x: 0, y: 0, z: 0, rotation: 0 },
   { partId: '3062b', color: 46, x: 0.5, y: 21, z: 0.5, rotation: 0 },
 ];
+
+/** A traffic light: a slim grey post with a black housing on top, a brick for each lamp. */
+export const buildSignal = (): Piece[] =>
+  Array.from({ length: 9 }, (_, i) => ({
+    partId: i < 6 ? '3062b' : '3005',
+    color: i < 6 ? 72 : 0,
+    x: 0,
+    y: i * 3,
+    z: 0,
+    rotation: 0,
+  }));

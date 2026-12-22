@@ -1,10 +1,18 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
+import { Vector3 } from 'three';
 import { validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
 import { MAX_LAYERS, Terrain } from '@brick-workshop/game/world/terrain.ts';
 import { findSpawn } from '@brick-workshop/game/world/generate.ts';
-import { buildBlock, buildContainers, buildKiln, buildLamp, buildPalm } from './buildings.ts';
+import {
+  buildBlock,
+  buildContainers,
+  buildKiln,
+  buildLamp,
+  buildPalm,
+  buildSignal,
+} from './buildings.ts';
 import {
   SHIP,
   buildAirliner,
@@ -20,6 +28,7 @@ import { spot } from './coast.ts';
 import { lampLevel, streetLights } from './lights.ts';
 import { HUB, ROADS, TRAFFIC_COUNT, VEHICLE_SPAWNS } from './map.ts';
 import { JUNCTIONS, distancesTo, laneSpot, nearestRoad, towards } from './roads.ts';
+import { POSTS, SIGNALS, crossingAt, lightAt, lightsAhead } from './signals.ts';
 import { BRICKAMI_SOURCE } from './source.ts';
 import { brickamiStructures } from './structures.ts';
 import { MAP_BOUNDS, MAP_STEP, drawBrickami } from './minimap.ts';
@@ -69,8 +78,10 @@ describe('Brickami', () => {
   it('keeps traffic to the right', () => {
     for (const { id, x, z, next } of JUNCTIONS) {
       const lane = laneSpot(id, next[0]!, 0);
-      // Seen from above with north up, the right of (dx, dz) is (-dz, dx).
-      expect((lane.x - x) * -lane.dz + (lane.z - z) * lane.dx).toBeGreaterThan(3);
+      // As the driver sees it, in the scene: right is ahead crossed with up.
+      const [ahead, up] = [new Vector3(lane.dx, 0, -lane.dz), new Vector3(0, 1, 0)];
+      const aside = new Vector3(lane.x - x, 0, -(lane.z - z));
+      expect(aside.dot(ahead.cross(up))).toBeGreaterThan(3);
     }
   });
 
@@ -115,6 +126,50 @@ describe('Brickami', () => {
             expect(nearestRoad(x, z)?.distance ?? 99, id).toBeGreaterThan(7);
   });
 
+  it('never shows green both ways, and gives everyone a turn', () => {
+    expect(SIGNALS.length).toBeGreaterThan(40);
+    for (const signal of SIGNALS.slice(0, 12)) {
+      const greens = [0, 0];
+      for (let time = 0; time < 26; time += 0.25) {
+        const going = new Set(
+          signal.approaches
+            .filter((approach) => lightAt(signal, approach, time) !== 'red')
+            .map(({ phase }) => phase),
+        );
+        expect(going.size).toBeLessThan(2);
+        for (const phase of going) greens[phase]!++;
+      }
+      expect(Math.min(...greens)).toBeGreaterThan(30);
+    }
+  });
+
+  it('puts its traffic lights on the pavement, facing the lane they stop', () => {
+    const standing = new Set(brickamiStructures(SEED).map(({ id }) => id));
+    for (const { id, x, z, signal, approach } of POSTS) {
+      expect(standing.has(id)).toBe(true);
+      expect(nearestRoad(Math.floor(x), Math.floor(z))!.distance, id).toBeGreaterThan(6.5);
+      const { dx, dz } = approach;
+      // Someone in the right-hand lane, twenty studs out and driving in.
+      const [cx, cz] = [signal.x + dx * 20 - dz * 3, signal.z + dz * 20 + dx * 3];
+      const seen = lightsAhead(cx, cz, -dx, -dz, 3);
+      expect(seen?.light, id).toBe(lightAt(signal, approach, 3));
+      expect(Math.hypot(x - cx, z - cz), id).toBeLessThan(11);
+      // And nothing for whoever drives away from it.
+      expect(lightsAhead(cx, cz, dx, dz, 3), id).toBeNull();
+    }
+  });
+
+  it('lets people cross only while the cars are stopped', () => {
+    for (const signal of SIGNALS.slice(0, 20))
+      for (const approach of signal.approaches)
+        for (const time of [0, 6, 12, 18, 24]) {
+          const [x, z] = [signal.x + approach.dx * 10, signal.z + approach.dz * 10];
+          const red = lightAt(signal, approach, time) === 'red';
+          expect(crossingAt(x, z, time)).toBe(red ? 'walk' : 'wait');
+          expect(crossingAt(signal.x, signal.z, time)).toBeNull();
+        }
+  });
+
   it('lights its streets, from dusk to dawn', () => {
     const lights = streetLights(SEED);
     for (const kind of ['lamp', 'tower', 'flood'])
@@ -153,6 +208,7 @@ describe('Brickami', () => {
       kiln: buildKiln(18),
       palm: buildPalm(8),
       lamp: buildLamp(),
+      signal: buildSignal(),
       stand: buildStand(24, [4, 15]),
       floodlight: buildFloodlight(),
       goal: buildGoal(),

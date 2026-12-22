@@ -37,6 +37,8 @@ import { Fallen, TOPPLES, Toppled } from './Toppled.tsx';
 import { Pilots, SIGHT } from './pilots.ts';
 import type { PilotEvents } from './pilots.ts';
 import { StreetLights } from './StreetLights.tsx';
+import { TrafficLights } from './TrafficLights.tsx';
+import { signalTime } from '../world/signals.ts';
 
 /** What Brick & Run adds to the game: traffic, heat, jobs, cab fares, paint shops and lost bricks. */
 
@@ -51,7 +53,7 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 const RAM = 6.5;
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 const BREAKABLE =
-  /^(b|c|lamp|palm|hq|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
+  /^(b|c|lamp|palm|signal|hq|tower|stand|light|goal|terminal|control|hangar|airliner|crane)[\d-]*$/;
 /** What people say from the floor. */
 const KNOCKED = [
   '“I am fine! I was due a rebuild.”',
@@ -112,6 +114,8 @@ export function useRunAddon(host: AddonHost): Addon {
     burning: false,
   });
   const [card, setCard] = useState<Card | null>(null);
+  /** Where everyone about stands, in scene units, as the scene last put them. */
+  const [positions] = useState(() => new Map<string, { x: number; y: number; z: number }>());
   const [rubble] = useState(() => new Rubble());
   const [fallenOver] = useState(() => new Fallen());
   const [damage] = useState(() => new Damage());
@@ -120,7 +124,6 @@ export function useRunAddon(host: AddonHost): Addon {
   const [blasts] = useState(() => [] as { hazard: Hazard; until: number }[]);
   /** Street lights knocked down, until the player has been away and they stand again. */
   const [broken] = useState(() => new Map<string, Spot>());
-  const [positions] = useState(() => new Map<string, { x: number; y: number; z: number }>());
   const [asked] = useState(() => new Map<string, number>());
 
   /** The game's running state, ahead of React's: the scene steps it every frame. */
@@ -140,6 +143,7 @@ export function useRunAddon(host: AddonHost): Addon {
         frame,
         walk,
         terrain,
+        people: () => positions.values(),
         events: {
           onBump: (...bump) => events.current.onBump(...bump),
           onFresh: ({ id }) => damage.mend(id),
@@ -196,10 +200,11 @@ export function useRunAddon(host: AddonHost): Addon {
         vehicles,
         probe,
         damage,
+        people: positions,
         talk: (id: string) => talkRef.current(id),
       },
     });
-  }, [pilots, vehicles, probe, damage, host.clock]);
+  }, [pilots, vehicles, probe, damage, positions, host.clock]);
   const setJob = useCallback((next: Active | null) => {
     live.current.active = next;
     setActive(next);
@@ -249,7 +254,7 @@ export function useRunAddon(host: AddonHost): Addon {
       const loose: Brick[] = [];
       for (const brick of fallen) {
         const id = brick.id.split('-', 1)[0]!;
-        if (/^(lamp|tower|light)\d/.test(id)) broken.set(id, { x: brick.x, z: brick.z });
+        if (/^(lamp|tower|light|signal)\d/.test(id)) broken.set(id, { x: brick.x, z: brick.z });
         if (TOPPLES.test(id)) whole.set(id, [...(whole.get(id) ?? []), brick]);
         else loose.push(brick);
       }
@@ -629,6 +634,7 @@ export function useRunAddon(host: AddonHost): Addon {
         <RunScene onFrame={onFrame} frame={frame} goal={goal} found={found} />
         <Debris rubble={rubble} />
         <Toppled fallen={fallenOver} frame={frame} />
+        <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
         <Headlights vehicles={vehicles} clock={host.clock} />
         <StreetLights seed={seed} frame={frame} clock={host.clock} probe={probe} broken={broken} />

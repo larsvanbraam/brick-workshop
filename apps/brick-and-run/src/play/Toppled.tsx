@@ -6,11 +6,11 @@ import type { Brick } from '@brick-workshop/engine';
 import { coloredLDrawModel, loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 
-/** Tall, thin things that fall over in one piece when a car hits them: lampposts and palms. */
+/** Tall, thin things that fall over in one piece when a car hits them: lampposts, traffic lights and palms. */
 
-export const TOPPLES = /^(lamp|palm)\d/;
+export const TOPPLES = /^(lamp|palm|signal)\d/;
 /** The parts they are made of. */
-const PARTS = ['2039', '3062b', '6255'];
+const PARTS = ['2039', '3062b', '3005', '6255'];
 /** Seconds one lies in the street before it is cleared away. */
 const LIES = 9;
 const FLAT = Math.PI / 2;

@@ -124,8 +124,9 @@ export function laneSpot(a: number, b: number, along: number) {
   const [from, to] = [JUNCTIONS[a]!, JUNCTIONS[b]!];
   const length = roadLength(a, b) || 1;
   const [dx, dz] = [(to.x - from.x) / length, (to.z - from.z) / length];
-  // Seen from above with north up, the right of (dx, dz) is (-dz, dx).
-  return { x: from.x + dx * along - dz * LANE, z: from.z + dz * along + dx * LANE, dx, dz };
+  // The scene runs z the other way to the world (see `worldZ`), so it is the map's mirror image:
+  // what is on the driver's right there is (dz, -dx) here.
+  return { x: from.x + dx * along + dz * LANE, z: from.z + dz * along - dx * LANE, dx, dz };
 }
 
 export function nearestJunction(x: number, z: number): number {

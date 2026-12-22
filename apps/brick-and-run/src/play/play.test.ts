@@ -5,7 +5,9 @@ import { parkVehicle } from '@brick-workshop/vehicles/vehicle';
 import { WalkWorld } from '@brick-workshop/walk/walk';
 import { random } from '@brick-workshop/game/world/noise.ts';
 import { brickamiColumn } from '../world/column.ts';
-import { START } from '../world/map.ts';
+import { HUB, START } from '../world/map.ts';
+import { SIGNALS, STOP_LINE, lightAt } from '../world/signals.ts';
+import { residentsOf, wanderRules } from '@brick-workshop/game/npcs.ts';
 import { nearestRoad } from '../world/roads.ts';
 import { BRICKAMI_SOURCE } from '../world/source.ts';
 import { brickamiStructures } from '../world/structures.ts';
@@ -174,6 +176,76 @@ describe('pilots', () => {
     });
     expect(seen).toBeGreaterThan(60 * 30 * 4);
     expect(astray / seen).toBeLessThan(0.02);
+  });
+
+  it('keeps people off the roads, but for the crossings', () => {
+    const terrain = new Terrain(SEED, BRICKAMI_SOURCE);
+    const [cx, cz] = [Math.floor(START.x / 32), Math.floor(START.z / 32)];
+    const { canWalk } = wanderRules(terrain, FRAME, () => true);
+    let people = 0;
+    for (let ox = -3; ox <= 3; ox++)
+      for (let oz = -3; oz <= 3; oz++)
+        for (const { x, z } of residentsOf(terrain, cx + ox, cz + oz)) {
+          people++;
+          expect(terrain.column(Math.floor(x), Math.floor(z)).biome).not.toBe('road');
+        }
+    expect(people).toBeGreaterThan(15);
+    // Off the kerb of Grand Stud Avenue, well away from any junction, and back onto it.
+    const kerb = { x: HUB.x - 142 - FRAME / 2, z: FRAME / 2 - (HUB.z - 7.5) };
+    const road = { x: kerb.x, z: FRAME / 2 - (HUB.z - 5.5) };
+    expect(canWalk(kerb, road)).toBe(false);
+    expect(canWalk(road, kerb)).toBe(true);
+  });
+
+  it('stops traffic at a red light and lets it go on green', () => {
+    const signal = SIGNALS.find((each) => Math.abs(each.approaches[0]!.dx) > 0.9)!;
+    const approach = signal.approaches[0]!;
+    const { dx, dz } = approach;
+    const [half, out] = [FRAME / 2, 40];
+    const car = Object.assign(
+      parkVehicle(
+        'traffic0',
+        'car',
+        signal.x + dx * out - dz * 3.25 - half,
+        half - (signal.z + dz * out + dx * 3.25),
+        Math.atan2(dx, -dz),
+        4.8,
+      ),
+      { settled: true, speed: 12 },
+    );
+    let red = 0;
+    while (
+      lightAt(signal, approach, red) !== 'red' ||
+      lightAt(signal, approach, red - 0.1) === 'red'
+    )
+      red += 0.1;
+    let clock = red;
+    const pilots = new Pilots({
+      vehicles: [car],
+      frame: FRAME,
+      walk: new WalkWorld([], FRAME, Infinity),
+      terrain: new Terrain(SEED, BRICKAMI_SOURCE),
+      events: { onBump: () => {} },
+      dice: random(5),
+      time: () => clock,
+    });
+    pilots.attach();
+    pilots.drive(car.id, signal.id, out);
+    const along = () => (car.x + half - signal.x) * dx + (half - car.z - signal.z) * dz;
+    const player = { x: car.x + 40, y: 4.8, z: car.z + 40, speed: 0, vehicle: null };
+    const run = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 1 / 30, clock += 1 / 30) {
+        pilots.watch(player);
+        car.pilot!(car, 1 / 30);
+      }
+    };
+    run(10);
+    // Its nose behind the line, and standing.
+    expect(car.speed).toBeLessThan(0.1);
+    expect(along() - 5.2).toBeGreaterThan(STOP_LINE - 1);
+    expect(along() - 5.2).toBeLessThan(STOP_LINE + 6);
+    run(9);
+    expect(along()).toBeLessThan(STOP_LINE);
   });
 
   it('knocks a car away and keeps going, whoever is parked behind it', () => {

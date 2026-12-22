@@ -142,6 +142,7 @@ export function residentsOf(terrain: Terrain, cx: number, cz: number): Resident[
     const z = z0 + 4 + Math.floor(next() * (CHUNK - 8));
     const here = terrain.column(x, z);
     if (!homely(terrain, x, z)) continue;
+    if (terrain.source.mayCross && here.biome === 'road') continue;
     if (found.some((other) => Math.hypot(other.x - x, other.z - z) < SPACING)) continue;
     // Some level ground round the spot, and no trunk on it.
     let open = terrain.treesIn(x - 2, z - 2, x + 3, z + 3).length === 0;
@@ -197,6 +198,15 @@ export function wanderRules(
       const tz = Math.floor(half - to.z);
       if (!loaded(Math.floor(tx / CHUNK), Math.floor(tz / CHUNK))) return false;
       if (!homely(terrain, tx, tz)) return false;
+      // Off the road any way they like, onto it only where they may cross.
+      const { mayCross } = terrain.source;
+      if (
+        mayCross &&
+        terrain.column(tx, tz).biome === 'road' &&
+        terrain.column(fx, fz).biome !== 'road' &&
+        !mayCross(tx, tz)
+      )
+        return false;
       return Math.abs(terrain.column(tx, tz).height - terrain.column(fx, fz).height) <= 1;
     },
   };

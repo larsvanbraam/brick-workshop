@@ -11,6 +11,7 @@ import {
   buildKiln,
   buildLamp,
   buildPalm,
+  buildSignal,
 } from './buildings.ts';
 import type { BlockPlan, Rooftop } from './buildings.ts';
 import { brickamiColumn } from './column.ts';
@@ -41,6 +42,7 @@ import {
 import type { District } from './map.ts';
 import { JOBS, LOST_BRICKS } from '../play/jobs.ts';
 import { nearestRoad } from './roads.ts';
+import { POSTS } from './signals.ts';
 
 /**
  * What stands in Brickami: buildings along both sides of every street, each district with its own
@@ -560,6 +562,30 @@ function harbour(seed: number, lots: Lots) {
     }
 }
 
+/** Whether something here would stand between a traffic light and whoever drives up to it. */
+const hidesSignal = (x: number, z: number) =>
+  POSTS.some(({ x: px, z: pz, approach: { dx, dz } }) => {
+    const along = (x - px) * dx + (z - pz) * dz;
+    const across = (x - px) * dz - (z - pz) * dx;
+    return along > -2 && along < 14 && Math.abs(across) < 4;
+  });
+
+/** Traffic lights, before anything else is built: nothing may stand in front of them. */
+function trafficLights(lots: Lots) {
+  for (const { id, x, z } of POSTS)
+    lots.add({
+      id,
+      x: x - 0.5,
+      z: z - 0.5,
+      width: 1,
+      depth: 1,
+      height: 27,
+      color: 0,
+      block: false,
+      build: buildSignal,
+    });
+}
+
 /** Lampposts on the pavements, on alternate sides. */
 function lamps(seed: number, lots: Lots) {
   let index = 0;
@@ -593,7 +619,7 @@ function lamps(seed: number, lots: Lots) {
           }),
         );
         const parked = VEHICLE_SPAWNS.some((spawn) => Math.hypot(spawn.x - x, spawn.z - z) < 9);
-        if (paved && !parked && lots.clear(lamp, 0)) lots.add(lamp);
+        if (paved && !parked && !hidesSignal(x + 1, z + 1) && lots.clear(lamp, 0)) lots.add(lamp);
         index++;
       }
     }
@@ -662,7 +688,7 @@ function palms(seed: number, lots: Lots) {
     const road = nearestRoad(x + 2, z + 2);
     if (road && road.distance < ROAD_WIDTH / 2 + 2) return;
     if (VEHICLE_SPAWNS.some((spawn) => Math.hypot(spawn.x - x - 2, spawn.z - z - 2) < 9)) return;
-    if (lots.clear(palm, 0)) lots.add(palm);
+    if (!hidesSignal(x + 2.5, z + 2.5) && lots.clear(palm, 0)) lots.add(palm);
   };
   for (const road of ROADS) {
     if (!road.street) continue;
@@ -732,6 +758,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   if (known) return known;
   const lots = new Lots();
   lots.add(headquarters(seed));
+  trafficLights(lots);
   stadium(lots);
   airport(seed, lots);
   streetFronts(seed, lots);

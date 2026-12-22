@@ -12,6 +12,8 @@ container harbour, a football stadium, an airport and the hotels along the beach
 - **Ram things.** What you hit flies off, what it held up comes down after it, and a building that
   loses too much of its footing collapses. People come apart and put themselves back together. It is
   all rebuilt by the time you come back.
+- **Mind the lights.** Traffic stops for red and for anyone in the road. People keep to the pavements
+  and cross at the zebra crossings, while the cars there are stopped.
 - **Bump cars.** Every car takes its share of a knock: it slides, spins and shunts the next one.
 - **Wreck cars.** Every knock costs one some of its grip: it smokes, then burns, and three and a half
   seconds later it goes up and may set off the cars beside it. A paint shop clicks the dents out.

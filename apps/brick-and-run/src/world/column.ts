@@ -16,6 +16,7 @@ import {
 } from './map.ts';
 import type { Square } from './map.ts';
 import { nearestRoad } from './roads.ts';
+import { signalPaint } from './signals.ts';
 
 /** Brickami's ground, column by column, from the drawn map. */
 
@@ -176,6 +177,8 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
       paint = undefined;
       const dash = near.road.runway ? 8 : 4;
       if (Math.abs(near.across) < 0.5 && Math.floor(near.along / dash) % 2 === 0) paint = 15;
+      const marked = signalPaint(x, z);
+      if (marked) paint = marked.paint;
     } else if ((near.road.street || near.road.bridge) && off < PAVEMENT) {
       height = layer;
       biome = 'pavement';

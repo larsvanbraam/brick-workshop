@@ -115,6 +115,11 @@ export interface WorldSource {
   column: (seed: number, x: number, z: number) => Column;
   start: { x: number; z: number };
   volcanoIn: (seed: number, rx: number, rz: number) => Volcano | null;
+  /**
+   * For a world with traffic: whether someone may step onto the road here, now. With it people live
+   * off the roads and keep off them but where it says so; without it roads are for walking on too.
+   */
+  mayCross?: (x: number, z: number) => boolean;
   /** Whether caves and undercut cliffs are carved. */
   caves: boolean;
   structuresIn?: (

@@ -354,7 +354,7 @@ export const middleOf = (square: Square) => ({
 });
 
 /** Where a new game starts: on Grand Stud Avenue, by the marina, with a long straight ahead. */
-export const START = { x: HUB.x - 117, z: HUB.z - 9 } as const;
+export const START = { x: HUB.x - 117, z: HUB.z + 9 } as const;
 
 export const LANDMARKS: readonly Landmark[] = [
   { name: 'Snapped-On Marina', ...polar(20, 180), icon: '⚓' },
@@ -379,7 +379,7 @@ export const LANDMARKS: readonly Landmark[] = [
 
 /** The parked vehicles, waiting to be borrowed without asking. */
 const PARKED: readonly VehicleSpawn[] = [
-  { id: 'starter', kind: 'car', x: HUB.x - 128, z: HUB.z - 3, heading: 'west', paint: 4 },
+  { id: 'starter', kind: 'car', x: HUB.x - 128, z: HUB.z + 3, heading: 'west', paint: 4 },
   { id: 'motorcycle', kind: 'motorcycle', x: HUB.x - 142, z: HUB.z - 8, heading: 'west' },
   { id: 'bike', kind: 'bike', x: HUB.x - 152, z: HUB.z - 8, heading: 'west' },
   { id: 'racecar', kind: 'racecar', ...southCross(2, 4), heading: 'east' },

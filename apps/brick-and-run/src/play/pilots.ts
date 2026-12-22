@@ -12,6 +12,7 @@ import {
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { knock, massOf, spinFrom, touch } from './crash.ts';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
+import { lightsAhead, signalTime } from '../world/signals.ts';
 import type { Terrain } from '@brick-workshop/game/world/terrain.ts';
 import { JUNCTIONS, laneSpot, nearestJunction, roadLength, towards } from '../world/roads.ts';
 
@@ -61,6 +62,8 @@ interface State {
   /** How fast a knock spins it, in radians a second. */
   spin: number;
   waited: number;
+  /** Standing at a red light, or in the queue behind someone who is. */
+  queued: boolean;
   /** Seconds left of squeezing past whatever held it up. */
   squeeze: number;
   /** Seconds of backing out of whatever it is stuck against, and of having been stuck. */
@@ -100,6 +103,8 @@ export class Pilots {
   private readonly terrain: Terrain;
   private readonly events: PilotEvents;
   private readonly dice: () => number;
+  private readonly people: () => Iterable<{ x: number; y: number; z: number }>;
+  private readonly time: () => number;
 
   constructor(options: {
     vehicles: readonly Vehicle[];
@@ -108,12 +113,18 @@ export class Pilots {
     terrain: Terrain;
     events: PilotEvents;
     dice?: () => number;
+    /** Where people stand, for cars to stop for. */
+    people?: () => Iterable<{ x: number; y: number; z: number }>;
+    /** The traffic lights' clock, in seconds. */
+    time?: () => number;
   }) {
     this.frame = options.frame;
     this.walk = options.walk;
     this.terrain = options.terrain;
     this.events = options.events;
     this.dice = options.dice ?? Math.random;
+    this.people = options.people ?? (() => []);
+    this.time = options.time ?? signalTime;
     for (const vehicle of options.vehicles) {
       const separator = vehicle.id.startsWith('separator');
       const parked = !separator && !vehicle.id.startsWith('traffic');
@@ -128,6 +139,7 @@ export class Pilots {
         push: { x: 0, z: 0 },
         spin: 0,
         waited: 0,
+        queued: false,
         squeeze: 0,
         reverse: 0,
         stuck: 0,
@@ -166,6 +178,22 @@ export class Pilots {
     for (const state of about)
       if (state.stunned > 0)
         for (const other of about) if (other !== state) this.passOn(state, other);
+  }
+
+  /** Puts a car on the road into a junction, `out` studs short of it. */
+  drive(id: string, junction: number, out: number) {
+    const state = this.states.get(id);
+    if (!state) return;
+    const at = this.toWorld(state.vehicle.x, state.vehicle.z);
+    const far = ({ x, z }: { x: number; z: number }) => Math.hypot(x - at.x, z - at.z);
+    const from = JUNCTIONS[junction]!.next.reduce((best, next) => {
+      const ways = [best, next].map((each) => {
+        const length = roadLength(junction, each);
+        return far(laneSpot(each, junction, length - out));
+      });
+      return ways[1]! < ways[0]! ? next : best;
+    });
+    state.route = { from, to: junction, along: roadLength(from, junction) - out };
   }
 
   /** The Separators on the road, nearest first, by their distance from the player. */
@@ -473,14 +501,34 @@ export class Pilots {
         along > 2 && along < 14 && Math.abs(dx * fz - dz * fx) < 3.6 && Math.abs(y - vehicle.y) < 4
       );
     };
+    state.queued = false;
     if (ahead(player.x, player.z, player.y)) return true;
     // Patrol cars push through, and traffic held up for long squeezes past, so no two cars wait
     // for each other for ever.
     if (vehicle.siren || state.squeeze > 0) return false;
     for (const other of this.states.values())
       if (other !== state && other.vehicle.settled && !other.vehicle.driven)
-        if (ahead(other.vehicle.x, other.vehicle.z, other.vehicle.y)) return true;
-    return false;
+        if (ahead(other.vehicle.x, other.vehicle.z, other.vehicle.y)) {
+          // Behind someone at a red light there is nothing to squeeze past: it is a queue.
+          state.queued = other.queued;
+          return true;
+        }
+    for (const { x, y, z } of this.people()) if (ahead(x, z, y)) return true;
+    return this.atRed(state);
+  }
+
+  /** Whether the lights just ahead say stop, and there is still room to. */
+  private atRed(state: State) {
+    const { vehicle } = state;
+    const at = this.toWorld(vehicle.x, vehicle.z);
+    const ahead = forwardOf(vehicle.yaw);
+    const lights = lightsAhead(at.x, at.z, ahead.x, -ahead.z, this.time());
+    if (!lights || lights.light === 'green') return false;
+    // From its nose to the line. Past it, it clears the junction; on amber it stops if it can.
+    const room = lights.distance - VEHICLES[vehicle.kind].length / 2;
+    const least = lights.light === 'amber' ? 3 : -1.5;
+    state.queued = room > least && room < 4.5;
+    return state.queued;
   }
 
   /** Keeps to its lane, on rails as it were: cheap, and it needs no loaded ground. */
@@ -494,7 +542,7 @@ export class Pilots {
     const { vehicle } = state;
     const held = this.blocked(state, player);
     state.squeeze = Math.max(0, state.squeeze - delta);
-    state.waited = held ? state.waited + delta : 0;
+    state.waited = held && !state.queued ? state.waited + delta : 0;
     if (state.waited > 4) [state.waited, state.squeeze] = [0, 2.5];
     const target = this.carrot(state, 8, goal);
     const [dx, dz] = [target.x - vehicle.x, target.z - vehicle.z];
