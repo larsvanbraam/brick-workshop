@@ -106,24 +106,10 @@ export function Hud({
           </div>
         )}
       </div>
-      {hud.health < 1 && (
-        <div
-          className={hud.health < 0.35 ? 'grip health low' : 'grip health'}
-          role="status"
-          aria-label="Holding together"
-        >
-          <strong aria-hidden>❤️</strong>
-          <span>
-            <i style={{ width: `${hud.health * 100}%` }} />
-          </span>
-        </div>
-      )}
-      {hud.wear > 0 && (
-        <div className={hud.burning ? 'grip burning' : 'grip'} role="status">
-          <strong>{hud.burning ? 'Get out!' : '🔧'}</strong>
-          <span>
-            <i style={{ width: `${(1 - hud.wear) * 100}%` }} />
-          </span>
+      <Gauges health={hud.health} grip={hud.wear > 0 ? 1 - hud.wear : null} />
+      {hud.burning && (
+        <div className="grip burning" role="status">
+          <strong>Get out!</strong>
         </div>
       )}
       {driving === null && venue && (
@@ -162,6 +148,50 @@ export function Hud({
         </>
       )}
     </>
+  );
+}
+
+/** The gauges' circle, in the drawing's own units, and how much of it each side takes up. */
+const DIAL = { middle: 60, radius: 56.5, from: 28, to: 152 } as const;
+/** A stretch of the circle, in degrees clockwise from its foot. */
+function arc(from: number, to: number) {
+  const at = (degrees: number) => {
+    const angle = (degrees * Math.PI) / 180;
+    const { middle, radius } = DIAL;
+    return `${(middle - Math.sin(angle) * radius).toFixed(2)} ${(middle + Math.cos(angle) * radius).toFixed(2)}`;
+  };
+  const { radius } = DIAL;
+  return `M ${at(from)} A ${radius} ${radius} 0 0 ${to > from ? 1 : 0} ${at(to)}`;
+}
+const SIDES = [
+  { name: 'health', path: arc(DIAL.from, DIAL.to) },
+  { name: 'car', path: arc(-DIAL.from, -DIAL.to) },
+] as const;
+
+/**
+ * Round the map: up its left side how much of the player still holds together, up its right how much of
+ * the car. Either is only there once something is missing.
+ */
+function Gauges({ health, grip }: { health: number; grip: number | null }) {
+  const left = { health: health < 1 ? health : null, car: grip };
+  return (
+    <svg className="gauges" viewBox="0 0 120 120" role="status" aria-label="Health and damage">
+      {SIDES.map(({ name, path }) => {
+        const much = left[name];
+        if (much === null) return null;
+        return (
+          <g key={name} className={much < 0.35 ? `${name} low` : name}>
+            <path className="track" d={path} />
+            <path
+              className="left"
+              d={path}
+              pathLength={100}
+              strokeDasharray={`${much * 100} 200`}
+            />
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 

@@ -283,7 +283,7 @@
   }
 }
 
-/* How much more the car can take. */
+/* It is about to go up. */
 .grip {
   position: fixed;
   bottom: 72px;
@@ -298,20 +298,6 @@
   color: var(--ink);
   font-size: 13px;
   pointer-events: none;
-}
-
-.grip span {
-  width: 130px;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: rgb(255 255 255 / 0.18);
-}
-
-.grip i {
-  display: block;
-  height: 100%;
-  background: #ffb35c;
 }
 
 .grip.burning {
@@ -368,19 +354,64 @@
   pointer-events: none;
 }
 
-/* How much of the player is left, over what is in hand. */
-.grip.health {
-  bottom: 84px;
-  left: 64px;
-  transform: none;
+/* How much of the player and the car is left, round the edge of the map. */
+.gauges {
+  position: fixed;
+  right: calc(var(--map-edge) - 9px);
+  bottom: calc(var(--map-edge) - 9px);
+  width: calc(var(--map) + 24px);
+  height: calc(var(--map) + 24px);
+  overflow: visible;
+  pointer-events: none;
 }
 
-.grip.health i {
-  background: #8fe0c8;
+.gauges path {
+  fill: none;
+  stroke-linecap: round;
 }
 
-.grip.health.low i {
-  background: #ff6a4a;
+.gauges .track {
+  stroke: rgb(20 20 24 / 0.75);
+  stroke-width: 7.5;
+}
+
+.gauges .left {
+  stroke: #8fe0c8;
+  stroke-width: 4.6;
+  transition: stroke-dasharray 0.25s ease-out;
+}
+
+.gauges .car .left {
+  stroke: #ffb35c;
+}
+
+.gauges .low .left {
+  stroke: #ff5a3c;
+  animation: low 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes low {
+  to {
+    opacity: 0.45;
+  }
+}
+
+.game.touch .gauges {
+  right: auto;
+  bottom: auto;
+  top: 91px;
+  left: 31px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gauges .low .left {
+    animation: none;
+  }
+}
+
+/* The corner is free while the button in it is away. */
+.game[data-held] :is(.in-hand, .counter) {
+  left: 16px;
 }
 
 /* A shop's counter, a house's door, a till. */
@@ -447,11 +478,6 @@
 }
 
 /* The health bar moves over the counter while it is open. */
-.counter ~ .grip.health {
-  bottom: auto;
-  top: 96px;
-}
-
 /* A cut scene: the picture between two bars, with the words in the lower one. */
 .cut {
   position: fixed;
