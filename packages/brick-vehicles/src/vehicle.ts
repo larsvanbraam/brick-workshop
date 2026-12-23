@@ -1,4 +1,5 @@
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { keptOf } from '@brick-workshop/walk/frame-rate';
 import type { WalkBox, WalkWorld } from '@brick-workshop/walk/walk';
 import { carPoses, stepRail } from './rail';
 import type { RailPath, RailSpec, RailTrain } from './rail';
@@ -1016,7 +1017,7 @@ function stepGround(
   );
   // A wall stops it dead; a glancing one slows it as it slides along.
   if (hit) {
-    vehicle.speed *= Math.abs(vehicle.speed) > 4 ? 0.82 : 0.5;
+    vehicle.speed *= keptOf(Math.abs(vehicle.speed) > 4 ? 0.82 : 0.5, dt);
     delete vehicle.slide;
   }
   fall(world, spec, vehicle, dt);

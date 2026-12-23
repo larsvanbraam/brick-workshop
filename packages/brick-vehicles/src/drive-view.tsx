@@ -6,6 +6,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import type { Group, Scene } from 'three';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
+import { paceOf } from '@brick-workshop/walk/frame-rate';
 import { MINIFIG, followDistance } from '@brick-workshop/walk/walk';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { LOOK_RATE, readGamepads } from '@brick-workshop/walk/walk-gamepad';
@@ -451,7 +452,9 @@ export function Vehicles({
       }
       const before = current.speed;
       const hit = stepVehicle(world, current, input, delta);
-      const impact = Math.abs(before - current.speed);
+      // On wheels a wall takes its speed off it bit by bit, less of it in a shorter frame.
+      const lost = Math.abs(before - current.speed);
+      const impact = spec.handling === 'ground' ? paceOf(lost, Math.min(delta, 1 / 20)) : lost;
       if (hit) current.onCrash?.(current, before);
       if (hit && impact > 3 && performance.now() - live.bumped > 300) {
         live.bumped = performance.now();

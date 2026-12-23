@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Group, Quaternion, Vector3 } from 'three';
 import type { Object3D } from 'three';
+import { keptOf } from '@brick-workshop/walk/frame-rate';
 import type { MinifigRig } from '@brick-workshop/walk/minifig';
 import { vectorOf } from '../core/dirs.ts';
 import type { Game } from '../game/game.ts';
@@ -236,9 +237,9 @@ export function FigureBits({
           if (into < 0) {
             bit.velocity
               .addScaledVector(normal, -into)
-              .multiplyScalar(SLIDE)
+              .multiplyScalar(keptOf(SLIDE, dt))
               .addScaledVector(normal, -into * BOUNCE);
-            bit.spin.multiplyScalar(0.6);
+            bit.spin.multiplyScalar(keptOf(0.6, dt));
           }
         } else bit.position.add(step);
       }

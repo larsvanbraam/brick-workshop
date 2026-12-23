@@ -22,6 +22,7 @@ import {
 import type { Group as ThreeGroup, PerspectiveCamera } from 'three';
 import { COLORS } from '@brick-workshop/engine';
 import { AMBIENT_OCCLUSION, createStudioEnvironment } from '@brick-workshop/render/cinematic-look';
+import { paceOf } from '@brick-workshop/walk/frame-rate';
 import { assembleMinifig, poseMinifig } from '@brick-workshop/walk/minifig';
 import { WalkSounds } from '@brick-workshop/walk/walk-sounds';
 import { boxCenter, boxOf } from '../core/body.ts';
@@ -584,7 +585,7 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
       motion.current.stride += moved * 2.2;
       poseMinifig(figure, {
         stride: motion.current.stride,
-        moved: Math.min(moved, 0.2),
+        moved: Math.min(paceOf(moved, dt), 0.2),
         grounded: game.player.grounded,
         time: game.time,
       });

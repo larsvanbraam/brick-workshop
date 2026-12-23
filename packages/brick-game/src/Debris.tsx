@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Color, Euler, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { COLORS, PLATE_HEIGHT, getWorldBounds } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
+import { keptOf } from '@brick-workshop/walk/frame-rate';
 import { toScene } from './frame.ts';
 
 /** Loose bricks: what flies off when something is driven into, tumbles, settles and is gone. */
@@ -160,9 +161,10 @@ export class Rubble {
       if (bit.at.y < rest) {
         bit.at.y = rest;
         bit.velocity.y *= bit.velocity.y < -3 ? -0.35 : 0;
-        bit.velocity.x *= 0.7;
-        bit.velocity.z *= 0.7;
-        bit.spin.multiplyScalar(0.6);
+        const kept = keptOf(0.7, delta);
+        bit.velocity.x *= kept;
+        bit.velocity.z *= kept;
+        bit.spin.multiplyScalar(keptOf(0.6, delta));
       }
       bit.turn.x += bit.spin.x * delta;
       bit.turn.y += bit.spin.y * delta;

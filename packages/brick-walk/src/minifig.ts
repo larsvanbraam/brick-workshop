@@ -204,7 +204,7 @@ export function assembleMinifig(
 export interface MinifigMotion {
   /** How far along its stride it is: the legs swing with its sine. */
   stride: number;
-  /** How far it moved this frame, in studs: the swing grows with it. */
+  /** How fast it goes, in studs in a sixtieth of a second (see `paceOf`): the swing grows with it. */
   moved: number;
   grounded: boolean;
   flying?: boolean;

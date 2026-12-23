@@ -1,3 +1,4 @@
+import { keptOf, paceOf } from '@brick-workshop/walk/frame-rate';
 import { stepWalker } from '@brick-workshop/walk/walk';
 import type { WalkWorld, Walker } from '@brick-workshop/walk/walk';
 
@@ -34,7 +35,7 @@ export interface Wanderer {
   pace: number;
   /** Seconds left in this stroll or rest. */
   timer: number;
-  /** How far along its stride it is, and how far it moved last step: for the legs' swing. */
+  /** How far along its stride it is, and how fast it goes, in studs in a sixtieth of a second: for the legs' swing. */
   stride: number;
   moved: number;
   /** Seconds it has pushed on without getting anywhere. */
@@ -360,8 +361,8 @@ export function stepWanderer(
   const fromZ = walker.z;
   stepWalker(world, walker, { forward, strafe: 0, yaw: npc.yaw, run: false, jump }, delta);
   const moved = Math.hypot(walker.x - fromX, walker.z - fromZ);
-  npc.moved = moved;
-  npc.stride = moved > 0.001 ? npc.stride + moved * 1.6 : npc.stride * 0.8;
+  npc.moved = paceOf(moved, Math.min(delta, 1 / 20));
+  npc.stride = npc.moved > 0.001 ? npc.stride + moved * 1.6 : npc.stride * keptOf(0.8, delta);
   if (forward > 0) {
     // Hops up once when blocked; still blocked after that, it gives up on this way.
     const expected = forward * 6 * Math.min(delta, 1 / 20);

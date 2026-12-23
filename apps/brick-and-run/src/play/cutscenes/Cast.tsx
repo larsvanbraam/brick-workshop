@@ -53,7 +53,7 @@ export function Cast({ screening, frame }: { screening: Screening; frame: number
     [props],
   );
 
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock }) => {
     const { shot, index, time } = screening;
     if (rigs) for (const { root } of rigs.values()) root.visible = false;
     for (const actor of shot.actors ?? []) {
@@ -75,7 +75,7 @@ export function Cast({ screening, frame }: { screening: Screening; frame: number
       rig.root.rotation.y = face ? facing(from, face) : 0;
       poseMinifig(rig, {
         stride: length * along * 1.6,
-        moved: length ? (length / shot.seconds) * delta : 0,
+        moved: length / shot.seconds / 60,
         grounded: true,
         time: now,
         waving: actor.does === 'wave' || actor.does === 'cheer',

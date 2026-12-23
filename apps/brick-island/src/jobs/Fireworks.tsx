@@ -19,6 +19,8 @@ const BURST = 110;
 const SHOW_SECONDS = 14;
 /** Seconds between rockets. */
 const GAP = 0.55;
+/** Seconds between the sparks a rocket leaves behind it. */
+const TRAIL = 1 / 60;
 const COLORS = [0xff4d4d, 0xffd23f, 0x4dd2ff, 0x7dff6b, 0xff7bf0, 0xffffff, 0xff9a3c].map(
   (hex) => new Color(hex),
 );
@@ -41,6 +43,9 @@ export function Fireworks({ show, probe }: { show: number; probe: { current: Wal
     shown: 0,
     elapsed: SHOW_SECONDS,
     next: 0,
+    trail: 0,
+    /** Whether anything is up there, or was a frame ago: the sky is dark for most of the game. */
+    busy: true,
     rockets: [] as Rocket[],
     cursor: 0,
   });
@@ -98,6 +103,7 @@ export function Fireworks({ show, probe }: { show: number; probe: { current: Wal
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05);
     const s = state.current;
+    if (show === s.shown && !s.busy) return;
     const walker = probe.current?.walker;
     if (show !== s.shown) {
       s.shown = show;
@@ -124,24 +130,32 @@ export function Fireworks({ show, probe }: { show: number; probe: { current: Wal
       }
     }
     // Rockets climb with a little trail, then burst at the top.
+    s.trail += delta;
+    const trailing = s.trail >= TRAIL;
+    if (trailing) s.trail %= TRAIL;
     s.rockets = s.rockets.filter((rocket) => {
       rocket.y += rocket.speed * delta;
+      if (rocket.y >= rocket.top) {
+        burst(rocket.x, rocket.y, rocket.z, rocket.color);
+        return false;
+      }
+      if (!trailing) return true;
       const i = s.cursor;
       s.cursor = (s.cursor + 1) % MAX_SPARKS;
       position.set([rocket.x, rocket.y, rocket.z], i * 3);
       velocity.set([0, -4, 0], i * 3);
       tint.set([1, 0.85, 0.5], i * 3);
       life[i] = 0.5;
-      if (rocket.y < rocket.top) return true;
-      burst(rocket.x, rocket.y, rocket.z, rocket.color);
-      return false;
+      return true;
     });
+    s.busy = s.elapsed < SHOW_SECONDS || s.rockets.length > 0;
     for (let i = 0; i < MAX_SPARKS; i++) {
       const left = life[i]!;
       if (left <= 0) {
         color[i * 3] = color[i * 3 + 1] = color[i * 3 + 2] = 0;
         continue;
       }
+      s.busy = true;
       life[i] = left - delta;
       velocity[i * 3 + 1]! -= 9 * delta;
       position[i * 3]! += velocity[i * 3]! * delta;

@@ -6,6 +6,7 @@ import type { Brick } from '@brick-workshop/engine';
 import { atRest } from '@brick-workshop/render/at-rest';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
+import { keptOf, paceOf } from './frame-rate';
 import { assembleMinifig, poseMinifig } from './minifig';
 import type { MinifigOutfit, MinifigRig } from './minifig';
 import {
@@ -548,12 +549,14 @@ export function WalkMode({
     if (airborne && !current.flying) {
       fly.current.onFlyingChange(false);
     }
-    const moved = Math.hypot(current.x - fromX, current.z - fromZ);
+    const went = Math.hypot(current.x - fromX, current.z - fromZ);
+    const moved = paceOf(went, Math.min(delta, 1 / 20));
     // Steps up ease in, so climbing a terrace glides instead of jolting; falls follow at once.
     const eye = current.y + MINIFIG.eye;
     eyeY.current =
       eye < eyeY.current ? eye : eyeY.current + (eye - eyeY.current) * Math.min(1, delta * 14);
-    stride.current = moved > 0.001 ? stride.current + moved * 1.6 : stride.current * 0.8;
+    stride.current =
+      moved > 0.001 ? stride.current + went * 1.6 : stride.current * keptOf(0.8, delta);
 
     // A foot comes down at each end of the legs' swing.
     const beat = Math.floor(stride.current / Math.PI - 0.5);

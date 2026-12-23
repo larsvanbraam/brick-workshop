@@ -52,7 +52,7 @@ export function assembleAnimal(
   return { root, body, gait };
 }
 
-/** Bobs, hops or waddles the animal for how it moved this frame (see `MinifigMotion`). */
+/** Bobs, hops or waddles the animal for how fast it goes (see `MinifigMotion`). */
 export function poseAnimal(
   rig: AnimalRig,
   motion: { stride: number; moved: number; grounded: boolean; time: number },

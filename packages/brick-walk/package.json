@@ -27,6 +27,10 @@
     "./walk-view": {
       "types": "./src/walk-view.tsx",
       "import": "./src/walk-view.tsx"
+    },
+    "./frame-rate": {
+      "types": "./src/frame-rate.ts",
+      "import": "./src/frame-rate.ts"
     }
   },
   "scripts": {

@@ -9,6 +9,7 @@ import { ANIMAL_PARTS } from '@brick-workshop/render/animal-parts';
 import { MINIFIG_BODY, MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
 import { assembleMinifig, poseMinifig } from '@brick-workshop/walk/minifig';
 import type { MinifigOutfit, MinifigRig } from '@brick-workshop/walk/minifig';
+import { keptOf } from '@brick-workshop/walk/frame-rate';
 import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { assembleAnimal, poseAnimal } from './animal';
@@ -169,9 +170,10 @@ function tumble({ holder, velocity, spin, floor }: Stray, delta: number) {
   if (holder.position.y < floor) {
     holder.position.y = floor;
     velocity.y = velocity.y < -3 ? velocity.y * -0.45 : 0;
-    velocity.x *= 0.8;
-    velocity.z *= 0.8;
-    spin.multiplyScalar(0.82);
+    const kept = keptOf(0.8, delta);
+    velocity.x *= kept;
+    velocity.z *= kept;
+    spin.multiplyScalar(kept);
   }
   holder.rotation.x += spin.x * delta;
   holder.rotation.y += spin.y * delta;
