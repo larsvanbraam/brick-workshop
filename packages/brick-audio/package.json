@@ -23,6 +23,18 @@
     "./calls": {
       "types": "./src/calls.ts",
       "import": "./src/calls.ts"
+    },
+    "./band": {
+      "types": "./src/band.ts",
+      "import": "./src/band.ts"
+    },
+    "./program": {
+      "types": "./src/program.ts",
+      "import": "./src/program.ts"
+    },
+    "./radio": {
+      "types": "./src/radio.ts",
+      "import": "./src/radio.ts"
     }
   },
   "scripts": {

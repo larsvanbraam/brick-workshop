@@ -14,6 +14,7 @@ import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
 import type { Addon, AddonHost, PeopleContext } from '@brick-workshop/game/extension.ts';
 import type { MapPin } from '@brick-workshop/game/Minimap.tsx';
 import { wanderRules } from '@brick-workshop/game/npcs.ts';
+import { isDaytime } from '@brick-workshop/game/sky.ts';
 import { seaCurrent } from '../world/boats.ts';
 import { brickamiColumn, inland } from '../world/column.ts';
 import {
@@ -49,6 +50,7 @@ import { Arsenal } from './Arsenal.tsx';
 import { BLUEPRINTS, Buildings, MOST_KEPT, POCKETS, lotFor, salvage } from './build.ts';
 import { brickamiStructuresIn } from '../world/structures.ts';
 import { useCity } from './city.tsx';
+import { useRadio } from './useRadio.tsx';
 import { stranger } from './shifts.ts';
 import { useDirector } from './Director.tsx';
 import { INTRO, bow, ending } from './scenes.ts';
@@ -149,6 +151,8 @@ interface Kept {
   buildings?: unknown;
   /** Races, jumps, corners and shifts (see `readCity`). */
   city?: unknown;
+  /** The station the player picked last. */
+  radio?: unknown;
 }
 
 const isKept = (value: unknown): value is Kept => {
@@ -427,8 +431,20 @@ export function useRunAddon(host: AddonHost): Addon {
     },
     [pilots, vehicles, show],
   );
+  const radio = useRadio({
+    host,
+    saved: kept?.radio,
+    mute: director.cutscene !== null,
+    facts: () => ({
+      heat: heatLevel(live.current.heat),
+      weather: climate.kind,
+      daytime: isDaytime(host.clock.time),
+    }),
+  });
+  const { report } = radio;
   const city = useCity({
     host,
+    report,
     pilots,
     positions,
     saved: kept?.city,
@@ -569,6 +585,7 @@ export function useRunAddon(host: AddonHost): Addon {
       if (now < quiet) return;
       quiet = now + 2500;
       trouble('bump');
+      if (fallen.length > 250) report('fall');
       if (fallen.length > 250)
         show({
           title: 'Some disassembly required',
@@ -580,7 +597,7 @@ export function useRunAddon(host: AddonHost): Addon {
     return () => {
       for (const vehicle of vehicles) delete vehicle.onCrash;
     };
-  }, [vehicles, frame, smash, comeDown, hurt, show, trouble]);
+  }, [vehicles, frame, smash, comeDown, hurt, show, trouble, report]);
 
   /** Hurts the player: pieces fly, and with nothing left it is off to the nearest hospital. */
   const hurtPlayer = useCallback(
@@ -598,6 +615,7 @@ export function useRunAddon(host: AddonHost): Addon {
       );
       chime('place');
       if (!gone) return;
+      report('hospital');
       const bill = Math.round(state.studs * 0.05);
       earn(-bill);
       setJob(null);
@@ -613,7 +631,7 @@ export function useRunAddon(host: AddonHost): Addon {
         tone: 'bad',
       });
     },
-    [probe, rubble, earn, setJob, pilots, frame, moveTo, show, cut],
+    [probe, rubble, earn, setJob, pilots, frame, moveTo, show, cut, report],
   );
   /** A bang: throws, hurts, knocks over and knocks down whatever is near. */
   const loudUntil = useRef(0);
@@ -1206,6 +1224,7 @@ export function useRunAddon(host: AddonHost): Addon {
     state.heat = result.heat;
     if (result.separated) {
       city.stop();
+      report('separated');
       const fine = Math.round(state.studs * 0.1);
       earn(-fine);
       setJob(null);
@@ -1390,6 +1409,7 @@ export function useRunAddon(host: AddonHost): Addon {
       ) {
         // Where the player got in does not count.
         if (served.current !== null || state.rides) {
+          report('metro');
           earn(STOP_PAY);
           chime('done');
           show({
@@ -1525,6 +1545,7 @@ export function useRunAddon(host: AddonHost): Addon {
     live.current.done = new Set(live.current.done).add(job.id);
     setDone(live.current.done);
     setJob(null);
+    if (isStory(job.id)) report(job.id === FINALE ? 'finale' : 'story');
     if (job.id === FINALE) {
       live.current.owned = new Set(live.current.owned).add(MANOR);
       setOwned(live.current.owned);
@@ -1760,6 +1781,8 @@ export function useRunAddon(host: AddonHost): Addon {
       </>
     ),
     cutscene: director.cutscene,
+    hushMusic: radio.on,
+    driveHint: radio.hint,
     overlay:
       playing &&
       (director.overlay ?? (
@@ -1816,6 +1839,7 @@ export function useRunAddon(host: AddonHost): Addon {
                 {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
               </div>
             )}
+            {radio.card}
             {card && (
               <div key={card.title + card.text} className={`run-card ${card.tone}`} role="status">
                 <strong>{card.title}</strong>
@@ -1895,6 +1919,7 @@ export function useRunAddon(host: AddonHost): Addon {
         bricks: live.current.bricks,
         buildings: buildings.save(),
         city: city.save(),
+        radio: radio.save(),
         estate: {
           owned: [...live.current.owned],
           tills: Object.fromEntries(live.current.tills),

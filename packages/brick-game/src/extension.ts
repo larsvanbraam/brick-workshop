@@ -63,6 +63,8 @@ export interface AddonHost {
   speak: (id: string, name: string, text: string, voice: VoiceTraits) => void;
   /** Says a line out loud and nothing more, for a cut scene that shows its own words; null hushes. */
   utter: (text: string | null, voice?: VoiceTraits) => void;
+  /** How loud music plays as things stand, 0 to 1: the setting, softer in the menu and under a voice. */
+  musicVolume: number;
   /** Whether someone is speaking now. */
   saying: boolean;
   /** Who the walker stands beside to talk to, by wanderer ID. */
@@ -131,6 +133,10 @@ export interface Addon {
   weather?: { readonly current: Weather };
   /** The cut scene being shown, if one is. */
   cutscene?: Cutscene | null;
+  /** Whether the game's own music makes way, for music the add-on plays. */
+  hushMusic?: boolean;
+  /** One more thing to press while driving, in the bar with the others. */
+  driveHint?: ReactNode;
   /** What to keep in the save game. */
   save: () => unknown;
   /** Whether a wanderer is the add-on's, so talking to them is up to it. */

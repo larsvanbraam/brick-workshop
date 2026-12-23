@@ -4,13 +4,14 @@ Music and voices, made in the browser: no sound files ship, and the package has 
 
 Import by module, e.g. `import { AmbientMusic } from '@brick-workshop/audio/music'`.
 
-| Module     | What it does                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `music`    | `AmbientMusic`: a soft, felt-like piano synthesised note by note, in a large reverb.                                     |
-| `composer` | `Composer`: writes an endless slow piece a few seconds ahead of where it is played. It knows nothing about audio.        |
-| `voice`    | `Voices`: the people's voices, either Simlish-like babble synthesised syllable by syllable or the device's own speech.   |
-| `mixer`    | `mixer()`: the page's one audio context, with music, voices, effects and world channels, and sounds placed in the scene. |
-| `calls`    | Animal calls (moo, oink, quack…) as small recipes, played by `playCall`, or from a point in the scene by `callFrom`.     |
+| Module                     | What it does                                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `music`                    | `AmbientMusic`: a soft, felt-like piano synthesised note by note, in a large reverb.                                     |
+| `composer`                 | `Composer`: writes an endless slow piece a few seconds ahead of where it is played. It knows nothing about audio.        |
+| `voice`                    | `Voices`: the people's voices, either Simlish-like babble synthesised syllable by syllable or the device's own speech.   |
+| `band`, `program`, `radio` | A radio: songs in any style, stations that go on by the clock, and what plays them.                                      |
+| `mixer`                    | `mixer()`: the page's one audio context, with music, voices, effects and world channels, and sounds placed in the scene. |
+| `calls`                    | Animal calls (moo, oink, quack…) as small recipes, played by `playCall`, or from a point in the scene by `callFrom`.     |
 
 ## Music
 
@@ -22,6 +23,13 @@ shared). The melody keeps to the key's pentatonic scale, which fits every chord,
 
 Browsers only start audio after the page is clicked or a key pressed, so call `start` from a click
 or key handler. The music pauses on its own while the tab is hidden and while the volume is 0.
+
+## Radio
+
+`writeSong(seed, genre)` and `writeBar` (`band`) write whole songs for drums, bass, chords and a tune, in a style that a
+`Genre` describes in patterns of sixteenths. `writeProgram` (`program`) puts songs and breaks for talk one after the
+other, and `onAir` says what is on at any time of the clock, whether anybody listens or not. `Radio` (`radio`) plays a
+programme: `tune` changes station, `set` its loudness and how muffled it is, and `onItem` tells what comes on.
 
 ## Voices
 

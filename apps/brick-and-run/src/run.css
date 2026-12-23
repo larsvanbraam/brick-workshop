@@ -286,6 +286,14 @@
   color: #ff9a6b;
 }
 
+.run-card.radio {
+  border-color: #ffd83d;
+}
+
+.run-card.radio strong {
+  color: #ffd83d;
+}
+
 @keyframes toast {
   from {
     opacity: 0;

@@ -78,6 +78,9 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
   `src/play/stunts.ts` for what counts). Nothing grows on the way up to one.
 - **Gangs.** The Knock-Offs and the Tile Set have three corners each. Hang about and they mind; take all four of them
   apart and the corner is yours, with a cut of its takings (`src/play/gangs.ts`).
+- **Radio.** Cars, boats with a seat and helicopters have one: `R` turns the dial through six stations and off. The
+  songs are written and played on the fly, the hosts talk between them, and the news is about whatever the player has
+  just done (`src/play/stations.ts`; the band is `band` and `radio` in `packages/brick-audio`).
 - **Things happen.** People run from shots, bangs and cars on the pavement. Now and then there is a pickpocket to
   catch, or a getaway car with a Separator behind it.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.

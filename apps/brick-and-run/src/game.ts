@@ -47,6 +47,12 @@ export const BRICK_AND_RUN: GameConfig = {
     ],
   },
   controls: [
+    {
+      group: 'Driving',
+      action: 'next radio station (Shift: the one before)',
+      key: 'R',
+      pad: 'D-pad ◂▸',
+    },
     { group: 'Weapons', action: 'punch, swing, fire or throw', key: 'click / G', pad: 'RT' },
     { group: 'Weapons', action: 'next weapon', key: 'Q / wheel', pad: 'RB' },
     { group: 'Building', action: 'build, and done building', key: 'B', pad: 'LT' },

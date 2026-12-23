@@ -11,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import type { ReactNode } from 'react';
 import { PLATE_HEIGHT, getPart } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { Loader } from '@brick-workshop/render/loader';
@@ -809,17 +810,11 @@ function Game({
   const nearbyPerson = useSyncExternalStore(talk.subscribe, () => talk.nearby);
   const speaker = useSyncExternalStore(talk.subscribe, () => talk.speaker);
   const speaking = speaker !== null;
-  useEffect(
-    () =>
-      music.setVolume(
-        MUSIC_LEVELS[musicLevel] *
-          (screen === 'menu' || screen === 'title' ? MENU_SHARE : 1) *
-          // Music dips under a voice so the words come through.
-          (speaking && voiceMode !== 'off' ? 0.3 : 1),
-        speaking ? 0.4 : 1.5,
-      ),
-    [music, musicLevel, screen, speaking, voiceMode],
-  );
+  const musicVolume =
+    MUSIC_LEVELS[musicLevel] *
+    (screen === 'menu' || screen === 'title' ? MENU_SHARE : 1) *
+    // Music dips under a voice so the words come through.
+    (speaking && voiceMode !== 'off' ? 0.3 : 1);
   // Footsteps, engines and chimes, and the world's sounds: softer in the menu, like the music, and
   // the animals hush a little under a voice.
   useEffect(() => {
@@ -959,9 +954,15 @@ function Game({
     saved: saved?.addon,
     speak,
     utter,
+    musicVolume,
     saying: saying !== null,
     nearbyPerson,
   });
+  const hushed = addon.hushMusic ?? false;
+  useEffect(
+    () => music.setVolume(hushed ? 0 : musicVolume, speaking || hushed ? 0.4 : 1.5),
+    [music, musicVolume, speaking, hushed],
+  );
   const addonRef = useRef(addon);
   // Before the loader's own effects ask for the first chunks.
   useLayoutEffect(() => {
@@ -1601,7 +1602,9 @@ function Game({
             text={saying.text}
           />
         )}
-        {playing && drivingKind && <DriveHint kind={drivingKind} pad={padInUse} />}
+        {playing && drivingKind && (
+          <DriveHint kind={drivingKind} pad={padInUse} extra={addon.driveHint} />
+        )}
         {addon.overlay}
         <div className="status">
           <strong>
@@ -1695,7 +1698,7 @@ const isVoiceMode = (name: unknown): name is VoiceMode =>
  * The controls for the vehicle being driven, along the bottom of the screen: the keys, or with
  * `pad` the controller's buttons (see `drive-view.tsx`).
  */
-function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
+function DriveHint({ kind, pad, extra }: { kind: VehicleKind; pad: boolean; extra?: ReactNode }) {
   const plane = VEHICLES[kind].handling === 'airplane';
   const air = plane || kind === 'helicopter';
   if (pad)
@@ -1725,6 +1728,7 @@ function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
             <kbd>Y</kbd> horn
           </span>
         )}
+        {extra}
         <span>
           <kbd>X</kbd> get out
         </span>
@@ -1758,6 +1762,7 @@ function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
           <kbd>H</kbd> horn
         </span>
       )}
+      {extra}
       <span>
         <kbd>E</kbd> get out
       </span>

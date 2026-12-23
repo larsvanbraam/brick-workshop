@@ -13,7 +13,7 @@ import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import { brickamiColumn } from '../world/column.ts';
-import { CITY_LAYER, districtOf } from '../world/map.ts';
+import { CITY_LAYER, LANDMARKS, districtOf } from '../world/map.ts';
 import { RAMPS } from '../world/ramps.ts';
 import {
   JUNCTIONS,
@@ -113,6 +113,8 @@ export interface CityDeps {
   positions: ReadonlyMap<string, { x: number; y: number; z: number }>;
   saved: unknown;
   earn: (studs: number) => void;
+  /** Something for the radio's newsroom (see `NEWS`). */
+  report: (kind: string, about?: string) => void;
   show: (card: { title: string; text: string; tone: 'good' | 'bad' }) => void;
   /** Starts a job, or ends the one there is. */
   setCall: (call: Call | null) => void;
@@ -144,7 +146,7 @@ const surface = (seed: number, { x, z }: Spot) => {
 };
 const scene = ({ x, z }: Spot, frame: number) => ({ x: x - frame / 2, z: frame / 2 - z });
 
-export function useCity({ host, pilots, positions, saved, earn, show, setCall }: CityDeps) {
+export function useCity({ host, pilots, positions, saved, earn, report, show, setCall }: CityDeps) {
   const { frame, seed, vehicles } = host;
   const [kept] = useState(() => readCity(saved));
   /** Bumped when somebody comes or goes, or anything on the map changes. */
@@ -269,6 +271,7 @@ export function useCity({ host, pilots, positions, saved, earn, show, setCall }:
       // The purse is for winning it; after that it is for doing it again.
       const pay = now.won && !first ? Math.round(now.pay * 0.4) : now.pay;
       earn(pay);
+      if (now.won) report('race', race.name);
       chime(now.won ? 'done' : 'pick');
       leave(race);
       const time = clock(now.time);
@@ -367,6 +370,7 @@ export function useCity({ host, pilots, positions, saved, earn, show, setCall }:
     }
     const count = Object.keys(kept.jumps).length;
     const all = count === RAMPS.length;
+    report('jump', districtName(ramp));
     earn(STUNT_PAY + (all ? ALL_STUNTS_PAY : 0));
     chime(all ? 'done' : 'all');
     changed();
@@ -617,6 +621,7 @@ export function useCity({ host, pilots, positions, saved, earn, show, setCall }:
     const { corners, fuss } = state;
     if (id.startsWith(THIEF)) {
       if (!apart || fuss?.id !== id) return true;
+      report('thief');
       earn(THIEF_PAY);
       chime('done');
       show({
@@ -632,6 +637,7 @@ export function useCity({ host, pilots, positions, saved, earn, show, setCall }:
     const won = apart ? corners.knock(id) : null;
     if (won) {
       const all = TURFS.every((turf) => corners.held.has(turf.id));
+      report('corner', won.name);
       earn(TURF.prize + (all ? TURF.all : 0));
       chime('all');
       show({
@@ -858,6 +864,15 @@ export function useCity({ host, pilots, positions, saved, earn, show, setCall }:
     },
   };
 }
+
+/** What the news calls the place a ramp is: the nearest there is a name for. */
+const districtName = (at: Spot) =>
+  LANDMARKS.reduce((best, each) => {
+    const far = ({ x, z }: Spot) => Math.hypot(x - at.x, z - at.z);
+    return far(each) < far(best) ? each : best;
+  })
+    .name.replace(/^Metro: /, '')
+    .replace(/ \(.*\)$/, '');
 
 /** Whether a vehicle is what a race is for. */
 function suits(race: Race, { kind }: Vehicle) {
