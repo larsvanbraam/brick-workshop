@@ -19,6 +19,7 @@ import {
   Vector3,
 } from 'three';
 import type { Camera, WebGLRenderer } from 'three';
+import './lean-shading.ts';
 import {
   BloomEffect,
   EffectComposer,
