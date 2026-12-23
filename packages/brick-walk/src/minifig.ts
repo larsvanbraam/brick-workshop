@@ -106,17 +106,30 @@ export function buildHeld(models: Record<string, Group>, held: readonly HeldPart
 }
 
 /**
+ * A part without its black outlines: on a brick they mark where it ends, on a face or a hand they are
+ * scribbles.
+ */
+function withoutLines(object: Group) {
+  const lines: Object3D[] = [];
+  object.traverse((each) => {
+    if ('isLine' in each) lines.push(each);
+  });
+  for (const line of lines) line.removeFromParent();
+  return object;
+}
+
+/**
  * The minifigure in LDraw space and units: the top of its torso at the origin, y pointing down and
  * its face toward -z, as a seated driver needs it. Each leg turns about its hip, each arm about
  * its shoulder carrying its hand along, and the head on the neck; turning a limb about x by a
- * negative angle swings it forward. A head or headgear part missing from `models` falls back to
+ * negative angle swings it forward. It has no outlines, but for what it holds. A head or headgear part missing from `models` falls back to
  * the plain head and no headgear.
  */
 export function buildMinifig(
   models: Record<string, Group>,
   outfit: MinifigOutfit = CLASSIC_OUTFIT,
 ) {
-  const part = (id: string, color: number) => coloredLDrawModel(models[id], color);
+  const part = (id: string, color: number) => withoutLines(coloredLDrawModel(models[id], color));
   const { paint } = outfit;
   const printed = (object: Group, print?: Paint, how?: Parameters<typeof printOn>[2]) =>
     print ? printOn(object, print, how) : object;
