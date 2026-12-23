@@ -3,7 +3,15 @@ import { DEALER, FLAG, SHOWROOM, SHOWROOM_AT, buildFlag, buildShowroom } from '.
 import { awning, bungalow, townhouse, villa } from '../builds/homes.ts';
 import type { Coat, Design as Drawn } from '../builds/homes.ts';
 import { Lots, landmark } from './lots.ts';
-import { HOSPITALS, HOUSE_YARDS, METRO_STOPS, STAIRS, SHOP_YARDS, STATIONS } from '../map/map.ts';
+import {
+  HOSPITALS,
+  HOUSE_YARDS,
+  METRO_STOPS,
+  STAIRS,
+  SHOP_YARDS,
+  STATIONS,
+  TAILOR_YARDS,
+} from '../map/map.ts';
 import type { Square } from '../map/map.ts';
 import { metroEntrance } from '../metro/metro.ts';
 
@@ -43,6 +51,8 @@ export function civic(lots: Lots) {
     lots.add(landmark(id, { x: yard.x0 + 2, z: yard.z0 + 1 }, size, color, build));
   const armory: Coat = { wall: 72, second: 0, trim: 0, roof: 0, accent: 25 };
   SHOP_YARDS.forEach((yard, i) => put(`shop${i}`, yard, awning(armory, 14)));
+  const tailor: Coat = { wall: 226, second: 15, trim: 15, roof: 5, accent: 5 };
+  TAILOR_YARDS.forEach((yard, i) => put(`shop${SHOP_YARDS.length + i}`, yard, awning(tailor, 16)));
   const homes = [
     bungalow({ wall: 84, second: 70, trim: 15, roof: 70, accent: 2 }),
     townhouse({ wall: 320, second: 72, trim: 19, roof: 72, accent: 4 }, 3),

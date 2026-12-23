@@ -8,6 +8,10 @@
       "types": "./src/minifig.ts",
       "import": "./src/minifig.ts"
     },
+    "./minifig-paint": {
+      "types": "./src/minifig-paint.ts",
+      "import": "./src/minifig-paint.ts"
+    },
     "./walk": {
       "types": "./src/walk.ts",
       "import": "./src/walk.ts"

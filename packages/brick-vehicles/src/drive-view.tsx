@@ -9,6 +9,7 @@ import { MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
 import { MINIFIG, followDistance } from '@brick-workshop/walk/walk';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { LOOK_RATE, readGamepads } from '@brick-workshop/walk/walk-gamepad';
+import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { WalkCamera, WalkProbe } from '@brick-workshop/walk/walk-view';
 import { DriveSounds } from './drive-sounds';
 import { Smoke } from './smoke';
@@ -16,7 +17,7 @@ import { Tyres } from './tyres';
 import { Wake } from './wake';
 import { tyreSlip } from './drive-sound-model';
 import { MODELS, dressed, modelParts } from './models';
-import { buildVehicle, poseVehicle, refit } from './vehicle-model';
+import { buildVehicle, dressDriver, poseVehicle, refit } from './vehicle-model';
 import type { VehicleRig } from './vehicle-model';
 import {
   IDLE,
@@ -122,6 +123,7 @@ export function Vehicles({
   paused = !active,
   sound = true,
   light = () => 1,
+  wears,
 }: {
   /** The vehicles, which this moves; the caller keeps them, for saving where they are. */
   vehicles: readonly Vehicle[];
@@ -143,6 +145,8 @@ export function Vehicles({
   sound?: boolean;
   /** How bright unlit things are, 0 to 1: smoke does not glow in the dark. */
   light?: () => number;
+  /** What the player has on; the classic red and blue, when left out. */
+  wears?: MinifigOutfit;
 }) {
   const { camera, gl, invalidate } = useThree();
   const [models, setModels] = useState<Record<string, Group> | null>(null);
@@ -535,6 +539,7 @@ export function Vehicles({
       const bobs = isBoat(vehicle.kind) && far < BOB.seen;
       const time = clock.elapsedTime + vehicle.x * 0.13 + vehicle.z * 0.17;
       const y = shown - draught + (bobs ? Math.sin(time * 1.7) * BOB.height : 0);
+      if (vehicle.driven && models) dressDriver(rig, models, wears);
       poseVehicle(rig, vehicle, y, vehicle.driven && !firstPerson);
       if (bobs) {
         rig.root.rotation.x += Math.sin(time * 1.3) * BOB.tilt;

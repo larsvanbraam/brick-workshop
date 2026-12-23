@@ -89,9 +89,11 @@ export function RunScene({
                   ? '#4da3ff'
                   : kind === 'shop'
                     ? '#ff8a2b'
-                    : owned.has(id)
-                      ? '#8fe0c8'
-                      : '#ffd83d'
+                    : kind === 'clothes'
+                      ? '#ff6fc1'
+                      : owned.has(id)
+                        ? '#8fe0c8'
+                        : '#ffd83d'
               }
               transparent
               opacity={0.5}

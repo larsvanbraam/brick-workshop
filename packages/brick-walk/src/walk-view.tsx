@@ -37,6 +37,8 @@ export interface WalkProbe {
   aim?: boolean;
   /** Whether it has something to aim with: the camera hangs aside, so the figure is not in the way of it. */
   armed?: boolean;
+  /** Whether it stands and turns to be looked at, instead of facing the way the camera does. */
+  posing?: boolean;
   /** How far the camera has come in for that, 0 to 1. */
   zoom?: number;
 }
@@ -228,6 +230,8 @@ export function WalkMode({
   useEffect(() => () => sounds.dispose(), [sounds]);
   /** How far in the camera is for careful aim, 0 to 1. */
   const zoom = useRef(0);
+  /** Seconds it has stood to be looked at. */
+  const posed = useRef(0);
   /** How far aside it hangs, in studs. */
   const shoulder = useRef(0);
   const figure = useRef<MinifigRig>({
@@ -307,6 +311,8 @@ export function WalkMode({
   const extras = [
     outfit?.headgear?.part,
     outfit?.armor?.part,
+    outfit?.head,
+    ...(outfit?.extras ?? []).map(({ part }) => part),
     ...(outfit?.held ?? []).map(({ part }) => part),
   ]
     .filter(Boolean)
@@ -603,7 +609,13 @@ export function WalkMode({
       body.visible =
         shownRef.current ?? (viewRef.current === 'third' && !follow.current.hideFigure);
       body.position.set(current.x, eyeY.current - MINIFIG.eye, current.z);
-      body.rotation.y = yaw;
+      // Round to face whoever is looking, and slowly on from there.
+      if (probe?.current?.posing) posed.current += delta;
+      else posed.current = 0;
+      const turned = posed.current
+        ? Math.PI * Math.min(1, posed.current * 3) + Math.sin(posed.current * 0.9) * 0.8
+        : 0;
+      body.rotation.y = yaw + turned;
       poseMinifig(rig, {
         stride: stride.current,
         moved,

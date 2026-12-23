@@ -1,9 +1,10 @@
 import { useCallback, useMemo } from 'react';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { jolt, rumble } from '@brick-workshop/game/feel.ts';
-import { CLASSIC_OUTFIT } from '@brick-workshop/walk/minifig';
 import { BREASTPLATE, PLATE, needsArmor } from './armor.ts';
 import { ARMOR } from './health.ts';
+import { WEAR, offersAt, venueById } from '../trade/trade.ts';
+import { lookOf } from '../wardrobe/outfits.ts';
 import type { City } from '../city/city.tsx';
 import { crack } from './impact.ts';
 import { LOST_BRICKS } from '../jobs/jobs.ts';
@@ -12,10 +13,12 @@ import type { Carried, Weapon } from './weapons.ts';
 import type { Run, Now } from '../core/useRun.ts';
 
 const LOST_BRICK_PAY = 25;
+const NO_TILLS: ReadonlyMap<string, number> = new Map();
 
 /** What the player carries: weapons picked up, used and put away, and lost bricks trodden on. */
 export function useHands(run: Run, cityRef: { current: City }) {
   const { armored, wear, probe, setFound, setCarried, setHeld, weapon, live, earn, show } = run;
+  const { closet, counter, studs, carried, owned } = run;
   const carry = useCallback(
     (next: Carried, hold?: string) => {
       live.current.carried = next;
@@ -68,16 +71,23 @@ export function useHands(run: Run, cityRef: { current: City }) {
       });
     return true;
   };
+  /** What is picked at the counter is tried on, for as long as it is. */
+  const venue = counter && venueById(counter.id);
+  const picked = venue
+    ? offersAt(venue, { studs, carried, owned, closet, armor: 0, tills: NO_TILLS })[counter.index]
+        ?.id
+    : undefined;
+  const tried = picked?.startsWith(WEAR) ? picked.slice(WEAR.length) : null;
+  const looking = tried !== null || venue?.kind === 'clothes';
+  const look = tried ?? closet.wears;
   const outfit = useMemo(
-    () =>
-      weapon.parts.length || armored
-        ? {
-            ...CLASSIC_OUTFIT,
-            ...(weapon.parts.length ? { held: weapon.parts } : {}),
-            ...(armored ? { armor: BREASTPLATE } : {}),
-          }
-        : undefined,
-    [weapon, armored],
+    () => ({
+      ...lookOf(look),
+      // Hands empty to be looked at, and nothing over it.
+      ...(weapon.parts.length && !looking ? { held: weapon.parts } : {}),
+      ...(armored && !looking ? { armor: BREASTPLATE } : {}),
+    }),
+    [weapon, armored, look, looking],
   );
   /** Lost bricks are found on foot, by foot. */
   const tread = (now: Now) => {
@@ -98,6 +108,6 @@ export function useHands(run: Run, cityRef: { current: City }) {
       });
   };
 
-  return { carry, useShot, find, outfit, tread };
+  return { carry, useShot, find, outfit, looking, tread };
 }
 export type Hands = ReturnType<typeof useHands>;

@@ -23,8 +23,9 @@ export interface VehicleRig {
   /** In scene space: placed and turned to follow the vehicle each frame. */
   root: Group;
   moving: { steer: Group; spin: Group; model: VehicleModel['moving'][number] }[];
-  /** The driver, shown while someone drives. */
+  /** The driver, shown while someone drives, and what they were last dressed in. */
   driver: Driver | null;
+  wears?: MinifigOutfit;
   /** Whoever drives it when the player does not. */
   occupant: Driver | null;
   /** A train's cars behind the locomotive, each in the scene's own frame (see `poseVehicle`). */
@@ -168,6 +169,26 @@ export function buildVehicle(
     beacons,
     lights: model.body.length,
   };
+}
+
+/** Puts the driver in what the player has on, hands free for the wheel. */
+export function dressDriver(
+  rig: VehicleRig,
+  models: Record<string, Group>,
+  outfit?: MinifigOutfit,
+) {
+  const old = rig.driver;
+  if (!old || rig.wears === outfit) return;
+  rig.wears = outfit;
+  const figure = buildMinifig(models, outfit && { ...outfit, held: undefined });
+  figure.body.position.copy(old.body.position);
+  figure.body.visible = false;
+  figure.body.traverse((object) => {
+    object.castShadow = true;
+  });
+  old.body.parent!.add(figure.body);
+  old.body.removeFromParent();
+  rig.driver = { ...figure, rider: old.rider };
 }
 
 /** Draws a vehicle without the pieces it has lost, or whole again. */

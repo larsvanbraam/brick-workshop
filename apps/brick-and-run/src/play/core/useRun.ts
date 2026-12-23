@@ -12,6 +12,8 @@ import { Fallen } from '../wrecks/Toppled.tsx';
 import { Buildings, POCKETS } from '../building/build.ts';
 import { LooseParts } from '@brick-workshop/vehicles/loose-parts';
 import { Damage } from '../wrecks/damage.ts';
+import { readCloset } from '../wardrobe/outfits.ts';
+import type { Closet } from '../wardrobe/outfits.ts';
 import { ARMOR, whole } from '../fights/health.ts';
 import { calm } from '../police/heat.ts';
 import type { Heat } from '../police/heat.ts';
@@ -102,6 +104,8 @@ export function useRun(host: AddonHost) {
   /** Whether the player wears armor; how much of it is left is in `live`. */
   const armor = typeof kept?.armor === 'number' ? Math.max(0, Math.min(ARMOR, kept.armor)) : 0;
   const [armored, setArmored] = useState(armor > 0);
+  /** What the player has to wear, and wears. */
+  const [closet, setCloset] = useState(() => readCloset(kept?.closet));
   const [quarry, setQuarry] = useState<Spot | null>(null);
   /** Separators out of their cars and after the player, where each got out, in scene units. */
   const [officers, setOfficers] = useState<readonly Officer[]>([]);
@@ -138,6 +142,7 @@ export function useRun(host: AddonHost) {
     heat: calm() as Heat,
     health: whole(),
     armor,
+    closet,
     fare: null as Fare | null,
     /** Fares paid since the player got into the cab. */
     fares: 0,
@@ -197,6 +202,10 @@ export function useRun(host: AddonHost) {
     live.current.armor = left;
     setArmored(left > 0);
   }, []);
+  const dress = useCallback((next: Closet) => {
+    live.current.closet = next;
+    setCloset(next);
+  }, []);
   const setJob = useCallback(
     (next: Active | null) => {
       live.current.active = next;
@@ -228,6 +237,8 @@ export function useRun(host: AddonHost) {
   return {
     armored,
     wear,
+    closet,
+    dress,
     host,
     seed,
     frame,

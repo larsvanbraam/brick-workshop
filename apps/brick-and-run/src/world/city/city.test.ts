@@ -26,6 +26,7 @@ import {
   HOSPITALS,
   HOUSE_YARDS,
   SHOP_YARDS,
+  TAILOR_YARDS,
   HUB,
   ICON_SPOTS,
   LANDMARKS,
@@ -220,7 +221,7 @@ describe('Brickami', () => {
               `${id} and ${other}`,
             ).toBe(false);
       }
-    for (const yard of [...SHOP_YARDS, ...HOUSE_YARDS])
+    for (const yard of [...SHOP_YARDS, ...TAILOR_YARDS, ...HOUSE_YARDS])
       for (const cx of [yard.x0, yard.x1 - 1])
         for (const cz of [yard.z0, yard.z1 - 1])
           expect(nearestRoad(cx, cz)?.distance ?? 99).toBeGreaterThan(6.5);

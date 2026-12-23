@@ -1,10 +1,18 @@
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { STOPS } from '../../world/metro/under.ts';
 import { TICKET, street } from '../metro/metro.ts';
-import { HOUSE_YARDS, METRO_STOPS, PAINT_SHOPS, SHOP_YARDS } from '../../world/map/map.ts';
+import {
+  HOUSE_YARDS,
+  METRO_STOPS,
+  PAINT_SHOPS,
+  SHOP_YARDS,
+  TAILOR_YARDS,
+} from '../../world/map/map.ts';
 import { ESTATE } from '../../world/places/estate.ts';
 import type { Square } from '../../world/map/map.ts';
 import { PLATE, armorPrice, needsArmor } from '../fights/armor.ts';
+import { OUTFITS, SHUFFLE, nameOf, readCloset } from '../wardrobe/outfits.ts';
+import type { Closet } from '../wardrobe/outfits.ts';
 import { FISTS, WEAPONS, pickUp } from '../fights/weapons.ts';
 import type { Carried, Weapon } from '../fights/weapons.ts';
 
@@ -15,7 +23,7 @@ import type { Carried, Weapon } from '../fights/weapons.ts';
 
 export interface Venue {
   id: string;
-  kind: 'shop' | 'house' | 'business' | 'metro';
+  kind: 'shop' | 'clothes' | 'house' | 'business' | 'metro';
   name: string;
   icon: string;
   /** Where its marker is, in world studs. */
@@ -50,6 +58,15 @@ export const VENUES: readonly Venue[] = [
     name: 'Arms and Legs',
     icon: '🔨',
     x: yard.x0 + 9,
+    z: yard.z1 - 5,
+    price: 0,
+  })),
+  ...TAILOR_YARDS.map((yard, i): Venue => ({
+    id: `tailor${i}`,
+    kind: 'clothes',
+    name: 'Suit Yourself',
+    icon: '👔',
+    x: yard.x0 + 10,
     z: yard.z1 - 5,
     price: 0,
   })),
@@ -129,6 +146,8 @@ export interface Purse {
   owned: ReadonlySet<string>;
   /** How much of their armor is left, 0 when they wear none. */
   armor: number;
+  /** What is in their wardrobe, and on them. */
+  closet?: Closet;
   /** Studs waiting in each business's till. */
   tills: ReadonlyMap<string, number>;
 }
@@ -144,6 +163,32 @@ export interface Offer {
   free?: boolean;
   /** There is no use for another, whatever it costs. */
   full?: boolean;
+}
+
+/** What an offer to put something on is called, before the outfit's own ID. */
+export const WEAR = 'wear:';
+
+/** Everything there is to wear, or what they have of it: that costs nothing any more. */
+function wardrobe({ wears, owned }: Closet, all: boolean): Offer[] {
+  const mixes = [...owned].filter((id) => id.startsWith('mix:'));
+  return [
+    ...OUTFITS.filter(({ id }) => all || owned.has(id)).map(({ id, name, detail, price }) => ({
+      id: WEAR + id,
+      name,
+      detail,
+      price: owned.has(id) ? 0 : price,
+      ...(owned.has(id) ? { free: true } : {}),
+    })),
+    ...mixes.map((id) => ({
+      id: WEAR + id,
+      name: nameOf(id),
+      detail: 'Yours, whatever it is',
+      price: 0,
+      free: true,
+    })),
+  ].map((offer) =>
+    offer.id === WEAR + wears ? { ...offer, free: false, full: true, no: 'You have it on' } : offer,
+  );
 }
 
 /** What is on offer at a marker, to somebody with this in their pockets. */
@@ -174,6 +219,17 @@ export function offersAt(venue: Venue, purse: Purse): Offer[] {
     });
     return [afford(armor), ...weapons];
   }
+  const closet = purse.closet ?? readCloset(null);
+  if (venue.kind === 'clothes')
+    return [
+      afford({
+        id: 'shuffle',
+        name: 'Random Reassembly',
+        detail: 'Whatever comes out of the drawer',
+        price: SHUFFLE,
+      }),
+      ...wardrobe(closet, true).map(afford),
+    ];
   if (venue.kind === 'metro')
     return [
       venue.below
@@ -213,6 +269,7 @@ export function offersAt(venue: Venue, purse: Purse): Offer[] {
     return [
       { id: 'morning', name: 'Sleep until morning', detail: 'Wakes you whole', price: 0 },
       { id: 'evening', name: 'Nap until dark', detail: 'Wakes you whole', price: 0 },
+      ...wardrobe(closet, false),
     ];
   const till = Math.floor(purse.tills.get(venue.id) ?? 0);
   return [

@@ -64,6 +64,8 @@ describe('houses and businesses', () => {
     expect(offersAt(house, purse({ owned: new Set(['house0']) })).map(({ id }) => id)).toEqual([
       'morning',
       'evening',
+      // And what they have on.
+      'wear:classic',
     ]);
   });
 

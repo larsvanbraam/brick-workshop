@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import type { Addon, AddonHost, PeopleContext } from '@brick-workshop/game/extension.ts';
 import { toWorld } from '@brick-workshop/game/frame.ts';
 import { isDaytime } from '@brick-workshop/game/sky.ts';
@@ -130,6 +130,17 @@ export function useRunAddon(host: AddonHost): Addon {
   const { hud, step: display } = useHud(run);
   useConsole(run, hands, jobs, cityRef);
 
+  /** Whether the player has stood still for a moment. */
+  const standing = useRef(
+    (() => {
+      const last = { x: 0, z: 0, still: 0 };
+      return ({ x, z }: { x: number; z: number }, delta: number) => {
+        const moved = Math.hypot(x - last.x, z - last.z) > 0.6 * delta;
+        Object.assign(last, { x, z, still: moved ? 0 : last.still + delta });
+        return last.still > 0.35;
+      };
+    })(),
+  );
   const step = (delta: number) => {
     const walker = probe.current?.walker;
     if (!walker || !playing) return;
@@ -172,6 +183,9 @@ export function useRunAddon(host: AddonHost): Addon {
     winks.step(now);
     trade.spray(now, near);
     hands.tread(now);
+    // Standing still at the mirror, they turn round to be looked at.
+    if (probe.current)
+      probe.current.posing = hands.looking && !vehicle && standing.current(walker, delta);
     display(now, building.planned.current, jobs.follow());
   };
   const stepRef = useLatest(step);
@@ -307,6 +321,7 @@ export function useRunAddon(host: AddonHost): Addon {
         buildings: buildings.save(),
         city: city.save(),
         radio: radio.save(),
+        closet: { wears: live.current.closet.wears, owned: [...live.current.closet.owned] },
         estate: {
           owned: [...live.current.owned],
           tills: Object.fromEntries(live.current.tills),

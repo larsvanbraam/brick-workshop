@@ -376,6 +376,11 @@ export const SHOP_YARDS: readonly Square[] = [
   squareAt(polar(256, 170), 22, 26),
   beside(spot(beachStreet(1, 800), 800), 1, 22, 26),
 ];
+/** The clothes shops, one on each side of the bay. */
+export const TAILOR_YARDS: readonly Square[] = [
+  squareAt(polar(256, 210), 22, 26),
+  beside(spot(beachStreet(1, 400), 400), 1, 22, 26),
+];
 /** Houses to buy, from a shoebox up: each with room beside it for a car. */
 export const HOUSE_YARDS: readonly Square[] = [
   beside(between(northCross(2, 4), polar(RIM, 120)), 1, 38, 28),
@@ -413,6 +418,7 @@ export const SQUARES: readonly Square[] = [
   ...STATIONS,
   ...HOSPITALS,
   ...SHOP_YARDS,
+  ...TAILOR_YARDS,
   ...HOUSE_YARDS,
   ...PAINT_SHOPS.map((shop) => shop.square),
   HELIPAD,

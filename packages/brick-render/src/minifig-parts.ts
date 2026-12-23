@@ -47,6 +47,23 @@ export const MINIFIG_TORSOS = Object.freeze(['973p7k']);
 /** Worn over the torso: a knight's breastplate. */
 export const MINIFIG_ARMOR = Object.freeze(['2587']);
 
+/** Fancy dress: hats, helmets, hair, beards and a cape, for whoever has a wardrobe. */
+export const MINIFIG_WARDROBE = Object.freeze([
+  '3626c', // a head without a face
+  '10164p01', // red beanie with a white pompom
+  '93223', // beard, medium short
+  '15501', // beard, short
+  '15500', // hair, combed sideways
+  '21268', // hair, swept back
+  '71015', // crown
+  '50231c01', // cape
+  '89520', // closed helmet
+  '61506', // fedora
+  '25977p01', // banana
+  '11262p01', // chicken
+  '24076p01', // shark
+]);
+
 /** Every minifigure part the library ships. */
 export const MINIFIG_PARTS = Object.freeze([
   ...MINIFIG_BODY,
@@ -55,4 +72,5 @@ export const MINIFIG_PARTS = Object.freeze([
   ...MINIFIG_HATS,
   ...MINIFIG_TORSOS,
   ...MINIFIG_ARMOR,
+  ...MINIFIG_WARDROBE,
 ]);

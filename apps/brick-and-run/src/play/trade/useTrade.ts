@@ -8,7 +8,8 @@ import { BLUEPRINTS } from '../building/build.ts';
 import { PLATE } from '../fights/armor.ts';
 import { ARMOR, whole } from '../fights/health.ts';
 import { calm, heatLevel } from '../police/heat.ts';
-import { VENUES, fitsGarage, offersAt, trade, venueAt, venueById } from './trade.ts';
+import { nameOf, outfitById } from '../wardrobe/outfits.ts';
+import { VENUES, WEAR, fitsGarage, offersAt, trade, venueAt, venueById } from './trade.ts';
 import type { GaragedCar, Venue } from './trade.ts';
 import { cycle, pickUp, ready, weaponById } from '../fights/weapons.ts';
 import type { Building } from '../building/useBuilding.ts';
@@ -22,10 +23,11 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 
 /** Where studs go: counters and tills, houses with a drive, and paint shops. */
 export function useTrade(run: Run, { carry }: Hands, { drawUp }: Building, { travel }: Metro) {
-  const { wear, host, frame, vehicles, setOwned, damage, live, pilots, earn, show, turnTo } = run;
+  const { dress, wear, host, frame, vehicles, setOwned, damage, live, pilots, earn, show, turnTo } =
+    run;
   const purse = () => {
-    const { studs: money, carried: now, owned: mine, tills, armor } = live.current;
-    return { studs: money, carried: now, owned: mine, tills, armor };
+    const { studs: money, carried: now, owned: mine, tills, armor, closet } = live.current;
+    return { studs: money, carried: now, owned: mine, tills, armor, closet };
   };
   /** Takes up the offer picked at the counter. */
   const accept = () => {
@@ -49,6 +51,26 @@ export function useTrade(run: Run, { carry }: Hands, { drawUp }: Building, { tra
       earn(-offer.price);
       carry(next, bought.id);
       chime('pick');
+      return;
+    }
+    if (offer.id === 'shuffle' || offer.id.startsWith(WEAR)) {
+      const { owned: mine } = state.closet;
+      const mixed = offer.id === 'shuffle';
+      const wears = mixed
+        ? `mix:${1 + Math.floor(Math.random() * 99999)}`
+        : offer.id.slice(WEAR.length);
+      const first = !mine.has(wears);
+      // One handful out of the drawer at a time.
+      const kept = mixed ? [...mine].filter((id) => !id.startsWith('mix:')) : [...mine];
+      earn(-offer.price);
+      dress({ wears, owned: new Set([...kept, wears]) });
+      chime(first ? 'all' : 'pick');
+      if (first)
+        show({
+          title: nameOf(wears),
+          text: outfitById(wears)?.line ?? 'Nobody else will ever turn up in the same thing.',
+          tone: 'good',
+        });
       return;
     }
     if (venue.kind === 'metro') {

@@ -1,6 +1,8 @@
 import { Box3, Group, Matrix4, Vector3 } from 'three';
 import type { Object3D } from 'three';
 import { coloredLDrawModel } from '@brick-workshop/render/ldraw';
+import { printOn } from './minifig-paint.ts';
+import type { Paint } from './minifig-paint.ts';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 
 /**
@@ -35,6 +37,10 @@ export interface MinifigOutfit {
   headgear?: { part: string; color: number };
   /** A breastplate, worn over the torso. */
   armor?: { part: string; color: number };
+  /** Whatever else it has on: a beard on the head, a cape on the shoulders. */
+  extras?: readonly { part: string; color: number; on: 'head' | 'torso' }[];
+  /** Printed on it, over the colours above. */
+  paint?: { head?: Paint; torso?: Paint; arms?: Paint; legs?: Paint };
   /** What it holds in its right hand. */
   held?: readonly HeldPart[];
 }
@@ -111,14 +117,21 @@ export function buildMinifig(
   outfit: MinifigOutfit = CLASSIC_OUTFIT,
 ) {
   const part = (id: string, color: number) => coloredLDrawModel(models[id], color);
+  const { paint } = outfit;
+  const printed = (object: Group, print?: Paint, how?: Parameters<typeof printOn>[2]) =>
+    print ? printOn(object, print, how) : object;
   const body = new Group();
-  body.add(part(models[outfit.torsoPart ?? ''] ? outfit.torsoPart! : '973', outfit.torso));
+  const torso = part(models[outfit.torsoPart ?? ''] ? outfit.torsoPart! : '973', outfit.torso);
+  body.add(printed(torso, paint?.torso, { from: 0 }));
   const { armor } = outfit;
   if (armor && models[armor.part]) body.add(part(armor.part, armor.color));
   // The head turns on the neck and carries its hair or hat along.
   const neck = new Group();
   neck.position.set(0, -24, 0);
-  neck.add(part(models[outfit.head] ? outfit.head : CLASSIC_OUTFIT.head, outfit.skin));
+  const face = part(models[outfit.head] ? outfit.head : CLASSIC_OUTFIT.head, outfit.skin);
+  neck.add(printed(face, paint?.head, { round: true }));
+  for (const { part: id, color, on } of outfit.extras ?? [])
+    if (models[id]) (on === 'head' ? neck : body).add(part(id, color));
   const { headgear } = outfit;
   const hat = headgear && models[headgear.part] ? part(headgear.part, headgear.color) : null;
   if (hat) neck.add(hat);
@@ -127,7 +140,7 @@ export function buildMinifig(
   const leg = (id: string) => {
     const pivot = new Group();
     pivot.position.set(0, 44, 0);
-    pivot.add(part(id, outfit.legs));
+    pivot.add(printed(part(id, outfit.legs), paint?.legs));
     body.add(pivot);
     return pivot;
   };
@@ -136,7 +149,8 @@ export function buildMinifig(
     const pivot = new Group();
     pivot.position.copy(shoulder);
     const toShoulder = new Matrix4().makeTranslation(-shoulder.x, -shoulder.y, -shoulder.z);
-    pivot.add(placed(part(id, outfit.arms), toShoulder.clone().multiply(armMatrix)));
+    const sleeve = printed(part(id, outfit.arms), paint?.arms);
+    pivot.add(placed(sleeve, toShoulder.clone().multiply(armMatrix)));
     pivot.add(placed(part('3820', outfit.skin), toShoulder.multiply(handMatrix)));
     body.add(pivot);
     return pivot;

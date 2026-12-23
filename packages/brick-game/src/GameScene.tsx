@@ -283,6 +283,7 @@ export function GameScene(props: GameSceneProps) {
           active={hands}
           paused={!props.playing}
           light={light}
+          wears={props.addon?.outfit}
         />
       )}
       <Shaker />

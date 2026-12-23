@@ -48,6 +48,7 @@ export function Hud({
         carried,
         owned,
         armor: hud.armor,
+        closet: run.closet,
         tills: new Map([[venue.id, hud.till]]),
       })
     : [];
