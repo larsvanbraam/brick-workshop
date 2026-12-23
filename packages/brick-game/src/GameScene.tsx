@@ -214,6 +214,7 @@ export function GameScene(props: GameSceneProps) {
         tiltShift={props.tiltShift}
         probe={probe}
         indoors={props.addon?.indoors ?? false}
+        weather={props.addon?.weather}
       />
       {[...chunks].map(([key, pieces]) => (
         <ChunkView

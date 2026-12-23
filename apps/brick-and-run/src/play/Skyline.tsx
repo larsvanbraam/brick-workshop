@@ -9,8 +9,8 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
-import { skyAt } from '@brick-workshop/game/sky.ts';
-import type { DayClock } from '@brick-workshop/game/sky.ts';
+import { fogRange, overcast, skyAt } from '@brick-workshop/game/sky.ts';
+import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
 import { brickamiColumn } from '../world/column.ts';
 import { MOUNTAIN } from '../world/wild.ts';
 
@@ -44,6 +44,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 light;
   uniform float fogNear;
   uniform float fogFar;
+  uniform float veil;
   varying vec3 vColor;
   varying float vAway;
   float noise(vec2 pixel) {
@@ -52,7 +53,7 @@ const fragmentShader = /* glsl */ `
   void main() {
     // The bricks take over well inside the fog, a grain at a time.
     if (smoothstep(fogNear, fogNear + (fogFar - fogNear) * 0.5, vAway) <= noise(gl_FragCoord.xy)) discard;
-    float most = mix(0.55, 0.8, smoothstep(300.0, 1500.0, vAway));
+    float most = mix(mix(0.55, 0.8, smoothstep(300.0, 1500.0, vAway)), 1.0, veil);
     float haze = min(smoothstep(fogNear, fogFar, vAway), most);
     gl_FragColor = vec4(mix(vColor * light, horizon, haze), 1.0);
     #include <colorspace_fragment>
@@ -105,7 +106,17 @@ function shape(seed: number, frame: number) {
   return geometry;
 }
 
-export function Skyline({ seed, frame, clock }: { seed: number; frame: number; clock: DayClock }) {
+export function Skyline({
+  seed,
+  frame,
+  clock,
+  weather,
+}: {
+  seed: number;
+  frame: number;
+  clock: DayClock;
+  weather: { readonly current: Weather };
+}) {
   // Never disposed, like the street lights' rig.
   const mesh = useMemo(() => {
     const material = new ShaderMaterial({
@@ -116,6 +127,7 @@ export function Skyline({ seed, frame, clock }: { seed: number; frame: number; c
         light: { value: new Color() },
         fogNear: { value: 100 },
         fogFar: { value: 250 },
+        veil: { value: 0 },
       },
     });
     const mountain = new Mesh(shape(seed, frame), material);
@@ -125,15 +137,20 @@ export function Skyline({ seed, frame, clock }: { seed: number; frame: number; c
   }, [seed, frame]);
   useFrame(({ scene }) => {
     const { uniforms } = mesh.material;
-    const sky = skyAt(clock.time);
+    const sky = overcast(skyAt(clock.time), weather.current);
+    const { cloud, fog } = weather.current;
     uniforms.horizon!.value.copy(sky.horizon);
+    uniforms.veil!.value = Math.max(fog, cloud * 0.6);
     uniforms
       .light!.value.copy(sky.key.color)
       .multiplyScalar(Math.min(1, sky.key.intensity * 0.32))
       .addScalar(0.02);
     if (scene.fog instanceof Fog) {
-      uniforms.fogNear!.value = scene.fog.near;
-      uniforms.fogFar!.value = scene.fog.far;
+      // Where the fog would be on a clear day: the coarse shape never comes nearer than that.
+      const clear = fogRange(1);
+      const thick = fogRange(1, fog);
+      uniforms.fogNear!.value = (scene.fog.near * clear.near) / thick.near;
+      uniforms.fogFar!.value = (scene.fog.far * clear.far) / thick.far;
     }
   });
   return <primitive object={mesh} />;

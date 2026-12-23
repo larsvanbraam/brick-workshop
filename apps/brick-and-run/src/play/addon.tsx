@@ -99,6 +99,9 @@ import { VENUES, fitsGarage, offersAt, readEstate, trade, venueAt, venueById } f
 import type { GaragedCar, Offer, Venue } from './trade.ts';
 import { TrafficLights } from './TrafficLights.tsx';
 import { Windmill } from './Windmill.tsx';
+import { Rain } from './Rain.tsx';
+import { Climate } from './weather.ts';
+import type { WeatherKind } from './weather.ts';
 import { signalTime } from '../world/signals.ts';
 
 /** What Brick & Run adds to the game: traffic, heat, jobs, cab fares, paint shops and lost bricks. */
@@ -238,6 +241,8 @@ export function useRunAddon(host: AddonHost): Addon {
   const [fallenOver] = useState(() => new Fallen());
   const [damage] = useState(() => new Damage());
   const [fireworks] = useState(() => new Fireworks());
+  /** The weather, stepped with everything else and read by whatever draws it; not saved. */
+  const [climate] = useState(() => new Climate());
   /** Blasts this moment, which knock people apart, and when each is spent. */
   const [blasts] = useState(() => [] as { hazard: Hazard; until: number }[]);
   /** Street lights knocked down, until the player has been away and they stand again. */
@@ -362,6 +367,8 @@ export function useRunAddon(host: AddonHost): Addon {
     Object.assign(window, {
       brickAndRun: {
         clock: host.clock,
+        /** `weather('storm')` holds it, `weather(null)` lets it go; true skips the easing. */
+        weather: (kind: WeatherKind | null, atOnce?: boolean) => climate.force(kind, atOnce),
         walk,
         pieces: host.piecesIn,
         live,
@@ -1123,6 +1130,9 @@ export function useRunAddon(host: AddonHost): Addon {
     const state = live.current;
     const vehicle = vehicles.find(({ id }) => id === driving) ?? null;
     const speed = vehicle?.speed ?? 0;
+    // Clear in a cut scene and down in the metro.
+    const unseen = director.cutscene !== null || isUnder(frame / 2 - walker.z);
+    climate.step(delta, host.clock.time, unseen);
     if (director.step(delta)) {
       // Traffic goes on, and nobody is after anyone.
       pilots.wanted = 0;
@@ -1666,8 +1676,16 @@ export function useRunAddon(host: AddonHost): Addon {
         <Skyhook pilots={pilots} probe={probe} covered={sheltered} />
         <Windmill frame={frame} probe={probe} broken={broken} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
-        <Headlights vehicles={vehicles} clock={host.clock} />
-        <Skyline seed={seed} frame={frame} clock={host.clock} />
+        <Headlights vehicles={vehicles} clock={host.clock} weather={climate} />
+        <Skyline seed={seed} frame={frame} clock={host.clock} weather={climate} />
+        <Rain
+          weather={climate}
+          probe={probe}
+          walk={walk}
+          seed={seed}
+          frame={frame}
+          playing={playing}
+        />
         <StreetLights
           seed={seed}
           frame={frame}
@@ -1675,6 +1693,7 @@ export function useRunAddon(host: AddonHost): Addon {
           probe={probe}
           broken={broken}
           fireworks={fireworks}
+          weather={climate}
         />
       </>
     ),
@@ -1797,6 +1816,7 @@ export function useRunAddon(host: AddonHost): Addon {
     people,
     standing,
     indoors: below,
+    weather: climate,
     save: () =>
       ({
         studs: live.current.studs,

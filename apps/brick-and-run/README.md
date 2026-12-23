@@ -43,6 +43,10 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
 - **Wreck cars.** Every knock costs one some of its grip: it smokes, then burns, and three and a half
   seconds later it goes up and may set off the cars beside it. A paint shop clicks the dents out.
 - **After dark** headlights come on, and the lampposts, bridges and stadium light up, unless you have driven through them.
+- **Weather.** Mostly sunny, with clouds, a downpour now and then, a thunderstorm at times and mist on
+  some mornings (`src/play/weather.ts`, drawn by `Rain.tsx`). Cars and lamps light up in the murk.
+  In development, `brickAndRun.weather('storm')` holds one (`clear`, `cloudy`, `rain`, `storm`, `mist`),
+  `brickAndRun.weather(null)` lets it go again.
 - **Heat** brings up to four patrol cars. Stay out of sight to cool down, or stop at a
   Spray It Don't Say It (100 studs) for a new colour. Stand still beside a Separator and you are
   separated: 10% of your studs, and you wake up at the nearest Separation Station.

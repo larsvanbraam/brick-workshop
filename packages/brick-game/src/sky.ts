@@ -111,6 +111,98 @@ export function skyAt(time: TimeOfDay): SkyState {
   };
 }
 
+/** What the weather does to the sky, each from 0 to 1; all 0 is a clear day. */
+export interface Weather {
+  /** How much of the sky is covered. */
+  cloud: number;
+  /** How hard it rains. */
+  rain: number;
+  /** How far the haze has drawn in. */
+  fog: number;
+  /** A flash of lightning. */
+  flash: number;
+}
+
+const GREY = {
+  /** Overhead and low down: under thin cloud, under rain, and at night, when a town lights it. */
+  zenith: { dull: new Color('#97a3b2'), wet: new Color('#56606e'), night: new Color('#0e121b') },
+  horizon: { dull: new Color('#c2cad2'), wet: new Color('#848e9a'), night: new Color('#1e2431') },
+  mist: new Color('#d5dade'),
+  lamp: new Color('#dfe4ec'),
+  flash: new Color('#c3ceff'),
+};
+
+/** A colour with some of its hue taken out, as bright as it was. */
+function washedOut(color: Color, amount: number) {
+  const light = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  return color.clone().lerp(new Color(light, light, light), amount);
+}
+
+/**
+ * The sky with the weather in it: under cloud the sun is weaker and whiter, the sky grey, and the
+ * stars, sun and moon are hidden, while what falls from all round grows a little, so that the
+ * plastic is lit softly rather than dimly. Nothing gets darker at night. A flash of lightning
+ * brightens it all for a moment. A clear sky is given back as it is.
+ */
+export function overcast(sky: SkyState, weather?: Weather | null): SkyState {
+  if (!weather) return sky;
+  const { cloud, rain, fog, flash } = weather;
+  if (cloud <= 0 && fog <= 0 && flash <= 0) return sky;
+  const day = smoothstep(-0.12, 0.28, sky.elevation);
+  const grey = ({ dull, wet, night }: typeof GREY.zenith) =>
+    night.clone().lerp(dull.clone().lerp(wet, rain), day);
+  const haze = grey(GREY.horizon).lerp(GREY.mist, fog * (1 - rain) * day);
+  const horizon = sky.horizon.clone().lerp(haze, Math.max(cloud * 0.95, fog));
+  const zenith = sky.zenith
+    .clone()
+    .lerp(grey(GREY.zenith), cloud * 0.95)
+    .lerp(horizon, fog * 0.6)
+    .lerp(GREY.flash, flash * 0.6);
+  horizon.lerp(GREY.flash, flash * 0.45);
+  const fill = {
+    sky: washedOut(sky.fill.sky, cloud * 0.7).lerp(GREY.flash, flash),
+    ground: washedOut(sky.fill.ground, cloud * 0.5),
+    intensity: sky.fill.intensity * (1 + day * (0.25 * cloud - 0.25 * rain)) + flash * 2.4,
+  };
+  return {
+    ...sky,
+    zenith,
+    horizon,
+    fill,
+    key: {
+      direction: sky.key.direction,
+      color: sky.key.color.clone().lerp(GREY.lamp, cloud * 0.8 * day),
+      intensity: sky.key.intensity * (1 - day * Math.min(0.78, 0.68 * cloud + 0.25 * fog)),
+    },
+    environment: sky.environment * (1 - day * (0.15 * cloud + 0.15 * rain)) + flash * 0.25,
+    stars: sky.stars * Math.max(0, 1 - cloud - fog),
+    sunDisc: sky.sunDisc * Math.max(0, 1 - 1.3 * cloud - fog),
+    moonDisc: sky.moonDisc * Math.max(0, 1 - cloud - 0.7 * fog),
+  };
+}
+
+const CLOUD = {
+  lit: { dull: new Color('#eef1f4'), wet: new Color('#8a929e'), night: new Color('#262d3c') },
+  under: { dull: new Color('#a3adba'), wet: new Color('#424a57'), night: new Color('#141925') },
+};
+
+/** The two shades of the clouds drawn on the sky, into `lit` and `under`. */
+export function cloudShades(sky: SkyState, weather: Weather, lit: Color, under: Color) {
+  const day = smoothstep(-0.12, 0.28, sky.elevation);
+  lit.copy(CLOUD.lit.dull).lerp(CLOUD.lit.wet, weather.rain);
+  under.copy(CLOUD.under.dull).lerp(CLOUD.under.wet, weather.rain);
+  lit.lerp(CLOUD.lit.night, 1 - day).lerp(GREY.flash, weather.flash);
+  under.lerp(CLOUD.under.night, 1 - day).lerp(GREY.flash, weather.flash * 0.5);
+}
+
+/**
+ * Where the fog starts and where nothing is left, in a world drawn `view` studs far. Thick weather
+ * draws it in, never nearer than half of that.
+ */
+export function fogRange(view: number, fog = 0) {
+  return { near: view * 0.4 * (1 - 0.75 * fog), far: view * (1 - 0.5 * fog) };
+}
+
 /**
  * The world's clock: runs at `speed` days per real second unless paused, and can be set. Read
  * every frame without React; the HUD subscribes for a once-a-second update.

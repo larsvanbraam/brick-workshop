@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   AdditiveBlending,
@@ -13,13 +13,14 @@ import {
   SpotLight,
   Vector3,
 } from 'three';
-import type { DayClock } from '@brick-workshop/game/sky.ts';
+import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
 import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { lampLevel } from '../world/lights.ts';
+import { gloom } from './weather.ts';
 
 /**
- * Headlights, on from dusk for every car with someone in it. They glow and light a patch of road
+ * Headlights, on from dusk, and in rain and mist, for every car with someone in it. They glow and light a patch of road
  * ahead; the player's own is a real beam, which falls on whatever is in front of it.
  */
 
@@ -37,7 +38,15 @@ const LAMPS: Partial<Record<VehicleKind, { side: number; height: number }>> = {
 const BEAM = '#fff0cf';
 const UP = new Vector3(0, 1, 0);
 
-export function Headlights({ vehicles, clock }: { vehicles: readonly Vehicle[]; clock: DayClock }) {
+export function Headlights({
+  vehicles,
+  clock,
+  weather,
+}: {
+  vehicles: readonly Vehicle[];
+  clock: DayClock;
+  weather: { readonly current: Weather };
+}) {
   // Kept for as long as the page is open, and never disposed: the loading screen waits for these
   // materials to compile, and would wait in vain for one thrown away by a remount.
   const rig = useMemo(() => {
@@ -79,16 +88,19 @@ export function Headlights({ vehicles, clock }: { vehicles: readonly Vehicle[]; 
     }),
     [],
   );
+  /** Frames drawn empty at first, so that rain by day finds the shaders ready. */
+  const warming = useRef(30);
   useFrame(() => {
-    // Underground they are always on.
+    // Underground they are always on. By day the weather turns them on, and they light less.
+    const dusk = lampLevel(clock.time);
     const level = vehicles.some(({ kind, driven }) => driven && kind === 'metro')
       ? 1
-      : lampLevel(clock.time);
-    rig.lamps.visible = rig.patches.visible = level > 0;
+      : Math.max(dusk, gloom(weather.current) * 0.8);
+    rig.lamps.visible = rig.patches.visible = level > 0 || warming.current-- > 0;
     rig.beam.intensity = 0;
-    if (!level) return;
+    if (!level) return void (rig.lamps.count = rig.patches.count = 0);
     rig.glow.opacity = level;
-    rig.patch.opacity = level * 0.5;
+    rig.patch.opacity = level * 0.5 * Math.max(dusk, 0.4);
     const { matrix, turn, at, size } = scratch;
     let lamps = 0;
     let patches = 0;
@@ -111,7 +123,7 @@ export function Headlights({ vehicles, clock }: { vehicles: readonly Vehicle[]; 
       matrix.compose(at, turn, size.set(lamp.side ? 5 : 3, 1, 10));
       rig.patches.setMatrixAt(patches++, matrix);
       if (!vehicle.driven) continue;
-      rig.beam.intensity = level * 420;
+      rig.beam.intensity = Math.max(dusk, level * 0.3) * 420;
       rig.beam.position.set(
         vehicle.x + ahead.x * nose,
         vehicle.y + lamp.height + 0.6,

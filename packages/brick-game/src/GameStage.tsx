@@ -17,6 +17,7 @@ import {
   PointsMaterial,
   ShaderMaterial,
   SphereGeometry,
+  Vector2,
   Vector3,
 } from 'three';
 import {
@@ -34,8 +35,8 @@ import type { TiltShiftSetting } from './tilt-shift.ts';
 import { random } from './world/noise.ts';
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { SHADOW_INTERVAL, requestShadows, takeShadowRequest } from './shadows.ts';
-import { skyAt } from './sky.ts';
-import type { DayClock } from './sky.ts';
+import { cloudShades, fogRange, overcast, skyAt } from './sky.ts';
+import type { DayClock, Weather } from './sky.ts';
 import type { Glow } from './world/glows.ts';
 import type { Volcano } from './world/terrain.ts';
 
@@ -65,7 +66,18 @@ const SKY_SHADER = {
     uniform vec3 sunColor;
     uniform float sunDisc;
     uniform float moonDisc;
+    uniform float cloud;
+    uniform vec3 cloudLit;
+    uniform vec3 cloudUnder;
+    uniform vec2 drift;
     varying vec3 vDirection;
+    float grain(vec2 at) {
+      vec2 cell = floor(at);
+      vec2 f = fract(at);
+      f = f * f * (3.0 - 2.0 * f);
+      vec4 n = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + dot(cell, vec2(1.0, 57.0))) * 43758.5453);
+      return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
+    }
     void main() {
       vec3 direction = normalize(vDirection);
       float height = direction.y;
@@ -80,6 +92,14 @@ const SKY_SHADER = {
       float toMoon = max(dot(direction, moon), 0.0);
       color += vec3(0.6, 0.7, 0.9) * pow(toMoon, 300.0) * 0.4 * moonDisc;
       color = mix(color, vec3(0.92, 0.94, 1.0) * 1.6, smoothstep(0.99955, 0.9998, toMoon) * moonDisc);
+      // Clouds, as on a flat ceiling: more of them, and darker in the middle, as it gets worse.
+      if (cloud > 0.0 && height > 0.0) {
+        vec2 at = direction.xz / (height + 0.16) * 1.5 + drift;
+        float thick = grain(at) * 0.55 + grain(at * 2.3) * 0.3 + grain(at * 5.3) * 0.15;
+        float edge = 0.85 - 0.7 * cloud;
+        vec3 shade = mix(cloudLit, cloudUnder, smoothstep(edge, edge + 0.45, thick));
+        color = mix(color, shade, smoothstep(edge - 0.06, edge + 0.12, thick) * smoothstep(0.0, 0.18, height));
+      }
       gl_FragColor = vec4(color, 1.0);
       #include <colorspace_fragment>
     }
@@ -145,6 +165,7 @@ export function GameStage({
   tiltShift,
   probe,
   indoors,
+  weather,
 }: {
   /** The scene's frame: positions are centred on a board this size. */
   size: number;
@@ -170,6 +191,8 @@ export function GameStage({
   probe: { current: WalkProbe | null };
   /** Under a roof: lit the same day and night, with no sky and a dark distance. */
   indoors: boolean;
+  /** The weather, read every frame; a clear sky without it. */
+  weather?: { readonly current: Weather };
 }) {
   const { gl, scene, invalidate } = useThree();
   const rig = useMemo(() => {
@@ -201,6 +224,10 @@ export function GameStage({
         sunColor: { value: new Color() },
         sunDisc: { value: 1 },
         moonDisc: { value: 0 },
+        cloud: { value: 0 },
+        cloudLit: { value: new Color() },
+        cloudUnder: { value: new Color() },
+        drift: { value: new Vector2() },
       },
       side: BackSide,
       depthWrite: false,
@@ -214,7 +241,7 @@ export function GameStage({
     stars.renderOrder = -9;
     stars.frustumCulled = false;
     stars.raycast = () => {};
-    const fog = new Fog('#bcd7ec', view * 0.4, view);
+    const fog = new Fog('#bcd7ec', fogRange(view).near, fogRange(view).far);
     return { key, target, fill, dome, stars, fog };
   }, [view, shadowView]);
   /**
@@ -310,7 +337,9 @@ export function GameStage({
   }, [rig]);
   useFrame(({ camera }, delta) => {
     clock.advance(delta);
-    const sky = skyAt(clock.time);
+    const now = weather?.current;
+    const clearSky = skyAt(clock.time);
+    const sky = overcast(clearSky, now);
     const { key, target, fill, dome, stars, fog } = rig;
     // The light's shadows are centred on the walker in steps of a few studs, so they do not
     // shimmer as it walks and are redrawn only when it has moved on.
@@ -340,9 +369,18 @@ export function GameStage({
     uniforms.sunColor.value.copy(sky.key.color);
     uniforms.sunDisc.value = sky.sunDisc;
     uniforms.moonDisc.value = sky.moonDisc;
+    uniforms.cloud.value = now?.cloud ?? 0;
+    if (now?.cloud) {
+      cloudShades(clearSky, now, uniforms.cloudLit.value, uniforms.cloudUnder.value);
+      const drifted = performance.now() / 1000;
+      uniforms.drift.value.set(drifted * 0.012, drifted * 0.005);
+    }
     (stars.material as PointsMaterial).opacity = sky.stars;
     stars.visible = sky.stars > 0.01;
     fog.color.copy(sky.horizon);
+    const { near, far } = fogRange(view, indoors ? 0 : now?.fog);
+    fog.near = near;
+    fog.far = far;
     scene.environmentIntensity = sky.environment;
     dome.visible = !indoors;
     if (indoors) {

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   AdditiveBlending,
@@ -15,19 +15,20 @@ import {
   Vector3,
 } from 'three';
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
-import type { DayClock } from '@brick-workshop/game/sky.ts';
+import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { isUnder } from '../world/under.ts';
 import { lampLevel, streetLights } from '../world/lights.ts';
 import type { StreetLight } from '../world/lights.ts';
 import { FLASH } from './Blasts.tsx';
 import type { Fireworks } from './Blasts.tsx';
+import { gloom } from './weather.ts';
 
 /**
  * The city's lights at night. Every light about glows and throws a pool on the ground, which costs
  * next to nothing, and brightens slowly as the player nears. One real light falls on cars, walls and
  * people: it glides along between the lampposts round the player rather than jump from one to the
- * next.
+ * next. Rain and mist make the lamps glow by day; the pools and the real light wait for dusk.
  */
 
 /** Studs away at which a light starts to show, and at which it is as bright as it gets. */
@@ -50,6 +51,7 @@ export function StreetLights({
   probe,
   broken,
   fireworks,
+  weather,
 }: {
   seed: number;
   frame: number;
@@ -58,6 +60,7 @@ export function StreetLights({
   /** The structures knocked down since the player came by. */
   broken: ReadonlyMap<string, unknown>;
   fireworks: Fireworks;
+  weather: { readonly current: Weather };
 }) {
   // Kept for as long as the page is open, and never disposed: the loading screen waits for these
   // materials to compile, and would wait in vain for one thrown away by a remount.
@@ -107,12 +110,18 @@ export function StreetLights({
   const shade = useMemo(() => new Color(), []);
   /** Where the real light is heading and how strong it is there, eased from frame to frame. */
   const glide = useMemo(() => ({ at: new Vector3(), to: new Vector3(), strength: 0 }), []);
+  /** Frames drawn empty at first, so that rain by day finds the shaders ready. */
+  const warming = useRef(30);
   useFrame((_, delta) => {
     const walker = probe.current?.walker;
     if (!walker) return;
-    const level = isUnder(frame / 2 - walker.z) ? 1 : lampLevel(clock.time);
+    const dusk = isUnder(frame / 2 - walker.z) ? 1 : lampLevel(clock.time);
+    const level = Math.max(dusk, gloom(weather.current) * 0.5);
     rig.group.visible = true;
-    rig.bulbs.visible = rig.pools.visible = level > 0;
+    const warm = warming.current-- > 0;
+    rig.bulbs.visible = level > 0 || warm;
+    // By day the pools would hardly show, and there are a lot of them to draw over.
+    rig.pools.visible = dusk > 0 || warm;
     rig.glow.opacity = level * 0.9;
     rig.pool.opacity = level * 0.85;
     const { flash } = fireworks;
@@ -121,7 +130,7 @@ export function StreetLights({
       rig.real.color.copy(BLAZE);
       rig.real.position.copy(flash.at);
       rig.real.intensity = (flash.left / FLASH) ** 2 * 900;
-    } else if (!level) rig.real.intensity = 0;
+    } else if (!dusk) rig.real.intensity = 0;
     if (!level) return void (glide.strength = 0);
     const [x, z] = [walker.x + frame / 2, frame / 2 - walker.z];
     if (Math.hypot(x - seen.x, z - seen.z) > 6 || seen.broken !== broken.size) {
@@ -180,7 +189,7 @@ export function StreetLights({
     if (blazing) return;
     rig.real.color.set(WARM);
     rig.real.position.copy(glide.at);
-    rig.real.intensity = level * 170 * glide.strength;
+    rig.real.intensity = dusk * 170 * glide.strength;
   });
   return <primitive object={rig.group} />;
 }

@@ -8,7 +8,7 @@ import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import type { Locale } from './locale.ts';
-import type { DayClock } from './sky.ts';
+import type { DayClock, Weather } from './sky.ts';
 import type { MapPin } from './Minimap.tsx';
 import type { Terrain } from './world/terrain.ts';
 
@@ -121,6 +121,11 @@ export interface Addon {
   standing?: (chunk: string) => readonly Brick[];
   /** Whether the player is under a roof the sky has no say in: no sun, and dark in the distance. */
   indoors?: boolean;
+  /**
+   * The weather in the sky, if the game has any: read every frame, so it changes in place. Without
+   * it the sky is always clear.
+   */
+  weather?: { readonly current: Weather };
   /** The cut scene being shown, if one is. */
   cutscene?: Cutscene | null;
   /** What to keep in the save game. */

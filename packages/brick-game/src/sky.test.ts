@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { DAY_SECONDS, DayClock, clockTime, isDaytime, skyAt } from './sky.ts';
+import { DAY_SECONDS, DayClock, clockTime, fogRange, isDaytime, overcast, skyAt } from './sky.ts';
+import type { SkyState } from './sky.ts';
 
 describe('the sky', () => {
   it('puts the sun high and bright at noon, with no stars', () => {
@@ -61,5 +62,60 @@ describe('the clock', () => {
     expect(calls).toBe(0);
     clock.advance(DAY_SECONDS / 24);
     expect(calls).toBe(1);
+  });
+});
+
+describe('the weather in the sky', () => {
+  const clear = { cloud: 0, rain: 0, fog: 0, flash: 0 };
+  const storm = { cloud: 1, rain: 1, fog: 0.6, flash: 0 };
+  const light = (color: SkyState['zenith']) =>
+    0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+
+  it('leaves a clear sky exactly as it is', () => {
+    const noon = skyAt(0.5);
+    expect(overcast(noon)).toBe(noon);
+    expect(overcast(noon, clear)).toBe(noon);
+    expect(fogRange(200)).toEqual({ near: 80, far: 200 });
+  });
+
+  it('greys and dims the day under cloud, without touching what it was given', () => {
+    const noon = skyAt(0.5);
+    const under = overcast(noon, storm);
+    expect(under.key.intensity).toBeLessThan(noon.key.intensity * 0.35);
+    expect(under.key.intensity).toBeGreaterThan(0.4);
+    expect(under.fill.intensity).toBeGreaterThanOrEqual(noon.fill.intensity - 1e-9);
+    expect(light(under.horizon)).toBeLessThan(light(noon.horizon));
+    expect(under.zenith.b - under.zenith.r).toBeLessThan((noon.zenith.b - noon.zenith.r) / 2);
+    expect(under.sunDisc).toBe(0);
+    expect(noon.key.intensity).toBeCloseTo(2.6);
+    expect(skyAt(0.5).zenith.equals(noon.zenith)).toBe(true);
+  });
+
+  it('is never darker at night than a clear night, and hides the stars', () => {
+    const night = skyAt(0);
+    for (const weather of [storm, { cloud: 0.6, rain: 0, fog: 0.1, flash: 0 }]) {
+      const under = overcast(night, weather);
+      expect(under.key.intensity).toBeCloseTo(night.key.intensity);
+      expect(under.fill.intensity).toBeGreaterThanOrEqual(night.fill.intensity);
+      expect(light(under.fill.sky)).toBeGreaterThanOrEqual(light(night.fill.sky) - 1e-6);
+      expect(under.environment).toBeCloseTo(night.environment);
+      expect(light(under.horizon)).toBeGreaterThanOrEqual(light(night.horizon));
+      expect(light(under.zenith)).toBeGreaterThanOrEqual(light(night.zenith));
+      expect(under.stars).toBeLessThan(0.5);
+    }
+  });
+
+  it('brightens for a flash of lightning', () => {
+    const night = skyAt(0);
+    const flash = overcast(night, { ...storm, flash: 1 });
+    const dark = overcast(night, storm);
+    expect(flash.fill.intensity).toBeGreaterThan(dark.fill.intensity + 2);
+    expect(light(flash.zenith)).toBeGreaterThan(light(dark.zenith) * 5);
+  });
+
+  it('draws the fog in, never nearer than half of the view', () => {
+    const thick = fogRange(200, 1);
+    expect(thick.far).toBe(100);
+    expect(thick.near).toBeLessThan(fogRange(200).near);
   });
 });
