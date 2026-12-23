@@ -120,7 +120,7 @@ export class WalkWorld {
   water: ((x: number, z: number) => number | null) | null = null;
   /** As `drift`, for boats, which drift leaves alone: what turns them back at the world's edge. */
   current: ((x: number, z: number) => readonly [x: number, z: number] | null) | null = null;
-  private readonly cells = new Map<string, number[]>();
+  private readonly cells = new Map<number, number[]>();
   private readonly marks: number[] = [];
   private mark = 0;
   private readonly half: number;
@@ -146,14 +146,30 @@ export class WalkWorld {
 
   /** Replaces a group's boxes with boxes for these pieces. */
   setGroup(key: string, bricks: Iterable<Brick>) {
+    const steps = this.groupSteps(key, bricks);
+    while (!steps.next().done);
+  }
+
+  /**
+   * The same in steps, some dozens of pieces each, for a chunk of a world that arrives while someone
+   * is walking. Its boxes are there from the moment they are added.
+   */
+  *groupSteps(key: string, bricks: Iterable<Brick>): Generator<void, void> {
     this.removeGroup(key);
     const indices: number[] = [];
+    this.groups.set(key, indices);
+    let work = 0;
     for (const brick of bricks) {
+      if (++work % 48 === 0) {
+        yield;
+        // Replaced or taken out meanwhile.
+        if (this.groups.get(key) !== indices) return;
+      }
       if (isSolid(brick)) indices.push(this.add(this.boxOf(brick)));
       else if (blocksCamera(brick))
         indices.push(this.add({ ...this.boxOf(brick), cameraOnly: true }));
     }
-    if (indices.length) this.groups.set(key, indices);
+    if (!indices.length) this.groups.delete(key);
   }
 
   /**
@@ -167,11 +183,19 @@ export class WalkWorld {
   }
 
   removeGroup(key: string) {
+    const steps = this.dropSteps(key);
+    while (!steps.next().done);
+  }
+
+  /** `removeGroup` in steps. The group is gone from the first one; its boxes go one after another. */
+  *dropSteps(key: string): Generator<void, void> {
     const indices = this.groups.get(key);
     if (!indices) return;
+    this.groups.delete(key);
+    let work = 0;
     for (const index of indices) {
-      const box = this.boxes[index];
-      for (const cell of this.cellsOf(box)) {
+      if (++work % 96 === 0) yield;
+      for (const cell of this.cellsOf(this.boxes[index])) {
         const list = this.cells.get(cell);
         if (!list) continue;
         const at = list.indexOf(index);
@@ -181,7 +205,6 @@ export class WalkWorld {
       this.free.push(index);
       this.live--;
     }
-    this.groups.delete(key);
   }
 
   private boxOf(brick: Brick): WalkBox {
@@ -199,11 +222,16 @@ export class WalkWorld {
   }
 
   /** The stud columns a box covers: at least one, so a point on a column's edge finds it. */
-  private *cellsOf(box: WalkBox) {
+  private cellsOf(box: WalkBox) {
+    const cells: number[] = [];
     const toX = Math.max(Math.ceil(box.maxX), Math.floor(box.minX) + 1);
     const toZ = Math.max(Math.ceil(box.maxZ), Math.floor(box.minZ) + 1);
+    // One small number a column. It repeats every 32,768 studs, which is no harm: whoever looks a
+    // column up checks the boxes in it against where they are.
     for (let x = Math.floor(box.minX); x < toX; x++)
-      for (let z = Math.floor(box.minZ); z < toZ; z++) yield `${x},${z}`;
+      for (let z = Math.floor(box.minZ); z < toZ; z++)
+        cells.push(((x & 0x7fff) << 15) | (z & 0x7fff));
+    return cells;
   }
 
   private add(box: WalkBox) {
