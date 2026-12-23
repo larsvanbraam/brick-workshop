@@ -60,7 +60,7 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
 - **The story** is seven jobs, one after the other, marked ⭐ on the map (`src/play/story.ts`). Besides
   getting somewhere, a step can be to tail a car, stop one, guard one, hold a spot or beat its guards.
   The last one wins the manor.
-  Whatever a step is about has a sign over it, with how far it is (`src/play/Markers.tsx`).
+  Whatever a step is about has a sign over it, with how far it is (`Markers.tsx` in `packages/brick-game`).
 - **Cut scenes** open a new game, close the story and mark each of its jobs done. Space, Enter, Escape,
   a click or a controller's A skips them.
 - **The metro** has eight stops, marked 🚇. Walk down the stairs, or stand in the marker: driving the

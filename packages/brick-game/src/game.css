@@ -1273,3 +1273,69 @@ kbd {
 body:has(.game[data-cutscene]) .fullscreen-toggle {
   visibility: hidden;
 }
+
+/* Signs over things in the scene (see `Markers`). */
+.marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 0;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.25;
+  text-shadow:
+    0 0 4px #000,
+    0 1px 2px #000;
+  white-space: nowrap;
+}
+
+.mark[hidden] {
+  display: none;
+}
+
+.mark > * {
+  translate: 0 -100%;
+}
+
+.mark b {
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: #d9601a;
+  font-size: 16px;
+  text-shadow: none;
+}
+
+.mark.friend b {
+  background: #1f8f6d;
+}
+
+.mark.foe b {
+  background: #b3261e;
+}
+
+.mark i {
+  width: 0;
+  height: 0;
+  margin-top: 3px;
+  border: 8px solid transparent;
+  border-top: 11px solid #ff8a3c;
+  border-bottom: 0;
+}
+
+.mark.friend i {
+  border-top-color: #3fd0a4;
+}
+
+.mark.foe i {
+  border-top-color: #ff5a4f;
+}

@@ -13,7 +13,7 @@ import { LAYER, toScene as sceneSpot, toWorld } from '@brick-workshop/game/frame
 import { brickamiColumn } from '../world/column.ts';
 import { RAILS } from '../world/under.ts';
 import { Cast } from './Cast.tsx';
-import type { Rubble } from './Debris.tsx';
+import type { Rubble } from '@brick-workshop/game/Debris.tsx';
 import { Screening } from './cutscene.ts';
 import type { Effects, Line, Point, Scene, Shot } from './cutscene.ts';
 import { INTRO } from './scenes.ts';

@@ -5,7 +5,7 @@ import { forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { RAMPS } from '../world/ramps.ts';
 import { nearestRoad } from '../world/roads.ts';
-import type { Mark } from './Markers.tsx';
+import type { Mark } from '@brick-workshop/game/Markers.tsx';
 import { CityScene } from './city/CityScene.tsx';
 import { useCorners } from './city/useCorners.ts';
 import { useCrowd } from './city/useCrowd.ts';

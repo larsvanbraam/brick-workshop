@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { Color, Euler, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { COLORS, PLATE_HEIGHT, getWorldBounds } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
+import { toScene } from './frame.ts';
 
 /** Loose bricks: what flies off when something is driven into, tumbles, settles and is gone. */
 
@@ -46,6 +47,7 @@ export class Rubble {
       // A door or a window frame is one tall piece: as a box it would be a slab, so it comes
       // apart into brick-high bits.
       const tall = maxY - minY;
+      const { x, z } = toScene({ x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 }, frame);
       const parts = Math.min(4, Math.max(1, Math.round(tall / 4)));
       for (let part = 0; part < parts; part++) {
         const height = parts > 1 ? 3 : tall;
@@ -56,11 +58,7 @@ export class Rubble {
         const spread = () => (Math.random() - 0.5) * 7;
         this.add(
           {
-            at: new Vector3(
-              (minX + maxX) / 2 - frame / 2,
-              middle * PLATE_HEIGHT,
-              frame / 2 - (minZ + maxZ) / 2,
-            ),
+            at: new Vector3(x, middle * PLATE_HEIGHT, z),
             velocity: new Vector3(
               push.x * share + spread(),
               share * 9 * Math.random(),

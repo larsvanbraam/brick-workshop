@@ -6,7 +6,7 @@ import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import type { Walker } from '@brick-workshop/walk/walk';
 import { brickamiStructuresIn } from '../../world/structures.ts';
 import { Fireworks } from '../Blasts.tsx';
-import { Rubble } from '../Debris.tsx';
+import { Rubble } from '@brick-workshop/game/Debris.tsx';
 import { useDirector } from '../Director.tsx';
 import { Fallen } from '../Toppled.tsx';
 import { Buildings, POCKETS } from '../build.ts';

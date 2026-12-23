@@ -20,6 +20,10 @@
       "types": "./src/chunks.ts",
       "import": "./src/chunks.ts"
     },
+    "./Debris.tsx": {
+      "types": "./src/Debris.tsx",
+      "import": "./src/Debris.tsx"
+    },
     "./extension.ts": {
       "types": "./src/extension.ts",
       "import": "./src/extension.ts"
@@ -55,6 +59,10 @@
     "./map-route.ts": {
       "types": "./src/map-route.ts",
       "import": "./src/map-route.ts"
+    },
+    "./Markers.tsx": {
+      "types": "./src/Markers.tsx",
+      "import": "./src/Markers.tsx"
     },
     "./MenuPage.tsx": {
       "types": "./src/MenuPage.tsx",

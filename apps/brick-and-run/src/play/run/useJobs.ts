@@ -4,7 +4,7 @@ import type { MapPin } from '@brick-workshop/game/Minimap.tsx';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { LAYER, toScene } from '@brick-workshop/game/frame.ts';
 import { brickamiColumn } from '../../world/column.ts';
-import type { Mark } from '../Markers.tsx';
+import type { Mark } from '@brick-workshop/game/Markers.tsx';
 import type { City } from '../city.tsx';
 import { advance, begin, giverId, nextFare, setsOffAlarm } from '../jobs.ts';
 import type { Spot } from '../jobs.ts';
