@@ -76,7 +76,8 @@ interface Shown {
 }
 
 const nointro = () =>
-  import.meta.env.DEV && new URLSearchParams(window.location.search).has('nointro');
+  (import.meta.env.DEV || import.meta.env.MODE === 'bench') &&
+  new URLSearchParams(window.location.search).has('nointro');
 
 export function useDirector(host: AddonHost, rubble: Rubble, onOutOfDark: () => void) {
   const { seed, frame, walk, probe, clock, vehicles, driving, playing, isDrawn, utter } = host;

@@ -37,7 +37,7 @@ export function useConsole(
   const talkRef = useLatest(talkTo);
   const findRef = useLatest(find);
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
+    if (!import.meta.env.DEV && import.meta.env.MODE !== 'bench') return;
     Object.assign(window, {
       brickAndRun: {
         clock: host.clock,

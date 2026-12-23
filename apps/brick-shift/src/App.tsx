@@ -83,7 +83,7 @@ const ALL = [...CHAMBERS, SANDBOX];
 
 /** `?debug` plays without the pointer lock and puts the game on `window.shift`, for tests. */
 const PARAMS = new URLSearchParams(location.search);
-const DEBUG = import.meta.env.DEV && PARAMS.has('debug');
+const DEBUG = (import.meta.env.DEV || import.meta.env.MODE === 'bench') && PARAMS.has('debug');
 /** `?endless=<seed>&room=<n>` opens a room of the endless run directly. */
 const START_SEED = PARAMS.has('endless') ? Number(PARAMS.get('endless')) || 1 : null;
 const START =

@@ -204,6 +204,7 @@ export function GameScene(props: GameSceneProps) {
       aria-label={game().title}
     >
       <FrameGovernor onSlow={lowerDpr} />
+      {MEASURED && <Bench probe={probe} clock={props.clock} />}
       <GameStage
         size={buildArea}
         view={(props.distance.far + 0.5) * CHUNK}
@@ -324,6 +325,18 @@ export function GameScene(props: GameSceneProps) {
 }
 
 const EMPTY: readonly Brick[] = [];
+
+/** In development, and in a build made for measuring (`--mode bench`), scripts can get at the scene. */
+const MEASURED = import.meta.env.DEV || import.meta.env.MODE === 'bench';
+/** Hands the scene to `tooling/bench`, on the window. */
+function Bench({ probe, clock }: { probe: { current: WalkProbe | null }; clock: DayClock }) {
+  const { scene, gl, camera } = useThree();
+  useEffect(() => {
+    Object.assign(window, { brickGame: { scene, gl, camera, probe, clock } });
+  }, [scene, gl, camera, probe, clock]);
+  return null;
+}
+
 /** The most pixels the canvas draws: about a 1080p screen's worth. */
 const MAX_PIXELS = 2_000_000;
 
