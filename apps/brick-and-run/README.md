@@ -47,7 +47,8 @@ by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and
   last a wheel, on three of which a car is slow and pulls to one side. Smoke is the last warning; the next knock leaves
   whoever drove it on foot in a pile of its bricks (`shed.ts` in `packages/brick-vehicles` says which piece goes when).
   Shots and blasts set a car on fire instead: three and a half seconds later it goes up, and takes what stands near
-  with it. Planes, helicopters and trains only burn. A paint shop or your own garage clicks everything back on.
+  with it. Planes, helicopters and trains only burn. A paint shop clicks everything back on, on anything with
+  wheels, and so does your own garage.
 - **After dark** headlights come on, and the lampposts, bridges and stadium light up, unless you have driven through them.
 - **Weather.** Mostly sunny, with clouds, a downpour now and then, a thunderstorm at times and mist on
   some mornings (`src/play/weather/weather.ts`, drawn by `Rain.tsx`). Cars and lamps light up in the murk.

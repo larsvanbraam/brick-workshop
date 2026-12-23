@@ -604,6 +604,9 @@ const BODYWORK: Partial<Record<VehicleKind, number>> = {
   jetski: ORANGE,
 };
 
+/** Whether a coat of paint does anything for a kind: an ambulance stays an ambulance. */
+export const isPaintable = (kind: VehicleKind) => BODYWORK[kind] !== undefined;
+
 /** A patrol car's two lights, either end of the windscreen's top. */
 const BEACONS: readonly Placement[] = [
   piece('3005', TRANS_RED, [-30, -119, -40]),

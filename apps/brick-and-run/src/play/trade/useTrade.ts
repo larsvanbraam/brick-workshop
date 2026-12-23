@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { LAYER, toScene } from '@brick-workshop/game/frame.ts';
-import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
+import { isPaintable } from '@brick-workshop/vehicles/models';
+import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
 import { CITY_LAYER, PAINT_SHOPS } from '../../world/map/map.ts';
 import { BLUEPRINTS } from '../building/build.ts';
 import { PLATE } from '../fights/armor.ts';
@@ -16,8 +17,6 @@ import type { Metro } from '../metro/useMetro.ts';
 import type { Run, Now } from '../core/useRun.ts';
 
 const RESPRAY = 100;
-
-const SPRAYABLE: ReadonlySet<VehicleKind> = new Set(['car', 'racecar', 'supercar']);
 
 const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 
@@ -184,32 +183,54 @@ export function useTrade(run: Run, { carry }: Hands, { drawUp }: Building, { tra
     }
   };
   const resprayed = useRef<string | null>(null);
-  /** Paint shops: roll in, stop, come out another colour. `near` is how far off the Separators are. */
+  /** Says once a visit why the shop does nothing. */
+  const refused = useRef(false);
+  const refuse = (text: string) => {
+    if (refused.current) return;
+    refused.current = true;
+    show({ title: "Spray It Don't Say It", text, tone: 'bad' });
+  };
+  /**
+   * Paint shops: roll in on anything with wheels, stop, and come out whole, in another colour where there
+   * is bodywork to paint. `near` is how far off the Separators are.
+   */
   const spray = (now: Now, near: number) => {
     const { at, vehicle, speed } = now;
     const state = live.current;
-    if (vehicle && Math.abs(speed) < 2 && SPRAYABLE.has(vehicle.kind))
-      for (const [i, { square }] of PAINT_SHOPS.entries()) {
-        const cost = state.owned.has(`paint${i}`) ? 0 : RESPRAY;
-        const inside = at.x > square.x0 && at.x < square.x1 && at.z > square.z0 && at.z < square.z1;
-        if (!inside || resprayed.current === vehicle.id) continue;
-        if (!heatLevel(state.heat) && damage.level(vehicle.id) < 0.1) continue;
-        if (near < 22 || state.studs < cost) continue;
-        resprayed.current = vehicle.id;
-        const others = PAINTS.filter((paint) => paint !== vehicle.paint);
-        vehicle.paint = others[Math.floor(Math.random() * others.length)]!;
-        earn(-cost);
-        damage.mend(vehicle.id);
-        state.heat = calm();
-        pilots.callOff();
-        chime('all');
-        show({
-          title: "Spray It Don't Say It",
-          text: `New colour, dents clicked out. ${cost ? `${cost} studs` : 'On the house'}, no questions.`,
-          tone: 'good',
-        });
-      }
-    if (Math.abs(speed) > 5) resprayed.current = null;
+    if (Math.abs(speed) > 5) {
+      resprayed.current = null;
+      refused.current = false;
+    }
+    if (!vehicle || Math.abs(speed) >= 2 || VEHICLES[vehicle.kind].handling !== 'ground') return;
+    if (resprayed.current === vehicle.id) return;
+    const shop = PAINT_SHOPS.findIndex(
+      ({ square: { x0, x1, z0, z1 } }) => at.x > x0 && at.x < x1 && at.z > z0 && at.z < z1,
+    );
+    if (shop < 0) return;
+    const paints = isPaintable(vehicle.kind);
+    const wanted = heatLevel(state.heat) > 0;
+    // Nobody pays for a scratch.
+    const hurt = damage.level(vehicle.id) >= 0.1;
+    // Another colour throws them off; without one there is only the damage to see to.
+    if (!hurt && !(wanted && paints)) return;
+    const cost = state.owned.has(`paint${shop}`) ? 0 : RESPRAY;
+    if (near < 22) return refuse('Not with them watching. Lose the Separators first.');
+    if (state.studs < cost) return refuse(`${cost} studs, up front. Bricks do not grow on trees.`);
+    resprayed.current = vehicle.id;
+    earn(-cost);
+    damage.mend(vehicle.id);
+    if (paints) {
+      const others = PAINTS.filter((paint) => paint !== vehicle.paint);
+      vehicle.paint = others[Math.floor(Math.random() * others.length)]!;
+      state.heat = calm();
+      pilots.callOff();
+    }
+    chime('all');
+    show({
+      title: "Spray It Don't Say It",
+      text: `${hurt ? 'Every piece back on' : 'Good as new'}${paints ? ', in a new colour' : ''}. ${cost ? `${cost} studs` : 'On the house'}, no questions.`,
+      tone: 'good',
+    });
   };
 
   return { accept, choose, step, spray };
