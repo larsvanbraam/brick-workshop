@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
-import type { Object3D } from 'three';
+import type { Material, Object3D } from 'three';
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
+import { plastic } from '@brick-workshop/render/finishes';
 import { mergeModel } from '@brick-workshop/render/merge-model';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
 import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
@@ -41,7 +42,11 @@ const instanced = (model: Object3D, count: number) =>
   mergeModel(model)
     .children.filter((child): child is Mesh => child instanceof Mesh)
     .map((mesh) => {
-      const many = new InstancedMesh(mesh.geometry, mesh.material, count);
+      const many = new InstancedMesh(
+        mesh.geometry,
+        plastic((mesh.material as Material).transparent),
+        count,
+      );
       many.frustumCulled = false;
       many.count = 0;
       many.receiveShadow = true;

@@ -3,7 +3,7 @@ import { atRest } from '@brick-workshop/render/at-rest';
 import { EdgeLod } from '@brick-workshop/render/edge-lod';
 import { useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera, Vector3 } from 'three';
-import type { Group } from 'three';
+import type { Group, Scene } from 'three';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
 import { MINIFIG, followDistance } from '@brick-workshop/walk/walk';
@@ -148,7 +148,7 @@ export function Vehicles({
   /** What the player has on; the classic red and blue, when left out. */
   wears?: MinifigOutfit;
 }) {
-  const { camera, gl, invalidate } = useThree();
+  const { camera, gl, scene, invalidate } = useThree();
   const [models, setModels] = useState<Record<string, Group> | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -547,7 +547,7 @@ export function Vehicles({
         animating = true;
         wake.follow(vehicle, delta, camera.position);
       }
-      restOf(rig).pose(vehicle, y);
+      restOf(rig, scene).pose(vehicle, y);
     }
 
     // A steam locomotive's chimney puffs while it works, harder the faster it goes.
@@ -697,8 +697,8 @@ class Rest {
   private readonly parts: { still: boolean }[];
   private last: readonly unknown[] = [];
 
-  constructor(rig: VehicleRig) {
-    this.parts = [rig.root, ...rig.trailers].map((root) => atRest(root));
+  constructor(rig: VehicleRig, scene: Scene) {
+    this.parts = [rig.root, ...rig.trailers].map((root) => atRest(root, scene));
   }
 
   pose(vehicle: Vehicle, y: number) {
@@ -710,9 +710,9 @@ class Rest {
   }
 }
 const rests = new WeakMap<VehicleRig, Rest>();
-function restOf(rig: VehicleRig) {
+function restOf(rig: VehicleRig, scene: Scene) {
   let own = rests.get(rig);
-  if (!own) rests.set(rig, (own = new Rest(rig)));
+  if (!own) rests.set(rig, (own = new Rest(rig, scene)));
   return own;
 }
 

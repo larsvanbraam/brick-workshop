@@ -56,6 +56,10 @@ function sheet({ id, draw }: Paint, size: number) {
   return texture;
 }
 
+/** Every print's material, and each part's shape with room for it: whoever wears the same has the same. */
+const inks = new Map<string, MeshStandardMaterial>();
+const cut = new WeakMap<BufferGeometry, Map<string, BufferGeometry>>();
+
 /**
  * Prints on every face of a part. `round` wraps it as round a tin; `from` is the height the print starts at,
  * for a part with something sticking out over it, in its own units.
@@ -68,12 +72,26 @@ export function printOn(
   if (typeof document === 'undefined') return part;
   part.updateWorldMatrix(true, true);
   const toPart = part.matrixWorld.clone().invert();
+  let ink = inks.get(paint.id);
+  if (!ink) {
+    const map = sheet(paint, round ? 256 : 192);
+    inks.set(paint.id, (ink = new MeshStandardMaterial({ map, roughness: 0.35, metalness: 0 })));
+  }
+  const wearing = `${paint.id}:${round}:${from}`;
+  const bare: Mesh[] = [];
+  part.traverse((object) => {
+    if (object instanceof Mesh) bare.push(object);
+  });
+  const ready = bare.map((mesh) => cut.get(mesh.geometry)?.get(wearing));
+  if (ready.every(Boolean)) {
+    bare.forEach((mesh, i) => Object.assign(mesh, { geometry: ready[i], material: ink }));
+    return part;
+  }
   const meshes: { mesh: Mesh; to: Matrix4; geometry: BufferGeometry }[] = [];
   const low = new Vector3(Infinity, Infinity, Infinity);
   const high = low.clone().negate();
   const at = new Vector3();
-  part.traverse((object) => {
-    if (!(object instanceof Mesh)) return;
+  for (const object of bare) {
     const source = object.geometry as BufferGeometry;
     const geometry = source.index ? source.toNonIndexed() : source.clone();
     const to = new Matrix4().multiplyMatrices(toPart, object.matrixWorld);
@@ -84,10 +102,9 @@ export function printOn(
       high.max(at);
     }
     meshes.push({ mesh: object, to, geometry });
-  });
+  }
   if (from !== undefined) low.y = from;
   const span = high.clone().sub(low);
-  const map = sheet(paint, round ? 256 : 192);
   const corners = [new Vector3(), new Vector3(), new Vector3()] as const;
   const [ab, ac, out] = [new Vector3(), new Vector3(), new Vector3()];
   for (const { mesh, to, geometry } of meshes) {
@@ -139,8 +156,11 @@ export function printOn(
     }
     geometry.setAttribute('uv', new BufferAttribute(uv, 2));
     geometry.clearGroups();
+    geometry.computeBoundingSphere();
+    const known = cut.get(mesh.geometry) ?? new Map<string, BufferGeometry>();
+    cut.set(mesh.geometry, known.set(wearing, geometry));
     mesh.geometry = geometry;
-    mesh.material = new MeshStandardMaterial({ map, roughness: 0.35, metalness: 0 });
+    mesh.material = ink;
   }
   return part;
 }

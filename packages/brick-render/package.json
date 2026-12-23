@@ -115,6 +115,14 @@
     "./vehicle-parts": {
       "types": "./src/vehicle-parts.ts",
       "import": "./src/vehicle-parts.ts"
+    },
+    "./finishes": {
+      "types": "./src/finishes.ts",
+      "import": "./src/finishes.ts"
+    },
+    "./part-mesh": {
+      "types": "./src/part-mesh.ts",
+      "import": "./src/part-mesh.ts"
     }
   },
   "scripts": {

@@ -8,6 +8,7 @@ import {
   LineSegments,
   Mesh,
   MeshStandardMaterial,
+  Texture,
   Vector3,
 } from 'three';
 import { mergeModel } from './merge-model';
@@ -19,17 +20,37 @@ const box = (color: number, x: number) => {
 };
 
 describe('mergeModel', () => {
-  it('makes one mesh of each finish, with every piece where it was', () => {
+  it('makes one mesh of all plastic, with every piece where it was and in its colour', () => {
     const model = new Group();
     model.position.y = 5;
     model.add(box(0xff0000, 0), box(0xff0000, 4), box(0x0000ff, 8));
     const merged = mergeModel(model);
-    expect(merged.children).toHaveLength(2);
-    const red = (merged.children[0] as Mesh).geometry;
-    expect(red.getAttribute('position').count).toBe(72);
-    red.computeBoundingBox();
-    expect(red.boundingBox!.min.toArray()).toEqual([-0.5, 4.5, -0.5]);
-    expect(red.boundingBox!.max.toArray()).toEqual([4.5, 5.5, 0.5]);
+    expect(merged.children).toHaveLength(1);
+    const { geometry } = merged.children[0] as Mesh;
+    expect(geometry.getAttribute('position').count).toBe(108);
+    geometry.computeBoundingBox();
+    expect(geometry.boundingBox!.min.toArray()).toEqual([-0.5, 4.5, -0.5]);
+    expect(geometry.boundingBox!.max.toArray()).toEqual([8.5, 5.5, 0.5]);
+    const colour = geometry.getAttribute('color');
+    const at = (i: number) => [colour.getX(i), colour.getY(i), colour.getZ(i), colour.getW(i)];
+    expect(at(0)).toEqual([1, 0, 0, 1]);
+    expect(at(71)).toEqual([1, 0, 0, 1]);
+    expect(at(72)).toEqual([0, 0, 1, 1]);
+  });
+
+  it('keeps what is see-through apart, and what has a picture on it in its own material', () => {
+    const glass = box(0xffffff, 0);
+    Object.assign(glass.material, { transparent: true, opacity: 0.5 });
+    const poster = box(0xffffff, 2);
+    (poster.material as MeshStandardMaterial).map = new Texture();
+    const model = new Group();
+    model.add(box(0xff0000, 0), glass, poster);
+    const meshes = mergeModel(model).children as Mesh[];
+    expect(meshes).toHaveLength(3);
+    const seen = meshes.find(({ material }) => (material as MeshStandardMaterial).transparent)!;
+    expect(seen.geometry.getAttribute('color').getW(0)).toBeCloseTo(0.5);
+    const picture = meshes.find(({ material }) => material === poster.material)!;
+    expect(picture.geometry.getAttribute('uv').count).toBe(36);
   });
 
   it('keeps faces facing out when a piece is mirrored', () => {

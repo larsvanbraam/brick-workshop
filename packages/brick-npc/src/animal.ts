@@ -1,5 +1,5 @@
 import { Box3, Group, Matrix4 } from 'three';
-import { coloredLDrawModel } from '@brick-workshop/render/ldraw';
+import { partMesh } from '@brick-workshop/render/part-mesh';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 
 /** One LDraw part of an animal, in its colour, offset in LDraw units (a cow's head on its body). */
@@ -34,7 +34,7 @@ export function assembleAnimal(
   if (!parts.every(({ part }) => models[part])) return null;
   const model = new Group();
   for (const { part, color, at } of parts) {
-    const piece = coloredLDrawModel(models[part], color);
+    const piece = partMesh(models[part], color);
     if (at) piece.applyMatrix4(new Matrix4().makeTranslation(...at));
     model.add(piece);
   }

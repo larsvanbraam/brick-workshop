@@ -1,7 +1,7 @@
-import { Group, Matrix4 } from 'three';
-import type { BufferGeometry } from 'three';
-import { coloredLDrawModel } from '@brick-workshop/render/ldraw';
+import { Group, Matrix4, Mesh } from 'three';
+import type { BufferGeometry, Object3D } from 'three';
 import { mergeModel } from '@brick-workshop/render/merge-model';
+import { commonMesh, partMesh } from '@brick-workshop/render/part-mesh';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import { buildMinifig } from '@brick-workshop/walk/minifig';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
@@ -51,7 +51,7 @@ interface Driver {
 }
 
 function place(models: Record<string, Group>, placement: Placement) {
-  const object = coloredLDrawModel(models[placement.part], placement.color);
+  const object = partMesh(models[placement.part], placement.color);
   const [x, y, z] = placement.at;
   const [a, b, c, d, e, f, g, h, i] = placement.turn ?? [1, 0, 0, 0, 1, 0, 0, 0, 1];
   new Matrix4()
@@ -61,11 +61,20 @@ function place(models: Record<string, Group>, placement: Placement) {
 }
 
 /** Pieces that keep their places among themselves, drawn as one model. */
-function together(pieces: readonly Group['children'][number][]) {
+function together(models: Record<string, Group>, parts: readonly Placement[]) {
   const whole = new Group();
-  whole.add(...pieces);
-  return pieces.length ? mergeModel(whole) : whole;
+  for (const part of parts) whole.add(place(models, part));
+  return parts.length ? mergeModel(whole) : whole;
 }
+
+/** The same for what many vehicles have, such as a wheel: made once for all of them. */
+const common = (models: Record<string, Group>, parts: readonly Placement[]) =>
+  commonMesh(JSON.stringify(parts), () => together(models, parts));
+
+/** Its faces do; its black outlines have none. */
+const castShadow = (object: Object3D) => {
+  object.castShadow = object instanceof Mesh;
+};
 
 /**
  * A bogie's holder about its own pivot, which the caller places and turns on the rails, with its
@@ -76,10 +85,10 @@ function buildBogie(models: Record<string, Group>, bogie: Bogie) {
   const inner = new Group();
   inner.scale.set(...LDRAW_SCALE);
   inner.rotation.y = Math.PI;
-  for (const placement of bogie.parts) inner.add(place(models, placement));
+  inner.add(common(models, bogie.parts));
   const spin = new Group();
   spin.position.set(...bogie.wheels.pivot);
-  for (const placement of bogie.wheels.parts) spin.add(place(models, placement));
+  spin.add(common(models, bogie.wheels.parts));
   inner.add(spin);
   pivot.add(inner);
   pivot.userData.spin = spin;
@@ -99,7 +108,7 @@ export function buildVehicle(
   const ldraw = new Group();
   ldraw.scale.set(...LDRAW_SCALE);
   ldraw.rotation.y = Math.PI;
-  const whole = together(model.body.map((placement) => place(models, placement)));
+  const whole = together(models, model.body);
   ldraw.add(whole);
   const beacons = (model.beacons ?? []).map((placement) => {
     const light = new Group();
@@ -112,20 +121,12 @@ export function buildVehicle(
     steer.position.set(...entry.pivot);
     const spin = new Group();
     steer.add(spin);
-    spin.add(together(entry.parts.map((placement) => place(models, placement))));
+    spin.add(common(models, entry.parts));
     ldraw.add(steer);
     return { steer, spin, model: entry };
   });
   const seated = (wears?: MinifigOutfit): Driver => {
     const figure = buildMinifig(models, wears);
-    for (const limb of [
-      figure.leftLeg,
-      figure.rightLeg,
-      figure.leftArm,
-      figure.rightArm,
-      figure.head,
-    ])
-      limb.add(together([...limb.children]));
     figure.body.position.set(...model.rider.seat);
     figure.body.visible = false;
     ldraw.add(figure.body);
@@ -143,7 +144,7 @@ export function buildVehicle(
     const inner = new Group();
     inner.scale.set(...LDRAW_SCALE);
     inner.rotation.y = Math.PI;
-    for (const placement of trailer.body) inner.add(place(models, placement));
+    inner.add(common(models, trailer.body));
     car.add(inner);
     // Each bogie hangs under the car on its own pivot (see `poseBogies`).
     const pivots = trailer.bogies.map((bogie) => buildBogie(models, bogie));
@@ -152,10 +153,7 @@ export function buildVehicle(
     car.visible = false;
     return car;
   });
-  for (const group of [root, ...trailers])
-    group.traverse((object) => {
-      object.castShadow = true;
-    });
+  for (const group of [root, ...trailers]) group.traverse(castShadow);
   return {
     root,
     whole,
@@ -183,9 +181,7 @@ export function dressDriver(
   const figure = buildMinifig(models, outfit && { ...outfit, held: undefined });
   figure.body.position.copy(old.body.position);
   figure.body.visible = false;
-  figure.body.traverse((object) => {
-    object.castShadow = true;
-  });
+  figure.body.traverse(castShadow);
   old.body.parent!.add(figure.body);
   old.body.removeFromParent();
   rig.driver = { ...figure, rider: old.rider };
@@ -200,10 +196,8 @@ export function refit(rig: VehicleRig, vehicle: Vehicle, models: Record<string, 
   rig.body = rig.whole;
   if (shed?.pieces.size) {
     const left = dressed(vehicle).body.filter((_, index) => !shed.pieces.has(index));
-    rig.body = together(left.map((placement) => place(models, placement)));
-    rig.body.traverse((object) => {
-      object.castShadow = true;
-    });
+    rig.body = together(models, left);
+    rig.body.traverse(castShadow);
   }
   ldraw.remove(old);
   if (old !== rig.whole)
@@ -221,7 +215,7 @@ export function refit(rig: VehicleRig, vehicle: Vehicle, models: Record<string, 
 
 /** Pieces of a vehicle by themselves, the right way up about their own middle: a brick, or a wheel. */
 export function buildLoose(models: Record<string, Group>, parts: readonly Placement[]) {
-  const inner = together(parts.map((placement) => place(models, placement)));
+  const inner = together(models, parts);
   inner.scale.set(...LDRAW_SCALE);
   inner.rotation.y = Math.PI;
   // The lines along a round piece's silhouette are too fine to miss while it flies.

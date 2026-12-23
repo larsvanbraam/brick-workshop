@@ -1,6 +1,6 @@
 import { Box3, Group, Matrix4, Vector3 } from 'three';
 import type { Object3D } from 'three';
-import { coloredLDrawModel } from '@brick-workshop/render/ldraw';
+import { partMesh } from '@brick-workshop/render/part-mesh';
 import { printOn } from './minifig-paint.ts';
 import type { Paint } from './minifig-paint.ts';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
@@ -101,21 +101,8 @@ export function buildHeld(models: Record<string, Group>, held: readonly HeldPart
   const item = new Group();
   for (const { part, color, at, turn } of held)
     if (models[part])
-      item.add(placed(coloredLDrawModel(models[part], color), ldrawMatrix([...at, ...turn])));
+      item.add(placed(partMesh(models[part], color), ldrawMatrix([...at, ...turn])));
   return item;
-}
-
-/**
- * A part without its black outlines: on a brick they mark where it ends, on a face or a hand they are
- * scribbles.
- */
-function withoutLines(object: Group) {
-  const lines: Object3D[] = [];
-  object.traverse((each) => {
-    if ('isLine' in each) lines.push(each);
-  });
-  for (const line of lines) line.removeFromParent();
-  return object;
 }
 
 /**
@@ -129,9 +116,10 @@ export function buildMinifig(
   models: Record<string, Group>,
   outfit: MinifigOutfit = CLASSIC_OUTFIT,
 ) {
-  const part = (id: string, color: number) => withoutLines(coloredLDrawModel(models[id], color));
+  // Without black outlines: on a brick they mark where it ends, on a face or a hand they are scribbles.
+  const part = (id: string, color: number) => partMesh(models[id], color, false);
   const { paint } = outfit;
-  const printed = (object: Group, print?: Paint, how?: Parameters<typeof printOn>[2]) =>
+  const printed = (object: Object3D, print?: Paint, how?: Parameters<typeof printOn>[2]) =>
     print ? printOn(object, print, how) : object;
   const body = new Group();
   const torso = part(models[outfit.torsoPart ?? ''] ? outfit.torsoPart! : '973', outfit.torso);

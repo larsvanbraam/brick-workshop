@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { Group } from 'three';
 import type { Brick } from '@brick-workshop/engine';
+import { atRest } from '@brick-workshop/render/at-rest';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import { assembleMinifig, poseMinifig } from './minifig';
@@ -201,7 +202,7 @@ export function WalkMode({
    */
   onFigureReady?: () => void;
 }) {
-  const { camera, gl, invalidate } = useThree();
+  const { camera, gl, scene, invalidate } = useThree();
   const built = useMemo(
     () => (given ? null : new WalkWorld(bricks, buildArea)),
     [given, bricks, buildArea],
@@ -331,10 +332,11 @@ export function WalkMode({
     };
   }, [extras]);
   const ldrawFigureRef = useRef<MinifigRig | null>(null);
-  const ldrawFigure = useMemo(
-    () => (models ? assembleMinifig(models, outfit) : null),
-    [models, outfit],
-  );
+  const ldrawFigure = useMemo(() => {
+    const rig = models && assembleMinifig(models, outfit);
+    if (rig) atRest(rig.root, scene);
+    return rig;
+  }, [models, outfit, scene]);
   useEffect(() => {
     if (!ldrawFigure) return;
     const previous = figure.current;

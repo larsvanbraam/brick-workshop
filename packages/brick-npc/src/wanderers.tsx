@@ -266,7 +266,7 @@ export function Wanderers({
   /** Someone angry lands a punch on the player. */
   onPunch?: (id: string, at: { x: number; y: number; z: number }) => void;
 }) {
-  const { camera, size, invalidate } = useThree();
+  const { camera, size, scene, invalidate } = useThree();
   const [head] = useState(() => new Vector3());
   const [models, setModels] = useState<Record<string, Group> | null>(null);
   useEffect(() => {
@@ -327,7 +327,7 @@ export function Wanderers({
       // Turned first, and then bent, whichever way they face.
       rig.rig.root.rotation.order = 'YXZ';
       group.add(rig.rig.root);
-      atRest(rig.rig.root);
+      atRest(rig.rig.root, scene);
       const traits = { temper: spec.temper, pace: spec.pace };
       people.set(spec.id, {
         npc: createWanderer(walker, seeded(spec.seed), traits),
@@ -349,7 +349,7 @@ export function Wanderers({
       });
       if (spec.pet !== undefined) talk?.pets.set(spec.id, spec.pet);
     }
-  }, [models, specs, people, group, world, positions, talk, chorus]);
+  }, [models, specs, people, group, scene, world, positions, talk, chorus]);
   useEffect(
     () => () => {
       group.clear();
@@ -391,7 +391,9 @@ export function Wanderers({
       };
       const lose = (what: Loss, thing: Object3D, by: Hazard) => {
         const push = { x: by.velocityX, z: by.velocityZ };
-        person.lost.set(what, comesOff(thing, group, walker.y, push));
+        const stray = comesOff(thing, group, walker.y, push);
+        atRest(stray.holder, scene);
+        person.lost.set(what, stray);
         onLost?.(id, { x: walker.x, y: walker.y, z: walker.z }, what, by);
       };
       if (person.rig.kind === 'minifig')
