@@ -13,6 +13,7 @@ import { nearestRoad } from '../world/roads/roads.ts';
 import { BRICKAMI_SOURCE } from '../world/source.ts';
 import { brickamiStructures } from '../world/city/structures.ts';
 import { COOL_SECONDS, SEPARATE_SECONDS, calm, cause, heatLevel, stepHeat } from './police/heat.ts';
+import { STAGES } from '@brick-workshop/vehicles/shed';
 import { Damage, FUSE, SMOKES, knockDamage } from './wrecks/damage.ts';
 import { JOBS, LOST_BRICKS, advance, begin, nextFare, setsOffAlarm } from './jobs/jobs.ts';
 import { Pilots } from './traffic/pilots.ts';
@@ -122,11 +123,30 @@ describe('damage', () => {
     expect(damage.level('far')).toBe(0);
   });
 
-  it('only smokes from one blast at a distance', () => {
+  it('leaves what stood at a distance from one blast in bits, but not on fire', () => {
     const damage = new Damage();
     damage.blast({ x: 0, y: 0, z: 0 }, [{ id: 'b', x: 16, y: 0, z: 0 }]);
-    expect(damage.level('b')).toBeGreaterThan(SMOKES);
+    expect(damage.level('b')).toBeGreaterThan(STAGES[1].worn);
     expect(damage.burning('b')).toBe(false);
+  });
+
+  it('comes apart from knocks, once, and never burns from them', () => {
+    const damage = new Damage();
+    for (let i = 0; i < 3; i++) damage.knock('a', knockDamage(22));
+    expect(damage.level('a')).toBeGreaterThan(SMOKES);
+    expect(damage.fallen()).toEqual([]);
+    damage.knock('a', knockDamage(22));
+    expect(damage.burning('a')).toBe(false);
+    expect(damage.fallen()).toEqual(['a']);
+    expect(damage.fallen()).toEqual([]);
+  });
+
+  it('burns on when knocked while it burns', () => {
+    const damage = new Damage();
+    damage.hurt('a', 1);
+    damage.knock('a', 1);
+    expect(damage.fallen()).toEqual([]);
+    expect(damage.step(FUSE + 0.1)).toEqual(['a']);
   });
 });
 

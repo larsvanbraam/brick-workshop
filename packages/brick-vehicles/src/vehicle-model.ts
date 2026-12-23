@@ -1,16 +1,25 @@
 import { Group, Matrix4 } from 'three';
+import type { BufferGeometry } from 'three';
 import { coloredLDrawModel } from '@brick-workshop/render/ldraw';
 import { mergeModel } from '@brick-workshop/render/merge-model';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import { buildMinifig } from '@brick-workshop/walk/minifig';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { dressed } from './models';
 import type { Bogie, Placement, Rider, VehicleModel } from './models';
 import { carPoses } from './rail';
 import type { CarPose } from './rail';
+import type { Shed } from './shed';
+import { VEHICLES } from './vehicle';
 import type { Vehicle } from './vehicle';
 
 /** A vehicle's model in the scene, with the parts that move. */
 export interface VehicleRig {
+  /** The body as it left the shop, and as it is now, which is less once pieces have come off. */
+  whole: Group;
+  body: Group;
+  /** What the body is drawn without (see `refit`). */
+  shed: Shed | undefined;
   /** In scene space: placed and turned to follow the vehicle each frame. */
   root: Group;
   moving: { steer: Group; spin: Group; model: VehicleModel['moving'][number] }[];
@@ -24,7 +33,12 @@ export interface VehicleRig {
   bogies: Group[];
   /** The lights of a patrol car, left and right. */
   beacons: Group[];
+  /** How many pieces the body has, after which the lights are numbered. */
+  lights: number;
 }
+
+/** How a vehicle that lost a wheel stands, in studs and radians. */
+const SAG = { pitch: 0.035, roll: 0.05, clear: 0.12 } as const;
 
 interface Driver {
   body: Group;
@@ -84,7 +98,8 @@ export function buildVehicle(
   const ldraw = new Group();
   ldraw.scale.set(...LDRAW_SCALE);
   ldraw.rotation.y = Math.PI;
-  ldraw.add(together(model.body.map((placement) => place(models, placement))));
+  const whole = together(model.body.map((placement) => place(models, placement)));
+  ldraw.add(whole);
   const beacons = (model.beacons ?? []).map((placement) => {
     const light = new Group();
     light.add(place(models, placement));
@@ -140,7 +155,64 @@ export function buildVehicle(
     group.traverse((object) => {
       object.castShadow = true;
     });
-  return { root, moving, driver, occupant, trailers, bogies, beacons };
+  return {
+    root,
+    whole,
+    body: whole,
+    shed: undefined,
+    moving,
+    driver,
+    occupant,
+    trailers,
+    bogies,
+    beacons,
+    lights: model.body.length,
+  };
+}
+
+/** Draws a vehicle without the pieces it has lost, or whole again. */
+export function refit(rig: VehicleRig, vehicle: Vehicle, models: Record<string, Group>) {
+  const { shed } = vehicle;
+  const old = rig.body;
+  const ldraw = old.parent!;
+  rig.shed = shed;
+  rig.body = rig.whole;
+  if (shed?.pieces.size) {
+    const left = dressed(vehicle).body.filter((_, index) => !shed.pieces.has(index));
+    rig.body = together(left.map((placement) => place(models, placement)));
+    rig.body.traverse((object) => {
+      object.castShadow = true;
+    });
+  }
+  ldraw.remove(old);
+  if (old !== rig.whole)
+    old.traverse((object) => {
+      if ('geometry' in object) (object.geometry as BufferGeometry).dispose();
+    });
+  ldraw.add(rig.body);
+  rig.moving.forEach(({ steer }, index) => {
+    steer.visible = !shed?.wheels.has(index);
+  });
+  rig.beacons.forEach((light, index) => {
+    light.visible = !shed?.pieces.has(rig.lights + index);
+  });
+}
+
+/** Pieces of a vehicle by themselves, the right way up about their own middle: a brick, or a wheel. */
+export function buildLoose(models: Record<string, Group>, parts: readonly Placement[]) {
+  const inner = together(parts.map((placement) => place(models, placement)));
+  inner.scale.set(...LDRAW_SCALE);
+  inner.rotation.y = Math.PI;
+  // The lines along a round piece's silhouette are too fine to miss while it flies.
+  for (const line of inner.children.filter((each) => 'isConditionalLine' in each))
+    inner.remove(line);
+  for (const object of inner.children) {
+    object.castShadow = 'isMesh' in object;
+    object.raycast = () => {};
+  }
+  const loose = new Group();
+  loose.add(inner);
+  return loose;
 }
 
 /**
@@ -171,6 +243,15 @@ export function poseVehicle(rig: VehicleRig, vehicle: Vehicle, y: number, showDr
   root.visible = vehicle.settled;
   root.position.set(vehicle.x, y, vehicle.z);
   root.rotation.set(vehicle.pitch, vehicle.yaw, vehicle.roll, 'YXZ');
+  // A wheel short, it is down on that corner.
+  const limp = vehicle.shed?.limp;
+  if (limp) {
+    // That corner rests on the road, which lifts the one across from it.
+    const { length, width } = VEHICLES[vehicle.kind];
+    root.position.y += (length * SAG.pitch + width * SAG.roll) / 2 - SAG.clear;
+    root.rotation.x -= limp.end * SAG.pitch;
+    root.rotation.z -= limp.side * SAG.roll;
+  }
   if (vehicle.rail && rig.trailers.length) {
     // The cars behind follow the rails, each at its own heading, level with the locomotive.
     const poses = carPoses(vehicle.rail.path, vehicle.rail.spec, vehicle.rail.train);
@@ -204,7 +285,8 @@ export function poseVehicle(rig: VehicleRig, vehicle: Vehicle, y: number, showDr
   if (vehicle.beacon) {
     const phase = Math.floor(performance.now() / 180) % 2;
     rig.beacons.forEach((light, index) => {
-      light.visible = !vehicle.siren || index % 2 === phase;
+      light.visible =
+        !rig.shed?.pieces.has(rig.lights + index) && (!vehicle.siren || index % 2 === phase);
     });
   }
   const others = Boolean(vehicle.occupied && !vehicle.driven);

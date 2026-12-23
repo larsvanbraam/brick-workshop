@@ -11,6 +11,12 @@ const MOST = 500;
 const GRAVITY = 32;
 const LIFE = 5;
 
+interface Point {
+  x: number;
+  y: number;
+  z: number;
+}
+
 interface Bit {
   at: Vector3;
   velocity: Vector3;
@@ -74,6 +80,48 @@ export class Rubble {
         );
       }
     });
+  }
+
+  /** Pieces of something that moved, each from where it was: on with `push`, and away from `from`. */
+  fly(
+    pieces: readonly { at: Point; size: Point; yaw: number; color: number }[],
+    push: { x: number; z: number },
+    from: Point,
+    floor: number,
+  ) {
+    // A big piece as one box would be a slab: it is as many of a couple of studs each.
+    const bits = pieces.flatMap(({ at, size, yaw, color }) => {
+      const [across, along] = [Math.ceil(size.x / 2.2), Math.ceil(size.z / 2.2)];
+      const part = { x: size.x / across, y: Math.min(size.y, 1.2), z: size.z / along };
+      return Array.from({ length: Math.min(6, across * along) }, (_, i) => {
+        const x = ((i % across) + 0.5) * part.x - size.x / 2;
+        const z = (Math.floor(i / across) + 0.5) * part.z - size.z / 2;
+        const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+        const spot = { x: at.x + x * cos + z * sin, y: at.y, z: at.z - x * sin + z * cos };
+        return { at: spot, size: part, yaw, color };
+      });
+    });
+    for (const { at, size, yaw, color } of bits) {
+      const spread = () => (Math.random() - 0.5) * 5;
+      const [dx, dz] = [at.x - from.x, at.z - from.z];
+      const away = 5 / Math.max(1, Math.hypot(dx, dz));
+      this.add(
+        {
+          at: new Vector3(at.x, at.y, at.z),
+          velocity: new Vector3(
+            push.x * (0.5 + Math.random() * 0.4) + dx * away + spread(),
+            3 + Math.random() * 7,
+            push.z * (0.5 + Math.random() * 0.4) + dz * away + spread(),
+          ),
+          turn: new Euler(0, yaw, 0),
+          spin: new Vector3(spread(), spread(), spread()).multiplyScalar(1.6),
+          size: new Vector3(size.x, size.y, size.z).multiplyScalar(0.96),
+          floor,
+          life: LIFE * (0.8 + Math.random() * 0.6),
+        },
+        color,
+      );
+    }
   }
 
   /** A few loose bits thrown up from a spot: a bump, or somebody coming apart. */

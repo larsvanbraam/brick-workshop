@@ -111,7 +111,7 @@ export function useFights(
     if (struck.kind === 'vehicle') {
       const hit = vehicles.find(({ id }) => id === struck.id);
       if (!hit) return;
-      hurt(hit, used.hurt);
+      hurt(hit, used.hurt, at, used.kind === 'shoot');
       pilots.strike(hit.id, at, push);
       rubble.burst({ ...at, y: at.y - 2 }, [hit.paint ?? 71, 71], { x: 0, z: 0 }, 0.4);
       crunch(0.12 + used.hurt);
@@ -232,7 +232,7 @@ export function useFights(
       const walker = probe.current?.walker;
       if (!walker) return;
       const vehicle = vehicles.find(({ driven }) => driven);
-      if (vehicle) return hurt(vehicle, 0.01);
+      if (vehicle) return hurt(vehicle, 0.01, at);
       hurtPlayer(id.startsWith('gang') ? PUNCH / 2 : PUNCH, {
         x: (walker.x - at.x) * 2,
         z: (walker.z - at.z) * 2,

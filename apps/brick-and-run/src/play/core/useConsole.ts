@@ -25,6 +25,7 @@ export function useConsole(
     buildings,
     positions,
     damage,
+    events,
     climate,
     live,
     cut,
@@ -49,6 +50,11 @@ export function useConsole(
         vehicles,
         probe,
         damage,
+        /** Runs something into a vehicle at a closing speed, at a spot in the scene. */
+        bump: (id: string, closing: number, at: { x: number; z: number }) => {
+          const [hit, by] = [id, 'skyhook'].map((each) => vehicles.find((v) => v.id === each)!);
+          events.current.onBump(hit!, at, closing, by!, false);
+        },
         people: positions,
         find: (id: string) => findRef.current(weaponById(id)!),
         /** Studs in the pocket. */

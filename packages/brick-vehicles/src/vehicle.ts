@@ -2,6 +2,7 @@ import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { WalkBox, WalkWorld } from '@brick-workshop/walk/walk';
 import { carPoses, stepRail } from './rail';
 import type { RailPath, RailSpec, RailTrain } from './rail';
+import type { Shed } from './shed';
 
 /**
  * Vehicles a minifigure can drive or fly, in scene units (a stud wide, 0.4 a plate high). They
@@ -434,6 +435,8 @@ export interface Vehicle {
   rail?: { path: RailPath; spec: RailSpec; train: RailTrain };
   /** An LDraw colour for the bodywork, in place of the model's own. */
   paint?: number;
+  /** What has been knocked off it (see `shed.ts`); left out while it is whole. */
+  shed?: Shed;
   /** How much quicker than its kind it is, on wheels or water: top speed, acceleration and brakes. */
   pace?: number;
   /** Not kept in a save game, unless the player is in it: passing traffic. */
@@ -478,25 +481,33 @@ const EPSILON = 1e-3;
 /** How far under the body a wheel looks for ground before the vehicle falls instead. */
 const PROBE = 0.08;
 
+/** A wheel short: how hard it pulls to one side, of full steering, and what is left of its speed. */
+const LIMP = { pull: 0.24, pace: 0.68 } as const;
+
 const paced = new Map<string, VehicleSpec>();
 
 /** A vehicle's own spec: its kind's, quicker if it has a `pace`. */
-export function specOf({ kind, pace = 1 }: Pick<Vehicle, 'kind' | 'pace'>): VehicleSpec {
+export function specOf({
+  kind,
+  pace: own = 1,
+  shed,
+}: Pick<Vehicle, 'kind' | 'pace' | 'shed'>): VehicleSpec {
   const spec = VEHICLES[kind];
+  const pace = shed?.limp ? own * LIMP.pace : own;
   if (pace === 1 || (spec.handling !== 'ground' && spec.handling !== 'boat')) return spec;
   const key = `${kind}:${pace}`;
-  let own = paced.get(key);
-  if (!own) {
-    own = {
+  let quick = paced.get(key);
+  if (!quick) {
+    quick = {
       ...spec,
       maxSpeed: spec.maxSpeed * pace,
       reverseSpeed: spec.reverseSpeed * pace,
       acceleration: spec.acceleration * pace,
       braking: spec.braking * pace,
     };
-    paced.set(key, own);
+    paced.set(key, quick);
   }
-  return own;
+  return quick;
 }
 
 /** A vehicle parked at a spot, waiting for the ground under it to load. */
@@ -1428,7 +1439,12 @@ export function stepVehicle(world: WalkWorld, vehicle: Vehicle, input: DriveInpu
     return hit;
   }
   // Someone at the controls: the player, or a pilot of its own.
-  const given = vehicle.driven || vehicle.pilot ? input : IDLE;
+  const wished = vehicle.driven || vehicle.pilot ? input : IDLE;
+  const limp = vehicle.shed?.limp;
+  // A wheel short it pulls to that side, the more so the faster it goes.
+  const given = limp
+    ? { ...wished, steer: clamp(wished.steer + limp.side * LIMP.pull, -1, 1) }
+    : wished;
   let hit: boolean;
   if (spec.handling === 'helicopter') hit = stepHelicopter(world, spec, vehicle, given, dt);
   else if (spec.handling === 'airplane') hit = stepAirplane(world, spec, vehicle, given, dt);

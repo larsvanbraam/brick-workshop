@@ -27,6 +27,14 @@
     "./drive-view": {
       "types": "./src/drive-view.tsx",
       "import": "./src/drive-view.tsx"
+    },
+    "./shed": {
+      "types": "./src/shed.ts",
+      "import": "./src/shed.ts"
+    },
+    "./loose-parts": {
+      "types": "./src/loose-parts.tsx",
+      "import": "./src/loose-parts.tsx"
     }
   },
   "scripts": {

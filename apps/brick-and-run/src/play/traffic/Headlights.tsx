@@ -15,6 +15,7 @@ import {
 } from 'three';
 import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
 import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
+import { STAGES } from '@brick-workshop/vehicles/shed';
 import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { lampLevel } from '../../world/city/lights.ts';
 import { gloom } from '../weather/weather.ts';
@@ -108,9 +109,12 @@ export function Headlights({
     for (const vehicle of vehicles) {
       const lamp = LAMPS[vehicle.kind];
       if (!lamp || !vehicle.settled || !(vehicle.driven || vehicle.occupied)) continue;
+      // With hardly a brick left on it there are no lamps either; the player keeps enough to see by.
+      const dark = vehicle.shed?.stage === STAGES.length;
+      if (dark && !vehicle.driven) continue;
       const ahead = forwardOf(vehicle.yaw);
       const nose = VEHICLES[vehicle.kind].length / 2;
-      for (const side of lamp.side ? [-lamp.side, lamp.side] : [0]) {
+      for (const side of dark ? [] : lamp.side ? [-lamp.side, lamp.side] : [0]) {
         matrix.makeTranslation(
           vehicle.x + ahead.x * nose + Math.cos(vehicle.yaw) * side,
           vehicle.y + lamp.height,
@@ -124,7 +128,7 @@ export function Headlights({
       matrix.compose(at, turn, size.set(lamp.side ? 5 : 3, 1, 10));
       rig.patches.setMatrixAt(patches++, matrix);
       if (!vehicle.driven) continue;
-      rig.beam.intensity = Math.max(dusk, level * 0.3) * 420;
+      rig.beam.intensity = Math.max(dusk, level * 0.3) * (dark ? 190 : 420);
       rig.beam.position.set(
         vehicle.x + ahead.x * nose,
         vehicle.y + lamp.height + 0.6,

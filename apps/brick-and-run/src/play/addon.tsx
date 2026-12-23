@@ -7,6 +7,7 @@ import { isUnder } from '../world/metro/under.ts';
 import { Apron } from './scene/Apron.tsx';
 import { Arsenal } from './fights/Arsenal.tsx';
 import { Blasts } from './wrecks/Blasts.tsx';
+import { Loosened } from '@brick-workshop/vehicles/loose-parts';
 import { Debris } from '@brick-workshop/game/Debris.tsx';
 import { Ghost } from './building/Ghost.tsx';
 import { Headlights } from './traffic/Headlights.tsx';
@@ -81,6 +82,7 @@ export function useRunAddon(host: AddonHost): Addon {
     buildings,
     damage,
     fallenOver,
+    strays,
     rubble,
     earn,
     show,
@@ -141,10 +143,7 @@ export function useRunAddon(host: AddonHost): Addon {
     }
     pilots.watch({ x: walker.x, y: walker.y, z: walker.z, speed, vehicle }, delta);
     const at = toWorld(walker, frame);
-    for (const id of damage.step(delta)) {
-      const due = vehicles.find((each) => each.id === id);
-      if (due?.settled) wrecks.explode(due, walker);
-    }
+    wrecks.step(delta, walker);
 
     const now: Now = { walker, at, vehicle, speed, delta };
     const { separated, near } = police.step(now);
@@ -240,6 +239,7 @@ export function useRunAddon(host: AddonHost): Addon {
         <Debris rubble={rubble} />
         <Apron frame={frame} probe={probe} vehicles={vehicles} walk={walk} />
         <Toppled fallen={fallenOver} frame={frame} />
+        <Loosened parts={strays} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
         {playing && !director.cutscene && <Markers marks={marks} />}
         <Skyhook pilots={pilots} probe={probe} covered={police.sheltered} />

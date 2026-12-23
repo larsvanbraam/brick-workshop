@@ -10,6 +10,7 @@ import { Rubble } from '@brick-workshop/game/Debris.tsx';
 import { useDirector } from '../cutscenes/Director.tsx';
 import { Fallen } from '../wrecks/Toppled.tsx';
 import { Buildings, POCKETS } from '../building/build.ts';
+import { LooseParts } from '@brick-workshop/vehicles/loose-parts';
 import { Damage } from '../wrecks/damage.ts';
 import { ARMOR, whole } from '../fights/health.ts';
 import { calm } from '../police/heat.ts';
@@ -109,6 +110,7 @@ export function useRun(host: AddonHost) {
   const [positions] = useState(() => new Map<string, { x: number; y: number; z: number }>());
   const [rubble] = useState(() => new Rubble());
   const [fallenOver] = useState(() => new Fallen());
+  const [strays] = useState(() => new LooseParts());
   const [damage] = useState(() => new Damage());
   const [fireworks] = useState(() => new Fireworks());
   /** The weather, stepped with everything else and read by whatever draws it; not saved. */
@@ -269,6 +271,7 @@ export function useRun(host: AddonHost) {
     positions,
     rubble,
     fallenOver,
+    strays,
     damage,
     fireworks,
     climate,

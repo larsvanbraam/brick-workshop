@@ -16,7 +16,7 @@ import { Tyres } from './tyres';
 import { Wake } from './wake';
 import { tyreSlip } from './drive-sound-model';
 import { MODELS, dressed, modelParts } from './models';
-import { buildVehicle, poseVehicle } from './vehicle-model';
+import { buildVehicle, poseVehicle, refit } from './vehicle-model';
 import type { VehicleRig } from './vehicle-model';
 import {
   IDLE,
@@ -501,11 +501,24 @@ export function Vehicles({
     if (painted !== coat) setCoat(painted);
 
     // Draw each vehicle where it is, easing over the steps its wheels climb.
+    let refitted = false;
     for (const vehicle of vehicles) {
       const rig = rigs.get(vehicle.id);
       if (!rig || !vehicle.settled) {
         if (rig) rig.root.visible = false;
         continue;
+      }
+      // What came off it is left out from now on: one vehicle a frame, for each is a little work.
+      if (rig.shed !== vehicle.shed) {
+        if (models && !refitted) {
+          refitted = true;
+          // The outlines come back first, or those of a body put aside would stay hidden.
+          edgesOf(rig).update(0);
+          refit(rig, vehicle, models);
+          edges.delete(rig);
+          rests.delete(rig);
+        }
+        animating = true;
       }
       const far = Math.hypot(vehicle.x - camera.position.x, vehicle.z - camera.position.z);
       edgesOf(rig).update(far);

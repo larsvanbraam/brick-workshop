@@ -43,8 +43,11 @@ by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and
 - **The way there** is drawn along the roads on both maps (`src/world/roads/route.ts`). `N` opens the big one: click for a marker of
   your own, on it again to take it off, and hide the kinds of pin you do not need.
 - **Bump cars.** Every car takes its share of a knock: it slides, spins and shunts the next one.
-- **Wreck cars.** Every knock costs one some of its grip: it smokes, then burns, and three and a half
-  seconds later it goes up and may set off the cars beside it. A paint shop clicks the dents out.
+- **Wreck cars.** They come apart where they are hit: lamps and trim first, then doors, bonnet and windscreen, and at
+  last a wheel, on three of which a car is slow and pulls to one side. Smoke is the last warning; the next knock leaves
+  whoever drove it on foot in a pile of its bricks (`shed.ts` in `packages/brick-vehicles` says which piece goes when).
+  Shots and blasts set a car on fire instead: three and a half seconds later it goes up, and takes what stands near
+  with it. Planes, helicopters and trains only burn. A paint shop or your own garage clicks everything back on.
 - **After dark** headlights come on, and the lampposts, bridges and stadium light up, unless you have driven through them.
 - **Weather.** Mostly sunny, with clouds, a downpour now and then, a thunderstorm at times and mist on
   some mornings (`src/play/weather/weather.ts`, drawn by `Rain.tsx`). Cars and lamps light up in the murk.

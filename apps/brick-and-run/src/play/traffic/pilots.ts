@@ -846,7 +846,8 @@ export class Pilots {
     const target = this.carrot(state, 8, goal);
     const [dx, dz] = [target.x - vehicle.x, target.z - vehicle.z];
     const turn = wrap(Math.atan2(-dx, -dz) - vehicle.yaw);
-    const wish = held ? 0 : pace * (Math.abs(turn) > 0.5 ? 0.55 : 1);
+    const limp = vehicle.shed?.limp ? 0.6 : 1;
+    const wish = held ? 0 : pace * limp * (Math.abs(turn) > 0.5 ? 0.55 : 1);
     const change = (wish < vehicle.speed ? 22 : 7) * delta;
     vehicle.speed += Math.max(-change, Math.min(change, wish - vehicle.speed));
     if (vehicle.speed > 0.1) {

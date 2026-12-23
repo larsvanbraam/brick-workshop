@@ -5,6 +5,8 @@ import { jolt } from '@brick-workshop/game/feel.ts';
 import { LAYER, toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
+import { comeOff, comesApart, shedding } from '@brick-workshop/vehicles/shed';
+import type { Shed } from '@brick-workshop/vehicles/shed';
 import { CITY_LAYER, HOSPITALS, forecourt, nearestSquare } from '../../world/map/map.ts';
 import { TOPPLES } from './Toppled.tsx';
 import { salvage } from '../building/build.ts';
@@ -21,6 +23,11 @@ import type { Run } from '../core/useRun.ts';
 
 /** The slowest a car knocks anything over, and anyone apart, in studs a second. */
 export const RAM = 6.5;
+
+/** How near a car comes apart in its real pieces, not in boxes: within some fifty studs. */
+const SEEN = 0.24;
+/** What it takes out of whoever is in a car that comes apart. */
+const THROWN = 0.3;
 
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 export const BREAKABLE =
@@ -40,6 +47,7 @@ export function useWrecks(
     buildings,
     rubble,
     fallenOver,
+    strays,
     damage,
     fireworks,
     blasts,
@@ -56,20 +64,6 @@ export function useWrecks(
     wear,
     moveTo,
   } = run;
-  /** Hurts a vehicle, and warns whoever is in it once it burns. */
-  const hurt = useCallback(
-    (vehicle: Vehicle, amount: number) => {
-      if (cut.current) return;
-      if (damage.hurt(vehicle.id, amount) && vehicle.driven)
-        show({
-          title: 'Get out!',
-          text: 'It is on fire, and your legs do not bend at the knee. Start now.',
-          tone: 'bad',
-        });
-    },
-    [damage, show, cut],
-  );
-
   /** How much of something at a spot reaches the player, 1 beside them. */
   const nearness = useCallback(
     ({ x, z }: { x: number; z: number }) => {
@@ -78,20 +72,65 @@ export function useWrecks(
     },
     [probe],
   );
+  /** Sends pieces of a vehicle flying: those it has lost since `before`, or all that is left of it. */
+  const scatter = useCallback(
+    (vehicle: Vehicle, before: Shed | undefined, now: Shed | null) => {
+      const { pieces, wheels } = comeOff(vehicle, before, now);
+      const ahead = forwardOf(vehicle.yaw + (vehicle.slide ?? 0));
+      const push = { x: ahead.x * vehicle.speed, z: ahead.z * vehicle.speed };
+      // The real ones where they can be seen for what they are; afloat they stay on the water.
+      (nearness(vehicle) > SEEN ? strays : rubble).fly(pieces, push, vehicle, vehicle.y);
+      strays.roll(wheels, push, vehicle.y);
+      return pieces.length;
+    },
+    [rubble, strays, nearness],
+  );
+  /** Takes off a vehicle whatever its wear says it has lost by now, from where it was hit. */
+  const shed = useCallback(
+    (vehicle: Vehicle, at: { x: number; z: number }) => {
+      const now = shedding(vehicle, damage.level(vehicle.id), at);
+      if (!now) return false;
+      const before = vehicle.shed;
+      vehicle.shed = now;
+      scatter(vehicle, before, now);
+      return true;
+    },
+    [damage, scatter],
+  );
+  /**
+   * Hurts a vehicle at a spot. A knock loosens it until it comes apart; `fire` sets it alight in the end,
+   * as does anything done to what flies. Says whether it lost pieces.
+   */
+  const hurt = useCallback(
+    (vehicle: Vehicle, amount: number, at: { x: number; z: number }, fire = false) => {
+      if (cut.current || amount <= 0) return false;
+      if (!fire && comesApart(vehicle.kind)) damage.knock(vehicle.id, amount);
+      else if (damage.hurt(vehicle.id, amount) && vehicle.driven)
+        show({
+          title: 'Get out!',
+          text: 'It is on fire, and your legs do not bend at the knee. Start now.',
+          tone: 'bad',
+        });
+      return shed(vehicle, at);
+    },
+    [damage, show, cut, shed],
+  );
+
   useEffect(() => {
     let quiet = 0;
     events.current.onRam = (prey, by) => {
-      hurt(prey, 0.075);
       const at = { x: (prey.x + by.x) / 2, y: prey.y, z: (prey.z + by.z) / 2 };
+      hurt(prey, 0.075, at);
       rubble.burst(at, [prey.paint ?? 71, 71, 0], { x: 0, z: 0 }, 0.5);
       crunch(0.4 * nearness(at));
     };
     events.current.onBump = (vehicle, at, closing, by, fault) => {
       // Whoever does the ramming comes off a little better.
-      hurt(vehicle, knockDamage(closing));
-      hurt(by, knockDamage(closing) * 0.7);
-      const bits = [vehicle.paint ?? 71, 71, 47, 0, 36, vehicle.paint ?? 71, 72, 15];
-      const count = Math.min(bits.length, 2 + Math.floor(closing / 3));
+      const lost = hurt(vehicle, knockDamage(closing), at);
+      hurt(by, knockDamage(closing) * 0.7, at);
+      // Its own pieces if any came off, or else a few crumbs.
+      const bits = [vehicle.paint ?? 71, 71, 0, 72];
+      const count = lost ? 0 : Math.min(bits.length, 1 + Math.floor(closing / 6));
       rubble.burst({ ...at, y: vehicle.y }, bits.slice(0, count), { x: 0, z: 0 }, 0.6);
       const hard = Math.min(1, closing / 28);
       crunch(hard * nearness(at));
@@ -102,7 +141,7 @@ export function useWrecks(
         const wanted = live.current.active?.job.steps[live.current.active.progress.step];
         // Rivals in a race can take a knock.
         if (cityRef.current.busy()) return;
-        if (fault && !(wanted?.kind === 'guard' && vehicle.id === 'actor0')) hurt(vehicle, 0.2);
+        if (fault && !(wanted?.kind === 'guard' && vehicle.id === 'actor0')) hurt(vehicle, 0.2, at);
         if (fault) cityRef.current.onHelp(vehicle.id);
         return;
       }
@@ -145,10 +184,8 @@ export function useWrecks(
       const ahead = forwardOf(vehicle.yaw);
       const way = Math.sign(before);
       const reach = spec.length / 2 + 1.2;
-      const at = toWorld(
-        { x: vehicle.x + ahead.x * way * reach, z: vehicle.z + ahead.z * way * reach },
-        frame,
-      );
+      const nose = { x: vehicle.x + ahead.x * way * reach, z: vehicle.z + ahead.z * way * reach };
+      const at = toWorld(nose, frame);
       const half = spec.width / 2 + 0.4;
       const foot = vehicle.y / PLATE_HEIGHT;
       const fallen = smash(
@@ -165,7 +202,7 @@ export function useWrecks(
       if (!fallen.length) {
         // Something that does not give: the car takes all of it, once.
         if (pace > 9 && performance.now() > sore) {
-          hurt(vehicle, knockDamage(pace));
+          hurt(vehicle, knockDamage(pace), nose);
           crunch(pace / 30);
           jolt(pace / 34);
         }
@@ -176,7 +213,7 @@ export function useWrecks(
       const loose = comeDown(fallen, push, vehicle.y);
       // Bricks slow a car down; they do not stop it.
       vehicle.speed = before * 0.62;
-      hurt(vehicle, loose ? knockDamage(pace) * 0.6 : 0.03);
+      hurt(vehicle, loose ? knockDamage(pace) * 0.6 : 0.03, nose);
       const solid = Math.min(1, 0.2 + loose / 60);
       crunch(solid);
       jolt(solid * Math.min(1, pace / 26));
@@ -259,10 +296,9 @@ export function useWrecks(
       hurtPlayer(blastHurt(away), { x: (walker.x - at.x) * out, z: (walker.z - at.z) * out });
     }
     pilots.blast(at, BLAST);
-    damage.blast(
-      at,
-      vehicles.filter((other) => other !== but && other.settled && !other.rail),
-    );
+    const others = vehicles.filter((other) => other !== but && other.settled && !other.rail);
+    damage.blast(at, others);
+    for (const other of others) shed(other, at);
     fireworks.explode(at);
     boom(away);
     jolt(1.1 / (1 + (away / 14) ** 2));
@@ -301,16 +337,60 @@ export function useWrecks(
   const explode = (vehicle: Vehicle, walker: Place) => {
     const at = { x: vehicle.x, y: vehicle.y, z: vehicle.z };
     const mine = vehicle.driven;
-    const coat = vehicle.paint ?? 71;
-    const bits = Array.from({ length: 30 }, (_, i) => [coat, coat, 71, 0, 72, 47][i % 6]!);
+    // What is left of it, as it stood.
+    const left = { ...vehicle, speed: 0 };
     // The player first, so that the car is nobody's when it goes.
     // No breastplate helps against sitting in it.
     if (mine) hurtPlayer(1, { x: 0, z: 0 }, true);
     pilots.wreck(vehicle);
     detonate(at, mine ? null : walker, vehicle, vehicle.id.startsWith('actor'));
+    if (comesApart(left.kind)) return scatter(left, left.shed, null);
+    const coat = left.paint ?? 71;
+    const bits = Array.from({ length: 30 }, (_, i) => [coat, coat, 71, 0, 72, 47][i % 6]!);
     rubble.burst(at, bits, { x: 0, z: 0 }, 0.9);
   };
 
-  return { hurt, hurtPlayer, detonate, breakWall, comeDown, explode };
+  /** A vehicle comes apart under whoever is in it, who is left standing in the pile. */
+  const comeApart = (vehicle: Vehicle) => {
+    const left = { ...vehicle };
+    const { driven: mine, occupied } = vehicle;
+    scatter(left, left.shed, null);
+    const near = nearness(left);
+    crunch(Math.max(0.15, near));
+    if (mine || near > 0.6) jolt(mine ? 1 : 0.4);
+    pilots.wreck(vehicle);
+    damage.mend(vehicle.id);
+    if (!mine) {
+      // They go to pieces over it, and are back together before the insurance is.
+      if (occupied) rubble.burst(left, [14, 14, 4, 1, 0], { x: 0, z: 0 }, 0.5);
+      return;
+    }
+    moveTo(left.x, left.y + 0.4, left.z);
+    // It hurts, but never the last bit: there has to be somebody to be embarrassed.
+    const { armor, health } = live.current;
+    hurtPlayer(Math.min(THROWN, armor + health.left - 0.05), { x: 0, z: 0 });
+    show({
+      title: 'Back to the box',
+      text: `That was a ${VEHICLES[left.kind].name.toLowerCase()}. The instructions are sold separately.`,
+      tone: 'bad',
+    });
+  };
+
+  /** What gives way this frame, and what has been put right since the last. */
+  const step = (delta: number, walker: Place) => {
+    const due = (id: string) => vehicles.find((each) => each.id === id && each.settled);
+    for (const id of damage.fallen()) {
+      const vehicle = due(id);
+      if (vehicle) comeApart(vehicle);
+    }
+    for (const id of damage.step(delta)) {
+      const vehicle = due(id);
+      if (vehicle) explode(vehicle, walker);
+    }
+    for (const vehicle of vehicles)
+      if (vehicle.shed && !damage.level(vehicle.id)) delete vehicle.shed;
+  };
+
+  return { hurt, hurtPlayer, detonate, breakWall, comeDown, step };
 }
 export type Wrecks = ReturnType<typeof useWrecks>;
