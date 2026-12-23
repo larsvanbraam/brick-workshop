@@ -14,6 +14,7 @@ import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import { TOOL_PARTS } from '@brick-workshop/render/tool-parts';
 import { buildHeld } from '@brick-workshop/walk/minifig';
+import { whoosh } from './impact.ts';
 import { isPadActive, readPads } from '@brick-workshop/game/gamepad.ts';
 import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
@@ -31,6 +32,8 @@ const SEEN = 90;
 /** Seconds from a swing's start to its landing, and to the arm being back. */
 const LANDS = 0.11;
 const SWING = 0.3;
+/** Seconds the arm stays where it hit something. */
+const HELD = 0.075;
 /** Seconds before one picked up lies there again, once the player is well away. */
 const AGAIN = 180;
 const RINGS: Readonly<Record<Rarity, string>> = {
@@ -55,7 +58,7 @@ export interface ArsenalProps {
   /** Takes a shot from what is carried. */
   onUse: (weapon: Weapon) => void;
   onLand: (weapon: Weapon, struck: Struck, at: Vec, way: Vec) => void;
-  onSwing: (weapon: Weapon, from: Vec, way: Vec) => void;
+  onSwing: (weapon: Weapon, from: Vec, way: Vec) => boolean;
   /** Standing at a counter: what is used then is the counter. */
   counter: (() => void) | null;
   /** Building, or done building. */
@@ -107,6 +110,7 @@ export function Arsenal(props: ArsenalProps) {
     pressed: false,
     rest: 0,
     swing: Infinity,
+    held: 0,
     landed: true,
     /** The trigger: let go, pulled to fire, or pulled for something else. */
     padFire: 'up' as 'up' | 'firing' | 'spent',
@@ -281,7 +285,9 @@ export function Arsenal(props: ArsenalProps) {
     }
 
     mind.rest -= delta;
-    mind.swing += delta;
+    // A blow that lands stops the arm for a moment, which is what makes it land.
+    mind.held -= delta;
+    if (mind.held <= 0) mind.swing += delta;
     const { yaw, pitch } = probe.current.look;
     const way = {
       x: -Math.sin(yaw) * Math.cos(pitch),
@@ -298,6 +304,7 @@ export function Arsenal(props: ArsenalProps) {
       mind.rest = weapon.every;
       mind.swing = 0;
       mind.landed = weapon.kind !== 'swing';
+      if (weapon.kind === 'swing') whoosh();
       if (weapon.kind !== 'swing') {
         // From the right hand.
         const hand = {
@@ -321,7 +328,7 @@ export function Arsenal(props: ArsenalProps) {
         way.y = (helped.y - from.y) / away;
         way.z = (helped.z - from.z) / away;
       }
-      if (ready) live.current.onSwing(weapon, from, way);
+      if (ready && live.current.onSwing(weapon, from, way)) mind.held = HELD;
     }
 
     // The arm: level behind a gun, back and over for a swing or a throw, down with nothing to do.

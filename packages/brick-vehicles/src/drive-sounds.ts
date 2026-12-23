@@ -25,6 +25,8 @@ export interface DriveSoundState {
   /** The handbrake. */
   brake: boolean;
   grounded: boolean;
+  /** How far out of line it goes, in radians. */
+  slide?: number;
   /** Seconds since the last frame. */
   delta: number;
 }

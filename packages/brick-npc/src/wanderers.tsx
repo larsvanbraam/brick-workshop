@@ -12,7 +12,15 @@ import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { assembleAnimal, poseAnimal } from './animal';
 import type { AnimalPart, AnimalRig, Gait } from './animal';
-import { PUNCH_LANDS, WAVE_TIME, createWanderer, frighten, stepWanderer } from './wander';
+import {
+  PUNCH_LANDS,
+  WAVE_TIME,
+  REELS,
+  createWanderer,
+  frighten,
+  reel,
+  stepWanderer,
+} from './wander';
 import type { Temper, WanderRules, Wanderer } from './wander';
 import { TALK_LEAVE, TALK_RANGE } from './talk';
 import { callFrom } from '@brick-workshop/audio/calls';
@@ -227,6 +235,8 @@ export function Wanderers({
         rig = { kind: 'animal', rig: animal };
       }
       rig.rig.root.visible = true;
+      // Turned first, and then bent, whichever way they face.
+      rig.rig.root.rotation.order = 'YXZ';
       group.add(rig.rig.root);
       atRest(rig.rig.root);
       const traits = { temper: spec.temper, pace: spec.pace };
@@ -291,6 +301,7 @@ export function Wanderers({
           if (person.left <= 0.001) broken = danger;
           else {
             npc.angry = GRUDGE;
+            reel(npc, { x: danger.velocityX * 0.55, z: danger.velocityZ * 0.55 });
             onHurt?.(id, { x: walker.x, y: walker.y, z: walker.z }, danger);
           }
         }
@@ -327,6 +338,9 @@ export function Wanderers({
       }
       root.position.set(walker.x, walker.y, walker.z);
       root.rotation.y = npc.yaw;
+      // Bent back by a blow, and up again.
+      const bent = npc.reeling > 0 ? Math.sin((npc.reeling / REELS) * Math.PI) * 0.45 : 0;
+      if (person.rig.kind === 'minifig') root.rotation.x = bent;
       positions?.set(id, { x: walker.x, y: walker.y, z: walker.z });
       if (person.call) {
         const now = clock.elapsedTime;

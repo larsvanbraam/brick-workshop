@@ -54,6 +54,9 @@ export interface Wanderer {
   scare: { x: number; z: number } | null;
   /** Seconds left of being out for the player, who had it coming. */
   angry: number;
+  /** Seconds left of reeling from a blow, which way it was knocked, and how hard, in studs a second. */
+  reeling: number;
+  knocked: { x: number; z: number };
   /** Seconds since its last punch began, and whether one lands this step. */
   punch: number;
   landed: boolean;
@@ -119,6 +122,8 @@ export function createWanderer(
     startled: 0,
     scare: null,
     angry: 0,
+    reeling: 0,
+    knocked: { x: 0, z: 0 },
     punch: Infinity,
     landed: false,
     next,
@@ -149,6 +154,21 @@ function chooseHeading(npc: Wanderer, rules: WanderRules) {
   return npc.next() * Math.PI * 2;
 }
 
+/** Seconds a blow leaves somebody reeling, and the most it moves them, in studs a second. */
+export const REELS = 0.34;
+const SENT = 9;
+
+/** A blow lands: it is knocked back a step, and does nothing else for a moment. */
+export function reel(npc: Wanderer, push: { x: number; z: number }) {
+  const force = Math.hypot(push.x, push.z);
+  const share = force > SENT ? SENT / force : 1;
+  npc.reeling = REELS;
+  npc.knocked = { x: push.x * share, z: push.z * share };
+  // Whatever swing it was in the middle of comes to nothing.
+  npc.punch = Math.max(npc.punch, PUNCH_LANDS + 0.01);
+  npc.landed = false;
+}
+
 /** Has somebody run from a spot for a while, unless they are out for a fight. Says whether it is news to them. */
 export function frighten(npc: Wanderer, from: { x: number; z: number }, seconds: number) {
   if (npc.angry > 0) return false;
@@ -172,6 +192,19 @@ export function stepWanderer(
   others: readonly { x: number; z: number }[] = [],
 ) {
   const { walker } = npc;
+  if (npc.reeling > 0) {
+    const left = npc.reeling / REELS;
+    npc.reeling = Math.max(0, npc.reeling - delta);
+    npc.landed = false;
+    // Off its feet for a step, but still stopped by whatever is behind it.
+    const { x, z } = npc.knocked;
+    const pace = Math.hypot(x, z) * left;
+    const yaw = yawToward({ x: 0, z: 0 }, { x, z });
+    const go = { forward: Math.min(1, pace / 6), strafe: 0, yaw, run: false, jump: false };
+    stepWalker(world, walker, go, delta);
+    npc.moved = 0;
+    return npc;
+  }
   npc.angry = Math.max(0, npc.angry - delta);
   const before = npc.punch;
   npc.punch += delta;

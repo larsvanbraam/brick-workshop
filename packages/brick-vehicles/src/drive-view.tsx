@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { atRest } from '@brick-workshop/render/at-rest';
 import { EdgeLod } from '@brick-workshop/render/edge-lod';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import type { Group } from 'three';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
@@ -12,7 +12,9 @@ import { LOOK_RATE, readGamepads } from '@brick-workshop/walk/walk-gamepad';
 import type { WalkCamera, WalkProbe } from '@brick-workshop/walk/walk-view';
 import { DriveSounds } from './drive-sounds';
 import { Smoke } from './smoke';
+import { Tyres } from './tyres';
 import { Wake } from './wake';
+import { tyreSlip } from './drive-sound-model';
 import { MODELS, dressed, modelParts } from './models';
 import { buildVehicle, poseVehicle } from './vehicle-model';
 import type { VehicleRig } from './vehicle-model';
@@ -52,6 +54,15 @@ const PAD_X = 2;
 
 /** Vehicles that drive themselves are solid within this many studs of the walker. */
 const PILOT_SOLID = 40;
+
+/**
+ * What speed does to the picture: how much wider it gets, in degrees, how much further back the camera
+ * hangs, of its own distance, and from what share of a car's top speed.
+ */
+const RUSH = { wider: 13, further: 0.2, from: 0.45, top: 34 } as const;
+const calm = () =>
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 
 const LOOK_SPEED = 0.0022;
 /** After this long without looking round, the camera swings back behind the vehicle. */
@@ -110,6 +121,7 @@ export function Vehicles({
   active,
   paused = !active,
   sound = true,
+  light = () => 1,
 }: {
   /** The vehicles, which this moves; the caller keeps them, for saving where they are. */
   vehicles: readonly Vehicle[];
@@ -129,6 +141,8 @@ export function Vehicles({
   /** Whether those that drive themselves stand still; while `active` is off, when left out. */
   paused?: boolean;
   sound?: boolean;
+  /** How bright unlit things are, 0 to 1: smoke does not glow in the dark. */
+  light?: () => number;
 }) {
   const { camera, gl, invalidate } = useThree();
   const [models, setModels] = useState<Record<string, Group> | null>(null);
@@ -187,6 +201,10 @@ export function Vehicles({
     padHeld: {},
     padX: false,
     bumped: 0,
+    /** How fast it feels, 0 to 1, and the lens as it was before that. */
+    rush: 0,
+    lens: 0,
+    calm: calm(),
   });
   useEffect(() => {
     Object.assign(state.current, { driving, onDrive, onNear, onViewChange, active, paused, view });
@@ -278,6 +296,8 @@ export function Vehicles({
   useEffect(() => () => smoke.dispose(), [smoke]);
   const [wake] = useState(() => new Wake());
   useEffect(() => () => wake.dispose(), [wake]);
+  const [tyres] = useState(() => new Tyres());
+  useEffect(() => () => tyres.dispose(), [tyres]);
   const chimney = useMemo(() => new Vector3(), []);
 
   const target = useMemo(() => new Vector3(), []);
@@ -449,8 +469,22 @@ export function Vehicles({
         steer: input.steer,
         brake: input.brake,
         grounded: current.grounded,
+        slide: current.slide,
         delta,
       });
+      const slip =
+        spec.handling === 'ground'
+          ? tyreSlip({
+              speed: current.speed,
+              maxSpeed: spec.maxSpeed,
+              // Only a slide marks the road: a quick corner just squeals.
+              steer: 0,
+              brake: input.brake,
+              grounded: current.grounded,
+              slide: current.slide,
+            })
+          : 0;
+      tyres.follow(current, slip, light);
       // The walker rides along, so the world streams in round the vehicle and a save finds it.
       walker.x = current.x;
       walker.z = current.z;
@@ -517,6 +551,23 @@ export function Vehicles({
     }
     if (smoke.step(delta)) animating = true;
     if (wake.step(delta)) animating = true;
+    if (!current) tyres.follow(undefined, 0, light);
+    if (tyres.step(delta)) animating = true;
+
+    // The faster it goes, the wider the view: past a car's own top speed there is more to come.
+    const fast = current ? Math.abs(current.speed) / RUSH.top : 0;
+    const wish = live.calm ? 0 : Math.max(0, Math.min(1, (fast - RUSH.from) / (1 - RUSH.from)));
+    live.rush += (wish - live.rush) * Math.min(1, delta * 2.2);
+    if (camera instanceof PerspectiveCamera && (current || live.lens)) {
+      live.lens ||= camera.fov;
+      const rushed = live.rush > 0.004;
+      const fov = live.lens + (rushed ? live.rush * RUSH.wider : 0);
+      if (camera.fov !== fov) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+      if (!current && !rushed) live.lens = 0;
+    }
 
     if (current) {
       const rig = rigs.get(current.id);
@@ -549,7 +600,8 @@ export function Vehicles({
         // is in the way.
         const chase = live.chase;
         if (!Number.isFinite(chase.yaw)) chase.yaw = current.yaw;
-        let turn = current.yaw - chase.yaw;
+        // In a slide it looks where the car is going, more than where it points.
+        let turn = current.yaw + (current.slide ?? 0) * 0.6 - chase.yaw;
         turn = Math.atan2(Math.sin(turn), Math.cos(turn));
         chase.yaw += turn * Math.min(1, delta * 4);
         const yaw = chase.yaw + lookAround.yaw;
@@ -569,7 +621,8 @@ export function Vehicles({
           -Math.sin(pitch),
           Math.cos(yaw) * Math.cos(pitch),
         );
-        const room = followDistance(world, target, behind, spec.follow);
+        const far = spec.follow * (1 + live.rush * RUSH.further);
+        const room = followDistance(world, target, behind, far);
         chase.distance =
           room < chase.distance
             ? room
@@ -614,6 +667,8 @@ export function Vehicles({
     <>
       <primitive object={smoke.group} dispose={null} />
       <primitive object={wake.mesh} dispose={null} />
+      <primitive object={tyres.lines} dispose={null} />
+      <primitive object={tyres.puffs} dispose={null} />
       {drawn}
     </>
   );

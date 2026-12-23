@@ -63,6 +63,47 @@ describe('a car under a roof', () => {
   });
 });
 
+describe('a slide', () => {
+  const round = (brake: number, input: Partial<DriveInput> = {}) => {
+    const on = new WalkWorld([], 512, Infinity);
+    on.setBoxes('floor', [{ minX: -240, maxX: 240, minY: 0, maxY: 1, minZ: -240, maxZ: 240 }]);
+    const car = parkVehicle('slider', 'car', 0, 0, 0);
+    car.pace = 1.5;
+    settleVehicle(on, car);
+    car.driven = true;
+    car.speed = 21;
+    let widest = 0;
+    for (let i = 0; i < 90; i++) {
+      stepVehicle(on, car, { ...IDLE, throttle: 1, steer: 1, brake: i < brake, ...input }, 1 / 60);
+      widest = Math.max(widest, Math.abs(car.slide ?? 0));
+    }
+    return { car, widest };
+  };
+
+  it('needs the handbrake and a turn, and brings the nose round quicker', () => {
+    const gripped = round(0);
+    expect(gripped.widest).toBe(0);
+    const slid = round(40);
+    expect(slid.widest).toBeGreaterThan(0.35);
+    expect(slid.widest).toBeLessThan(1);
+    expect(Math.abs(slid.car.yaw)).toBeGreaterThan(Math.abs(gripped.car.yaw) * 1.1);
+    // It costs some speed, not all of it.
+    expect(slid.car.speed).toBeLessThan(gripped.car.speed);
+    expect(slid.car.speed).toBeGreaterThan(8);
+  });
+
+  it('ends once the tyres hold again', () => {
+    const { car } = round(20);
+    expect(Math.abs(car.slide ?? 0)).toBeLessThan(0.12);
+  });
+
+  it('is only a handbrake in a straight line', () => {
+    const { car, widest } = round(90, { steer: 0, throttle: 0 });
+    expect(widest).toBe(0);
+    expect(car.speed).toBeLessThan(0.5);
+  });
+});
+
 describe('a jump', () => {
   it('ends where it lands: the car does not bounce off again', () => {
     const on = new WalkWorld([], 128, Infinity);

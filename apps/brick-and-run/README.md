@@ -39,6 +39,9 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
 - **Weapons** lie about the city: fifteen, from your own fists to The Great Separator. The better it is,
   the fewer there are and the further out of the way. A click or `G` uses one, `Q` or the wheel changes.
   Dynamite and rockets go off like a car does.
+- **Slide.** The handbrake in a turn breaks the back away and leaves marks on the road; let it go and the tyres bite again.
+- **The way there** is drawn along the roads on both maps (`src/world/route.ts`). `N` opens the big one: click for a marker of
+  your own, on it again to take it off, and hide the kinds of pin you do not need.
 - **Bump cars.** Every car takes its share of a knock: it slides, spins and shunts the next one.
 - **Wreck cars.** Every knock costs one some of its grip: it smokes, then burns, and three and a half
   seconds later it goes up and may set off the cars beside it. A paint shop clicks the dents out.
@@ -113,6 +116,9 @@ no flying on foot, but for whoever has the debug window open (`?debug`, or the b
 
 In development, `?weapons` in the address starts you with every weapon, full; so does
 `brickAndRun.arm()` in the browser's console, at any time.
+
+A knock is felt through `jolt` (`feel` in `packages/brick-game`), which shakes the camera and a controller, unless the
+system asks for less motion. What blows, shots and crashes sound like is in `src/play/impact.ts`.
 
 Cut scenes are data (`src/play/scenes.ts`): shots with a camera's way, lines, actors and cues.
 `src/play/cutscene.ts` keeps their time and `Director.tsx` shows them. In development, `?nointro` starts a

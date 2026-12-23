@@ -50,18 +50,22 @@ export function tyreSlip({
   steer,
   brake,
   grounded,
+  slide = 0,
 }: {
   speed: number;
   maxSpeed: number;
   steer: number;
   brake: boolean;
   grounded: boolean;
+  /** How far out of line it goes, in radians (see `Vehicle.slide`). */
+  slide?: number;
 }) {
   if (!grounded || maxSpeed <= 0) return 0;
   const fast = Math.abs(speed) / maxSpeed;
   const cornering = clamp((fast - 0.55) / 0.4) * clamp((Math.abs(steer) - 0.5) / 0.5);
   const sliding = brake ? clamp((Math.abs(speed) - 3) / 8) : 0;
-  return Math.max(cornering, sliding);
+  const sideways = clamp((Math.abs(slide) - 0.06) / 0.3) * clamp((Math.abs(speed) - 3) / 5);
+  return Math.max(cornering, sliding, sideways);
 }
 
 /** Studs a steam engine runs between puffs: four to a turn of its driving wheels. */

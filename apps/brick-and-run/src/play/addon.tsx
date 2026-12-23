@@ -10,6 +10,8 @@ import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { Key, useUsingPad } from '@brick-workshop/game/input-hint.tsx';
 import { CLASSIC_OUTFIT } from '@brick-workshop/walk/minifig';
 import { chime } from '@brick-workshop/game/chime.ts';
+import { jolt, rumble } from '@brick-workshop/game/feel.ts';
+import { crack, crunch, thwack } from './impact.ts';
 import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
 import type { Addon, AddonHost, PeopleContext } from '@brick-workshop/game/extension.ts';
 import type { MapPin } from '@brick-workshop/game/Minimap.tsx';
@@ -480,13 +482,21 @@ export function useRunAddon(host: AddonHost): Addon {
     [damage, show, cut],
   );
 
+  /** How much of something at a spot reaches the player, 1 beside them. */
+  const nearness = useCallback(
+    ({ x, z }: { x: number; z: number }) => {
+      const walker = probe.current?.walker;
+      return walker ? 1 / (1 + Math.hypot(x - walker.x, z - walker.z) / 16) : 0;
+    },
+    [probe],
+  );
   useEffect(() => {
     let quiet = 0;
     events.current.onRam = (prey, by) => {
       hurt(prey, 0.075);
       const at = { x: (prey.x + by.x) / 2, y: prey.y, z: (prey.z + by.z) / 2 };
       rubble.burst(at, [prey.paint ?? 71, 71, 0], { x: 0, z: 0 }, 0.5);
-      chime('clang');
+      crunch(0.4 * nearness(at));
     };
     events.current.onBump = (vehicle, at, closing, by, fault) => {
       // Whoever does the ramming comes off a little better.
@@ -495,7 +505,9 @@ export function useRunAddon(host: AddonHost): Addon {
       const bits = [vehicle.paint ?? 71, 71, 47, 0, 36, vehicle.paint ?? 71, 72, 15];
       const count = Math.min(bits.length, 2 + Math.floor(closing / 3));
       rubble.burst({ ...at, y: vehicle.y }, bits.slice(0, count), { x: 0, z: 0 }, 0.6);
-      chime('clang');
+      const hard = Math.min(1, closing / 28);
+      crunch(hard * nearness(at));
+      if (by.driven || vehicle.driven) jolt(0.15 + hard * 0.65);
       const now = performance.now();
       if (vehicle.id.startsWith('actor')) {
         // Cars in a job are there to be rammed: a few good ones do it, and nobody calls it in.
@@ -510,7 +522,7 @@ export function useRunAddon(host: AddonHost): Addon {
       quiet = now + 1200;
       trouble(vehicle.beacon ? 'bumpSeparator' : 'bump');
     };
-  }, [trouble, rubble, hurt]);
+  }, [trouble, rubble, hurt, nearness]);
 
   // Driving into things: what is hit flies off, and whatever it held up comes down after it.
   const { smash, moveTo } = host;
@@ -571,7 +583,11 @@ export function useRunAddon(host: AddonHost): Addon {
       );
       if (!fallen.length) {
         // Something that does not give: the car takes all of it, once.
-        if (pace > 9 && performance.now() > sore) hurt(vehicle, knockDamage(pace));
+        if (pace > 9 && performance.now() > sore) {
+          hurt(vehicle, knockDamage(pace));
+          crunch(pace / 30);
+          jolt(pace / 34);
+        }
         sore = performance.now() + 500;
         return;
       }
@@ -580,7 +596,9 @@ export function useRunAddon(host: AddonHost): Addon {
       // Bricks slow a car down; they do not stop it.
       vehicle.speed = before * 0.62;
       hurt(vehicle, loose ? knockDamage(pace) * 0.6 : 0.03);
-      chime('clang');
+      const solid = Math.min(1, 0.2 + loose / 60);
+      crunch(solid);
+      jolt(solid * Math.min(1, pace / 26));
       const now = performance.now();
       if (now < quiet) return;
       quiet = now + 2500;
@@ -613,7 +631,8 @@ export function useRunAddon(host: AddonHost): Addon {
         push,
         gone ? 0.8 : 0.4,
       );
-      chime('place');
+      thwack(gone ? 1 : 0.3 + amount * 2);
+      jolt(gone ? 1 : 0.3 + amount * 2.5);
       if (!gone) return;
       report('hospital');
       const bill = Math.round(state.studs * 0.05);
@@ -649,6 +668,7 @@ export function useRunAddon(host: AddonHost): Addon {
     );
     fireworks.explode(at);
     boom(away);
+    jolt(1.1 / (1 + (away / 14) ** 2));
     cityRef.current.frighten(at, 46, 900);
     blasts.push({
       hazard: { ...at, radius: 11, velocityX: 0, velocityZ: 0 },
@@ -744,7 +764,7 @@ export function useRunAddon(host: AddonHost): Addon {
       hurt(hit, used.hurt);
       pilots.strike(hit.id, at, push);
       rubble.burst({ ...at, y: at.y - 2 }, [hit.paint ?? 71, 71], { x: 0, z: 0 }, 0.4);
-      chime('place');
+      crunch(0.12 + used.hurt);
       return offence();
     }
     // Walls take a while to give; nothing happens to the ground.
@@ -757,18 +777,21 @@ export function useRunAddon(host: AddonHost): Addon {
     worn.delete(patch);
     const inside = { x: at.x + way.x * 0.5, y: at.y, z: at.z + way.z * 0.5 };
     if (!breakWall(inside, used.breaks, used.breaks * 5, { x: way.x * 9, z: way.z * 9 })) return;
-    chime('clang');
+    crunch(0.45);
+    jolt(0.25);
     offence();
   };
   /** Everything a swing reaches in front of the player, not only the first. */
-  const swingAt = (used: Weapon, from: Vec, way: Vec) => {
+  const swingAt = (used: Weapon, from: Vec, way: Vec): boolean => {
     const ahead = Math.hypot(way.x, way.z) || 1;
     const [ax, az] = [way.x / ahead, way.z / ahead];
+    let hit = false;
     for (const { x, y, z } of [...positions.values()]) {
       const [dx, dz] = [x - from.x, z - from.z];
       const far = Math.hypot(dx, dz);
       if (far > used.reach + 0.6 || Math.abs(y + 2.6 - from.y) > 3) continue;
       if (far > 1 && (dx * ax + dz * az) / far < 0.5) continue;
+      hit = true;
       land(used, { kind: 'person', at: { x, y, z } }, { x, y: y + 2, z }, way);
     }
     const met = new Set<string>();
@@ -779,9 +802,11 @@ export function useRunAddon(host: AddonHost): Addon {
       const key = struck.kind === 'vehicle' ? struck.id : 'solid';
       if (met.has(key)) continue;
       met.add(key);
+      hit = true;
       land(used, struck, at, way);
       if (struck.kind === 'solid') break;
     }
+    return hit;
   };
   const carry = useCallback((next: Carried, hold?: string) => {
     live.current.carried = next;
@@ -795,7 +820,12 @@ export function useRunAddon(host: AddonHost): Addon {
   const useShot = (used: Weapon) => {
     const left = live.current.carried.get(used.id) ?? 0;
     if (used.ammo) carry(new Map(live.current.carried).set(used.id, left - 1));
-    chime(used.kind === 'throw' ? 'pick' : 'place');
+    if (used.kind === 'shoot') {
+      const heavy = used.blast === true || used.harm > 0.5;
+      crack(heavy);
+      jolt(heavy ? 0.3 : 0.1, false);
+      rumble(heavy ? 0.8 : 0.35, heavy ? 160 : 70);
+    } else chime('pick');
     const walker = probe.current?.walker;
     if (walker && used.kind === 'shoot') cityRef.current.frighten(walker, 28);
   };
@@ -1043,7 +1073,9 @@ export function useRunAddon(host: AddonHost): Addon {
       positions.delete(id);
       const push = { x: by.velocityX * 0.7, z: by.velocityZ * 0.7 };
       rubble.burst(at, [14, 14, 14, 4, 4, 1, 1, 70], push);
-      chime('place');
+      thwack(1);
+      if (by.harm !== undefined) jolt(0.4);
+      else if (by.velocityX || by.velocityZ) jolt(0.22);
       if (id.startsWith(OFFICER)) {
         setOfficers((now) => now.filter((each) => each.id !== id));
         return trouble('bumpSeparator');
@@ -1068,7 +1100,8 @@ export function useRunAddon(host: AddonHost): Addon {
   const onHurt = useCallback(
     (id: string, at: { x: number; y: number; z: number }, by: Hazard) => {
       rubble.burst(at, [14, 4], { x: by.velocityX * 0.5, z: by.velocityZ * 0.5 }, 0.35);
-      chime('place');
+      thwack(0.35 + (by.harm ?? 0));
+      jolt(0.14 + (by.harm ?? 0) * 0.3);
       if (cityRef.current.onBlow(id, false)) return;
       const now = performance.now();
       if (id.startsWith(GUARD) || id.startsWith(OFFICER) || now < crossUntil.current) return;
@@ -1658,6 +1691,7 @@ export function useRunAddon(host: AddonHost): Addon {
         .map((job) => ({
           x: job.giver.x,
           z: job.giver.z,
+          kind: 'jobs',
           icon: job.icon,
           name: job.giver.name,
         })),
@@ -1668,7 +1702,7 @@ export function useRunAddon(host: AddonHost): Addon {
         if (venue.kind === 'business' && !mine) return [];
         const icon = venue.kind === 'business' ? '💰' : mine ? '🔑' : venue.icon;
         const price = venue.price && !mine ? ` (${venue.price})` : '';
-        return [{ x: venue.x, z: venue.z, icon, name: `${venue.name}${price}` }];
+        return [{ x: venue.x, z: venue.z, kind: 'shops', icon, name: `${venue.name}${price}` }];
       }),
       ...(goal && active
         ? [

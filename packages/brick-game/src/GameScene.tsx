@@ -60,6 +60,7 @@ import { buriedPieces } from './buried.ts';
 import { requestShadows } from './shadows.ts';
 import { GameStage } from './GameStage.tsx';
 import type { Glows } from './GameStage.tsx';
+import { shake, touchPad } from './feel.ts';
 import { skyAt } from './sky.ts';
 import type { DayClock } from './sky.ts';
 import type { Terrain } from './world/terrain.ts';
@@ -180,6 +181,8 @@ export function GameScene(props: GameSceneProps) {
   }, [drawn, shown]);
   // The debug window's batch figures, summed over every chunk's batch.
   const [summed] = useState(() => ({ current: new SummedBatches(drawings) }));
+  const { clock } = props;
+  const light = useCallback(() => skyAt(clock.time).unlit, [clock]);
   const ownProbe = useRef<WalkProbe | null>(null);
   const probe = props.probe ?? ownProbe;
   const { debug } = props;
@@ -278,8 +281,10 @@ export function GameScene(props: GameSceneProps) {
           onViewChange={props.onViewChange}
           active={hands}
           paused={!props.playing}
+          light={light}
         />
       )}
+      <Shaker />
       <CutCamera scene={cutscene ?? null} />
       <EdgeDimmer drawings={drawings} clock={props.clock} />
       <ChunkWatcher probe={probe} buildArea={buildArea} onChunk={props.onChunk} />
@@ -748,6 +753,23 @@ class SummedBatches {
     this.cached = sum;
     return sum;
   }
+}
+
+/** Jolts the camera after walking and driving have placed it (see `feel.ts`). */
+function Shaker() {
+  const { camera, invalidate } = useThree();
+  const [across] = useState(() => new Vector3());
+  useFrame(({ clock }, delta) => {
+    touchPad();
+    const moved = shake(Math.min(delta, 0.05), clock.elapsedTime);
+    if (!moved) return;
+    camera.updateMatrix();
+    camera.position.addScaledVector(across.setFromMatrixColumn(camera.matrix, 0), moved.x);
+    camera.position.addScaledVector(across.setFromMatrixColumn(camera.matrix, 1), moved.y);
+    camera.rotation.z += moved.roll;
+    invalidate();
+  });
+  return null;
 }
 
 /** Hands the camera to a cut scene, after walking and driving have had it, and puts its lens back. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { WalkWorld } from '@brick-workshop/walk/walk';
-import { createWanderer, stepWanderer } from './wander';
+import { REELS, createWanderer, reel, stepWanderer } from './wander';
 
 const floor = () => {
   const world = new WalkWorld([], 128, Infinity);
@@ -38,5 +38,25 @@ describe('somebody hit', () => {
 
   it('lets a player go who has got well away', () => {
     expect(brawl(16, { x: 60, z: 0 }, 1).npc.angry).toBe(0);
+  });
+
+  it('reels from a blow: back a step, and no punch until it is over', () => {
+    const [world, npc] = [floor(), someone()];
+    npc.angry = 16;
+    const player = { x: 1.5, y: 1, z: 0 };
+    reel(npc, { x: -30, z: 0 });
+    let landed = false;
+    for (let t = 0; t < REELS; t += 1 / 60) {
+      stepWanderer(world, npc, rules, player, 1 / 60);
+      landed ||= npc.landed;
+    }
+    expect(landed).toBe(false);
+    expect(npc.walker.x).toBeLessThan(-0.4);
+    expect(npc.walker.x).toBeGreaterThan(-3);
+    for (let t = 0; t < 2; t += 1 / 60) {
+      stepWanderer(world, npc, rules, player, 1 / 60);
+      landed ||= npc.landed;
+    }
+    expect(landed).toBe(true);
   });
 });

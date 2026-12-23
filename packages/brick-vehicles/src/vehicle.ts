@@ -418,6 +418,11 @@ export interface Vehicle {
   grounded: boolean;
   /** Steering as it eases toward the input, -1 (left) to 1 (right), for the front wheel. */
   steer: number;
+  /**
+   * How far to the left of its nose it is going, in radians: a slide, with the handbrake on in a turn.
+   * Nothing, or left out, while the tyres hold.
+   */
+  slide?: number;
   /** How far the wheels have turned, in radians. */
   wheelTurn: number;
   /** How fast the rotor or propeller spins, 0 to 1, and how far it has turned. */
@@ -922,7 +927,10 @@ function accelerate(spec: VehicleSpec, vehicle: Vehicle, input: DriveInput, dt: 
     if (speed > 0) speed = approach(speed, 0, spec.braking * -throttle * dt);
     else speed -= spec.acceleration * 0.6 * -throttle * dt;
   } else speed = approach(speed, 0, spec.drag * dt);
-  if (input.brake) speed = approach(speed, 0, spec.braking * 1.2 * dt);
+  // Sideways it scrubs off speed instead of stopping dead.
+  const { slide = 0 } = vehicle;
+  if (slide) speed = approach(speed, 0, Math.abs(Math.sin(slide)) * SLIDE.scrub * dt);
+  if (input.brake) speed = approach(speed, 0, spec.braking * (slide ? 0.3 : 1.2) * dt);
   return clamp(speed, -spec.reverseSpeed, spec.maxSpeed);
 }
 
@@ -939,6 +947,31 @@ function turning(spec: VehicleSpec, vehicle: Vehicle) {
  */
 const RAMP = { speed: 8, pitch: 0.3, drop: 0.5, spring: 1.25 } as const;
 
+/**
+ * The handbrake in a turn: how fast it has to go, how much quicker it comes round, how fast the tyres
+ * find their grip again with the brake on and off, in shares a second, the widest it gets, and what
+ * going sideways costs, in studs a second each second.
+ */
+const SLIDE = { speed: 8, turn: 1.55, loose: 1.1, grip: 3.6, most: 0.95, scrub: 11 } as const;
+
+/** Works out how far out of line it is after turning by `turned`. */
+function slideOn(spec: VehicleSpec, vehicle: Vehicle, brake: boolean, turned: number, dt: number) {
+  const was = vehicle.slide ?? 0;
+  const starts = brake && Math.abs(vehicle.steer) > 0.35 && vehicle.speed > SLIDE.speed;
+  if (!was && !starts) return;
+  if (!vehicle.driven || !spec.track || vehicle.speed < SLIDE.speed * 0.4) {
+    delete vehicle.slide;
+    return;
+  }
+  // The nose comes round, and the rest of it goes on the way it was going.
+  const loose = vehicle.grounded ? (brake ? SLIDE.loose : SLIDE.grip) : 0;
+  // With the brake off the back follows the nose again, nearly.
+  const wider = brake || !vehicle.grounded ? turned : turned * 0.25;
+  const slide = clamp(was - wider, -SLIDE.most, SLIDE.most) * (1 - Math.min(1, loose * dt));
+  if (Math.abs(slide) < 0.015 && !brake) delete vehicle.slide;
+  else vehicle.slide = slide;
+}
+
 function stepGround(
   world: WalkWorld,
   spec: VehicleSpec,
@@ -950,7 +983,9 @@ function stepGround(
   const flying = !vehicle.grounded;
   vehicle.speed = accelerate(spec, vehicle, input, dt);
   vehicle.steer = ease(vehicle.steer, input.steer, 8, dt);
-  const yaw = vehicle.yaw + turning(spec, vehicle) * (vehicle.grounded ? 1 : 0.4) * dt;
+  const { yaw: before } = vehicle;
+  const swing = vehicle.slide !== undefined && input.brake ? SLIDE.turn : 1;
+  const yaw = before + turning(spec, vehicle) * swing * (vehicle.grounded ? 1 : 0.4) * dt;
   // Turning only if the body fits the new heading where it stands, or presses into nothing it was
   // not already stuck in.
   if (
@@ -959,7 +994,8 @@ function stepGround(
       rollTo(world, spec, vehicle, vehicle.x, vehicle.z, yaw, stuckIn(world, spec, vehicle)))
   )
     vehicle.yaw = yaw;
-  const forward = forwardOf(vehicle.yaw);
+  slideOn(spec, vehicle, input.brake, vehicle.yaw - before, dt);
+  const forward = forwardOf(vehicle.yaw + (vehicle.slide ?? 0));
   const hit = drive(
     world,
     spec,
@@ -968,7 +1004,10 @@ function stepGround(
     forward.z * vehicle.speed * dt,
   );
   // A wall stops it dead; a glancing one slows it as it slides along.
-  if (hit) vehicle.speed *= Math.abs(vehicle.speed) > 4 ? 0.82 : 0.5;
+  if (hit) {
+    vehicle.speed *= Math.abs(vehicle.speed) > 4 ? 0.82 : 0.5;
+    delete vehicle.slide;
+  }
   fall(world, spec, vehicle, dt);
   const tilt = vehicle.grounded
     ? groundTilt(world, spec, vehicle)
@@ -993,7 +1032,8 @@ function stepGround(
   vehicle.pitch = ease(vehicle.pitch, tilt.pitch, vehicle.grounded ? 10 : 4, dt);
   // Single-track vehicles lean into the turn; four wheels roll with the ground.
   const lean = spec.track
-    ? tilt.roll
+    ? // Four wheels lean out of a slide.
+      tilt.roll + (vehicle.slide ?? 0) * 0.09
     : -vehicle.steer * spec.lean * clamp(Math.abs(vehicle.speed) / (spec.maxSpeed * 0.5), 0, 1);
   vehicle.roll = ease(vehicle.roll, lean, 6, dt);
   return hit;
