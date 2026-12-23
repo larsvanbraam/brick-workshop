@@ -12,6 +12,7 @@ import {
   stepVehicle,
 } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
+import { toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { knock, massOf, spinFrom, touch } from './crash.ts';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { SHOWPIECE, isFancy } from '../world/dealer.ts';
@@ -486,13 +487,12 @@ export class Pilots {
     state.vehicle.occupied = false;
   }
 
-  // The scene centres the frame and runs z the other way to the world.
   private toScene(x: number, z: number) {
-    return { x: x - this.frame / 2, z: this.frame / 2 - z };
+    return toScene({ x, z }, this.frame);
   }
 
   private toWorld(x: number, z: number) {
-    return { x: x + this.frame / 2, z: this.frame / 2 - z };
+    return toWorld({ x, z }, this.frame);
   }
 
   private heightAt(x: number, z: number, below: number) {

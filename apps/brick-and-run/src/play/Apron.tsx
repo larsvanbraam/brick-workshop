@@ -10,6 +10,7 @@ import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import type { WalkBox, WalkWorld } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
+import { toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { trailer, tug } from '../world/hangar.ts';
 import { AIRPORT, CITY_LAYER } from '../world/map.ts';
 import { CARS, Flight, baggageTrains } from './apron.ts';
@@ -124,7 +125,7 @@ export function Apron({
     };
     note(x, z, 4);
     for (const { settled, kind, x: vx, z: vz } of vehicles) {
-      const [wx, wz] = [vx + frame / 2, frame / 2 - vz];
+      const { x: wx, z: wz } = toWorld({ x: vx, z: vz }, frame);
       if (settled && outside(wx, wz, FIELD.z1) < 20)
         note(wx, wz, Math.min(9, VEHICLES[kind].length / 2) + 2.5);
     }
@@ -133,7 +134,7 @@ export function Apron({
   useFrame((_, delta) => {
     const walker = probe.current?.walker;
     if (!rig || !walker) return;
-    const [x, z] = [walker.x + frame / 2, frame / 2 - walker.z];
+    const { x, z } = toWorld(walker, frame);
     const near = outside(x, z, FIELD.z1) < AWAKE;
     rig.root.visible = near;
     if (!near) {
@@ -152,7 +153,8 @@ export function Apron({
         for (let car = 0; car < CARS; car++) {
           train.car(car, place);
           turn.setFromAxisAngle(UP, Math.atan2(-place.dx, place.dz));
-          at.set(place.x - frame / 2, GROUND, frame / 2 - place.z);
+          const { x: sx, z: sz } = toScene(place, frame);
+          at.set(sx, GROUND, sz);
           matrix.compose(at, turn, one);
           for (const mesh of rig.kinds[car]!) mesh.setMatrixAt(index, matrix);
           const box = boxes[index * CARS + car]!;
@@ -179,7 +181,8 @@ export function Apron({
     rig.plane.visible = flight.away <= 0;
     if (!rig.plane.visible) return;
     flight.track.at(flight.distance, place);
-    rig.plane.position.set(place.x - frame / 2, GROUND + flight.height, frame / 2 - place.z);
+    const spot = toScene(place, frame);
+    rig.plane.position.set(spot.x, GROUND + flight.height, spot.z);
     // It was drawn nose to -z, the other way from the tugs.
     rig.plane.rotation.set(-flight.pitch, Math.atan2(place.dx, -place.dz), 0, 'YXZ');
   });

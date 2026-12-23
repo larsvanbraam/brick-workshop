@@ -1,4 +1,3 @@
-import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { parkTrain } from '@brick-workshop/vehicles/rail';
 import type { RailPath } from '@brick-workshop/vehicles/rail';
 import { VEHICLES, isAircraft, parkVehicle } from '@brick-workshop/vehicles/vehicle';
@@ -6,6 +5,7 @@ import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import type { Heading, VehicleSpawn } from './game.ts';
 import { isParkedVehicle } from './save.ts';
 import type { ParkedVehicle, SaveGame } from './save.ts';
+import { LAYER, toScene, toWorld } from './frame.ts';
 
 /**
  * The game's vehicles, between the world's studs and the scene's units: the scene centres a frame
@@ -31,16 +31,14 @@ function railsInScene(path: RailPath, frame: number): RailPath {
     pointAt(distance) {
       const point = path.pointAt(distance);
       return {
-        x: point.x - frame / 2,
+        ...toScene(point, frame),
         y: point.y + TRACK_HEIGHT,
-        z: frame / 2 - point.z,
         angle: -point.angle,
       };
     },
   };
 }
 
-const LAYER = 3 * PLATE_HEIGHT;
 /** The height a vehicle is parked at, or NaN for on top of whatever is there. */
 const heightOf = ({ layer }: VehicleSpawn) => (layer === undefined ? Number.NaN : layer * LAYER);
 
@@ -65,8 +63,7 @@ export function createVehicles(
       return train;
     }
     const left = saved.get(spawn.id);
-    const x = (left?.x ?? spawn.x) - frame / 2;
-    const z = frame / 2 - (left?.z ?? spawn.z);
+    const { x, z } = toScene(left ?? spawn, frame);
     const vehicle = parkVehicle(
       spawn.id,
       spawn.kind,
@@ -99,8 +96,7 @@ export function returnVehicles(
       Object.assign(vehicle.rail.train, parkTrain(spawn.rail.distance));
       continue;
     }
-    const x = spawn.x - frame / 2;
-    const z = frame / 2 - spawn.z;
+    const { x, z } = toScene(spawn, frame);
     Object.assign(
       vehicle,
       parkVehicle(spawn.id, spawn.kind, x, z, YAW[spawn.heading], heightOf(spawn)),
@@ -118,8 +114,7 @@ export function parkedVehicles(vehicles: readonly Vehicle[], frame: number): Par
       )
       .map((vehicle) => ({
         id: vehicle.id,
-        x: vehicle.x + frame / 2,
-        z: frame / 2 - vehicle.z,
+        ...toWorld(vehicle, frame),
         y: vehicle.y,
         yaw: vehicle.yaw,
       }))

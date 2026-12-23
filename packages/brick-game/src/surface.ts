@@ -1,9 +1,7 @@
-import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { Surface } from '@brick-workshop/walk/walk';
 import type { Biome, Column } from './world/terrain.ts';
+import { LAYER } from './frame.ts';
 
-/** A brick layer in scene units: three plates. */
-const LAYER = 3 * PLATE_HEIGHT;
 /** How far over the ground's top the feet may be and still stand on it, in scene units. */
 const ON_GROUND = 0.3;
 

@@ -11,6 +11,7 @@ import { Key, useUsingPad } from '@brick-workshop/game/input-hint.tsx';
 import { CLASSIC_OUTFIT } from '@brick-workshop/walk/minifig';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { jolt, rumble } from '@brick-workshop/game/feel.ts';
+import { LAYER, toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { crack, crunch, thwack } from './impact.ts';
 import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
 import type { Addon, AddonHost, PeopleContext } from '@brick-workshop/game/extension.ts';
@@ -112,7 +113,6 @@ import { signalTime } from '../world/signals.ts';
 
 /** What Brick & Run adds to the game: traffic, heat, jobs, cab fares, paint shops and lost bricks. */
 
-const LAYER = 3 * PLATE_HEIGHT;
 /** How near a Separator has to be to someone standing still, in studs: a car is easier to box in. */
 const CAUGHT = { driving: 19, walking: 4.5 } as const;
 const RESPRAY = 100;
@@ -332,11 +332,12 @@ export function useRunAddon(host: AddonHost): Addon {
   useEffect(() => {
     let dry = false;
     walk.current = (x, z) => {
-      const push = seaCurrent(x + frame / 2, frame / 2 - z);
+      const at = toWorld({ x, z }, frame);
+      const push = seaCurrent(at.x, at.z);
       return push && [push[0], -push[1]];
     };
     walk.drift = (x, z) => {
-      const [wx, wz] = [x + frame / 2, frame / 2 - z];
+      const { x: wx, z: wz } = toWorld({ x, z }, frame);
       const walker = probe.current?.walker;
       if (walker?.x === x && walker.z === z && !vehicles.some(({ driven }) => driven)) {
         if (walker.grounded) dry = walker.y > (walk.water?.(x, z) ?? -1) + 0.4;
@@ -641,8 +642,9 @@ export function useRunAddon(host: AddonHost): Addon {
       cityRef.current.stop();
       state.heat = calm();
       pilots.callOff();
-      const bed = forecourt(nearestSquare(HOSPITALS, toWorld(walker, frame)));
-      moveTo(bed.x - frame / 2, CITY_LAYER * LAYER + 0.5, frame / 2 - bed.z);
+      const ward = nearestSquare(HOSPITALS, toWorld(walker, frame));
+      const bed = toScene(forecourt(ward), frame);
+      moveTo(bed.x, CITY_LAYER * LAYER + 0.5, bed.z);
       state.health = whole();
       show({
         title: 'Out of pieces',
@@ -840,16 +842,15 @@ export function useRunAddon(host: AddonHost): Addon {
   /** Takes the player to a stop: its platform, or the street over it. */
   const travel = (stop: number, to: 'street' | 'platform') => {
     const { name, square } = METRO_STOPS[stop]!;
-    const at = to === 'street' ? street(square) : platform(stop);
+    const at = toScene(to === 'street' ? street(square) : platform(stop), frame);
     const layer = to === 'street' ? CITY_LAYER : PLATFORM;
-    host.moveTo(at.x - frame / 2, layer * LAYER + 0.3, frame / 2 - at.z);
+    host.moveTo(at.x, layer * LAYER + 0.3, at.z);
     const look = probe.current?.look;
     // Out of the stairs, facing the street; or the track, from the platform.
     if (look) look.yaw = to === 'platform' && STOPS[stop]!.out > 0 ? Math.PI : 0;
     arriving.current = {
-      x: at.x - frame / 2,
+      ...at,
       y: layer * LAYER + 0.3,
-      z: frame / 2 - at.z,
       until: performance.now() + 8000,
     };
     setDark(true);
@@ -1217,7 +1218,7 @@ export function useRunAddon(host: AddonHost): Addon {
     const vehicle = vehicles.find(({ id }) => id === driving) ?? null;
     const speed = vehicle?.speed ?? 0;
     // Clear in a cut scene and down in the metro.
-    const unseen = director.cutscene !== null || isUnder(frame / 2 - walker.z);
+    const unseen = director.cutscene !== null || isUnder(toWorld(walker, frame).z);
     climate.step(delta, host.clock.time, unseen);
     if (director.step(delta)) {
       // Traffic goes on, and nobody is after anyone.
@@ -1262,8 +1263,8 @@ export function useRunAddon(host: AddonHost): Addon {
       earn(-fine);
       setJob(null);
       pilots.callOff();
-      const yard = forecourt(nearestSquare(STATIONS, at));
-      host.moveTo(yard.x - frame / 2, 4 * LAYER + 0.5, frame / 2 - yard.z);
+      const yard = toScene(forecourt(nearestSquare(STATIONS, at)), frame);
+      host.moveTo(yard.x, CITY_LAYER * LAYER + 0.5, yard.z);
       chime('clang');
       show({
         title: 'Separated!',
@@ -1355,7 +1356,8 @@ export function useRunAddon(host: AddonHost): Addon {
         ...state.garages,
         [house.id]: { kind, ...(paint === undefined ? {} : { paint }) },
       };
-      host.moveTo(house.x - frame / 2, CITY_LAYER * LAYER + 0.5, frame / 2 - house.z);
+      const door = toScene(house, frame);
+      host.moveTo(door.x, CITY_LAYER * LAYER + 0.5, door.z);
       pilots.wreck(vehicle);
       garage(house, state.garages[house.id]!);
       chime('all');
@@ -1675,9 +1677,8 @@ export function useRunAddon(host: AddonHost): Addon {
     const height = brickamiColumn(seed, Math.floor(step.x), Math.floor(step.z)).height * LAYER;
     return [
       {
-        x: step.x - frame / 2,
+        ...toScene(step, frame),
         y: height + 7,
-        z: frame / 2 - step.z,
         label: step.sign ?? (step.by === 'wheels' ? 'Drive here' : 'Go here'),
         tone: 'goal',
       },
@@ -2082,8 +2083,6 @@ function leftToDo({ done, found }: { done: ReadonlySet<string>; found: ReadonlyS
     : 'You have done everything there is to do. You could always knock it down and start again.';
 }
 
-const toWorld = (at: Spot, frame: number): Spot => ({ x: at.x + frame / 2, z: frame / 2 - at.z });
-
 /** Whoever has a job to give, standing where they wait. */
 function giverSpecs(
   jobs: readonly Job[],
@@ -2096,8 +2095,7 @@ function giverSpecs(
     )
     .map((job) => ({
       id: giverId(job),
-      x: job.giver.x - buildArea / 2,
-      z: buildArea / 2 - job.giver.z,
+      ...toScene(job.giver, buildArea),
       y:
         terrain.column(Math.floor(job.giver.x), Math.floor(job.giver.z)).height * LAYER - LAYER / 2,
       look: { kind: 'minifig', outfit: job.giver.outfit },
@@ -2149,8 +2147,7 @@ function guardSpecs(
     return [
       {
         id,
-        x: x - buildArea / 2,
-        z: buildArea / 2 - z,
+        ...toScene({ x, z }, buildArea),
         y: terrain.column(Math.floor(x), Math.floor(z)).height * LAYER - LAYER / 2,
         look: { kind: 'minifig', outfit: HENCHMAN },
         seed: 400 + index,
@@ -2302,38 +2299,40 @@ function RunScene({
     invalidate();
   }, -1);
   // On the ground, which up the mountain is a long way up.
-  const place = ({ x, z }: Spot) =>
-    [
-      x - frame / 2,
-      brickamiColumn(seed, Math.floor(x), Math.floor(z)).height * LAYER,
-      frame / 2 - z,
-    ] as const;
+  const place = (spot: Spot) => {
+    const { height } = brickamiColumn(seed, Math.floor(spot.x), Math.floor(spot.z));
+    const { x, z } = toScene(spot, frame);
+    return [x, height * LAYER, z] as const;
+  };
   const markers = useMemo(
     () =>
-      VENUES.map(({ id, kind, x, z, below }) => (
-        <mesh
-          key={id}
-          position={[x - frame / 2, (below ? PLATFORM : CITY_LAYER) * LAYER + 0.7, frame / 2 - z]}
-          raycast={() => null}
-        >
-          <cylinderGeometry args={[2, 2, 1.4, 20, 1, true]} />
-          <meshBasicMaterial
-            color={
-              kind === 'metro'
-                ? '#4da3ff'
-                : kind === 'shop'
-                  ? '#ff8a2b'
-                  : owned.has(id)
-                    ? '#8fe0c8'
-                    : '#ffd83d'
-            }
-            transparent
-            opacity={0.5}
-            depthWrite={false}
-            side={2}
-          />
-        </mesh>
-      )),
+      VENUES.map(({ id, kind, below, ...spot }) => {
+        const { x, z } = toScene(spot, frame);
+        return (
+          <mesh
+            key={id}
+            position={[x, (below ? PLATFORM : CITY_LAYER) * LAYER + 0.7, z]}
+            raycast={() => null}
+          >
+            <cylinderGeometry args={[2, 2, 1.4, 20, 1, true]} />
+            <meshBasicMaterial
+              color={
+                kind === 'metro'
+                  ? '#4da3ff'
+                  : kind === 'shop'
+                    ? '#ff8a2b'
+                    : owned.has(id)
+                      ? '#8fe0c8'
+                      : '#ffd83d'
+              }
+              transparent
+              opacity={0.5}
+              depthWrite={false}
+              side={2}
+            />
+          </mesh>
+        );
+      }),
     [frame, owned],
   );
   // The game renders each time a chunk arrives; these change only when one is found.
@@ -2342,9 +2341,9 @@ function RunScene({
       <group ref={bricks}>
         {LOST_BRICKS.map((spot, index) => {
           if (found.has(index)) return null;
-          const [x, y, z] = [spot.x - frame / 2, 4 * LAYER, frame / 2 - spot.z] as const;
+          const { x, z } = toScene(spot, frame);
           return (
-            <group key={index} position={[x, y + 0.3, z]}>
+            <group key={index} position={[x, CITY_LAYER * LAYER + 0.3, z]}>
               <mesh raycast={() => null}>
                 <boxGeometry args={[1.6, 0.96, 0.8]} />
                 <meshStandardMaterial color="#e8402a" emissive="#7a1408" />

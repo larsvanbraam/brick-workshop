@@ -17,6 +17,7 @@ import {
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
+import { toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { isUnder } from '../world/under.ts';
 import { lampLevel, streetLights } from '../world/lights.ts';
 import type { StreetLight } from '../world/lights.ts';
@@ -115,7 +116,7 @@ export function StreetLights({
   useFrame((_, delta) => {
     const walker = probe.current?.walker;
     if (!walker) return;
-    const dusk = isUnder(frame / 2 - walker.z) ? 1 : lampLevel(clock.time);
+    const dusk = isUnder(toWorld(walker, frame).z) ? 1 : lampLevel(clock.time);
     const level = Math.max(dusk, gloom(weather.current) * 0.5);
     rig.group.visible = true;
     const warm = warming.current-- > 0;
@@ -132,7 +133,7 @@ export function StreetLights({
       rig.real.intensity = (flash.left / FLASH) ** 2 * 900;
     } else if (!dusk) rig.real.intensity = 0;
     if (!level) return void (glide.strength = 0);
-    const [x, z] = [walker.x + frame / 2, frame / 2 - walker.z];
+    const { x, z } = toWorld(walker, frame);
     if (Math.hypot(x - seen.x, z - seen.z) > 6 || seen.broken !== broken.size) {
       Object.assign(seen, { x, z, broken: broken.size });
       const far = (light: StreetLight) => Math.hypot(light.x - x, light.z - z);
@@ -141,16 +142,17 @@ export function StreetLights({
         .sort((a, b) => far(a) - far(b))
         .slice(0, MOST);
       seen.near.forEach((light, index) => {
-        const [sx, sz] = [light.x - frame / 2, frame / 2 - light.z];
+        const { x: sx, z: sz } = toScene(light, frame);
         const size = light.kind === 'flood' ? 3 : light.kind === 'glim' ? 0.7 : 1;
         matrix.makeScale(size, size, size).setPosition(sx, light.top * PLATE_HEIGHT, sz);
         rig.bulbs.setMatrixAt(index, matrix);
         const pool = light.pool ?? { x: light.x, z: light.z, wide: POOL[light.kind] };
+        const { x: px, z: pz } = toScene(pool, frame);
         matrix.makeScale(pool.wide, 1, pool.wide).setPosition(
-          pool.x - frame / 2,
+          px,
           // Over the grass's studs, on the pitch.
           light.foot * PLATE_HEIGHT + (light.pool ? 0.25 : 0.08),
-          frame / 2 - pool.z,
+          pz,
         );
         rig.pools.setMatrixAt(index, matrix);
       });
@@ -173,9 +175,10 @@ export function StreetLights({
       if (away >= PULL) return;
       const weight = (1 - away / PULL) ** 3;
       pull += weight;
-      glide.to.x += (light.x - frame / 2) * weight;
+      const { x: lx, z: lz } = toScene(light, frame);
+      glide.to.x += lx * weight;
       glide.to.y += (light.top * PLATE_HEIGHT + 0.6) * weight;
-      glide.to.z += (frame / 2 - light.z) * weight;
+      glide.to.z += lz * weight;
     });
     rig.bulbs.instanceColor!.needsUpdate = rig.pools.instanceColor!.needsUpdate = true;
     const ease = 1 - Math.exp(-FOLLOW * delta);

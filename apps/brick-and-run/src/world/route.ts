@@ -1,11 +1,7 @@
+import type { Spot } from '@brick-workshop/game/frame.ts';
 import { JUNCTIONS, distancesTo, towards } from './roads.ts';
 
 /** The way from one spot in the city to another along its roads, for the line on the map. */
-
-interface Spot {
-  x: number;
-  z: number;
-}
 
 /** A piece of road between two junctions, and where on it a spot lies. */
 interface On extends Spot {

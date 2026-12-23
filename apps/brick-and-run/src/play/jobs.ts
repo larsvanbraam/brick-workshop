@@ -1,3 +1,4 @@
+import type { Spot } from '@brick-workshop/game/frame.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import { spot } from '../world/coast.ts';
 import {
@@ -18,10 +19,7 @@ import { JUNCTIONS, laneSpot, roadLength } from '../world/roads.ts';
  * be: perhaps in a vehicle, in time, bringing heat down on you, or having shaken it off first.
  */
 
-export interface Spot {
-  x: number;
-  z: number;
-}
+export type { Spot };
 
 export interface Step extends Spot {
   text: string;

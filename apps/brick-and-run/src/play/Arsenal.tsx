@@ -14,6 +14,7 @@ import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import { TOOL_PARTS } from '@brick-workshop/render/tool-parts';
 import { buildHeld } from '@brick-workshop/walk/minifig';
+import { toScene } from '@brick-workshop/game/frame.ts';
 import { whoosh } from './impact.ts';
 import { isPadActive, readPads } from '@brick-workshop/game/gamepad.ts';
 import { MINIFIG } from '@brick-workshop/walk/walk';
@@ -375,7 +376,7 @@ export function Arsenal(props: ArsenalProps) {
 
       // What lies about near here, turning slowly over its ring.
       for (const stashed of STASH) {
-        const [x, z] = [stashed.x - frame / 2, frame / 2 - stashed.z];
+        const { x, z } = toScene(stashed, frame);
         const ground = (stashed.layer ?? CITY_LAYER) * 1.2;
         const away = Math.hypot(x - walker.x, z - walker.z);
         const taken = rig.taken.get(stashed);

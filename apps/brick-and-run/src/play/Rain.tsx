@@ -13,9 +13,9 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
-import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
+import { toWorld, topOf } from '@brick-workshop/game/frame.ts';
 import { brickamiColumn } from '../world/column.ts';
 import { RainSound } from './rain-sound.ts';
 import type { Climate } from './weather.ts';
@@ -26,7 +26,6 @@ import type { Climate } from './weather.ts';
  * while it is dry it all sleeps.
  */
 
-const LAYER = 3 * PLATE_HEIGHT;
 const DROPS = 7000;
 /** The box of rain that goes round with the camera, and how far ahead of it its middle is. */
 const BOX = new Vector3(44, 30, 44);
@@ -272,8 +271,8 @@ export function Rain({
       thrown--;
       const x = walker.x + ahead.x * 6 + (Math.random() - 0.5) * ROUND * 2;
       const z = walker.z + ahead.z * 6 + (Math.random() - 0.5) * ROUND * 2;
-      const column = brickamiColumn(seed, Math.floor(x + frame / 2), Math.floor(frame / 2 - z));
-      const ground = Math.max(column.height, column.water) * LAYER;
+      const world = toWorld({ x, z }, frame);
+      const ground = topOf(brickamiColumn(seed, Math.floor(world.x), Math.floor(world.z)));
       // On whatever is highest there, as far up as the player is.
       let top = ground;
       for (const box of walk.query({

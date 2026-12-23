@@ -15,6 +15,7 @@ import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import { assembleMinifig, poseMinifig } from '@brick-workshop/walk/minifig';
 import type { MinifigRig } from '@brick-workshop/walk/minifig';
+import { toScene } from '@brick-workshop/game/frame.ts';
 import type { Actor, Point, Prop, Screening } from './cutscene.ts';
 
 /** Whoever and whatever a cut scene brings along: its actors, price tags and the odd box. */
@@ -68,7 +69,8 @@ export function Cast({ screening, frame }: { screening: Screening; frame: number
       const ducked =
         actor.ducks === undefined ? 0 : Math.max(0, Math.min(1, (time - actor.ducks) / 0.4));
       rig.root.visible = !screening.skipped;
-      rig.root.position.set(at[0]! - frame / 2, at[1]! + hop - ducked * 3.4, frame / 2 - at[2]!);
+      const { x, z } = toScene({ x: at[0]!, z: at[2]! }, frame);
+      rig.root.position.set(x, at[1]! + hop - ducked * 3.4, z);
       const face = to ?? actor.face;
       rig.root.rotation.y = face ? facing(from, face) : 0;
       poseMinifig(rig, {

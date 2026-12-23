@@ -4,26 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./start": {
-      "types": "./src/start.tsx",
-      "import": "./src/start.tsx"
-    },
-    "./Logo.tsx": {
-      "types": "./src/Logo.tsx",
-      "import": "./src/Logo.tsx"
-    },
-    "./MenuPage.tsx": {
-      "types": "./src/MenuPage.tsx",
-      "import": "./src/MenuPage.tsx"
-    },
-    "./Minimap.tsx": {
-      "types": "./src/Minimap.tsx",
-      "import": "./src/Minimap.tsx"
-    },
-    "./SpeechBubble.tsx": {
-      "types": "./src/SpeechBubble.tsx",
-      "import": "./src/SpeechBubble.tsx"
-    },
     "./animals.ts": {
       "types": "./src/animals.ts",
       "import": "./src/animals.ts"
@@ -44,6 +24,14 @@
       "types": "./src/extension.ts",
       "import": "./src/extension.ts"
     },
+    "./feel.ts": {
+      "types": "./src/feel.ts",
+      "import": "./src/feel.ts"
+    },
+    "./frame.ts": {
+      "types": "./src/frame.ts",
+      "import": "./src/frame.ts"
+    },
     "./game.ts": {
       "types": "./src/game.ts",
       "import": "./src/game.ts"
@@ -60,6 +48,22 @@
       "types": "./src/locale.ts",
       "import": "./src/locale.ts"
     },
+    "./Logo.tsx": {
+      "types": "./src/Logo.tsx",
+      "import": "./src/Logo.tsx"
+    },
+    "./map-route.ts": {
+      "types": "./src/map-route.ts",
+      "import": "./src/map-route.ts"
+    },
+    "./MenuPage.tsx": {
+      "types": "./src/MenuPage.tsx",
+      "import": "./src/MenuPage.tsx"
+    },
+    "./Minimap.tsx": {
+      "types": "./src/Minimap.tsx",
+      "import": "./src/Minimap.tsx"
+    },
     "./npcs.ts": {
       "types": "./src/npcs.ts",
       "import": "./src/npcs.ts"
@@ -67,6 +71,14 @@
     "./sky.ts": {
       "types": "./src/sky.ts",
       "import": "./src/sky.ts"
+    },
+    "./SpeechBubble.tsx": {
+      "types": "./src/SpeechBubble.tsx",
+      "import": "./src/SpeechBubble.tsx"
+    },
+    "./start": {
+      "types": "./src/start.tsx",
+      "import": "./src/start.tsx"
     },
     "./title.css": "./src/title.css",
     "./world/far.ts": {
@@ -96,14 +108,6 @@
     "./world/terrain.ts": {
       "types": "./src/world/terrain.ts",
       "import": "./src/world/terrain.ts"
-    },
-    "./feel.ts": {
-      "types": "./src/feel.ts",
-      "import": "./src/feel.ts"
-    },
-    "./map-route.ts": {
-      "types": "./src/map-route.ts",
-      "import": "./src/map-route.ts"
     }
   },
   "scripts": {

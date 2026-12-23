@@ -6,6 +6,7 @@ import { coloredLDrawModel, loadLDrawModels } from '@brick-workshop/render/ldraw
 import { mergeModel } from '@brick-workshop/render/merge-model';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
+import { toScene } from '@brick-workshop/game/frame.ts';
 import { MILL } from '../world/farm.ts';
 import { MILL_HUB } from '../world/farmyard.ts';
 import { CITY_LAYER } from '../world/map.ts';
@@ -75,7 +76,8 @@ export function Windmill({
   const [root] = useState(() => {
     const group = new Group();
     const y = ((CITY_LAYER + MILL.rise) * 3 + MILL_HUB) * PLATE_HEIGHT;
-    group.position.set(MILL.x - frame / 2, y, frame / 2 - FRONT);
+    const { x, z } = toScene({ x: MILL.x, z: FRONT }, frame);
+    group.position.set(x, y, z);
     group.visible = false;
     return group;
   });

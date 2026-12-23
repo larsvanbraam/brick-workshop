@@ -4,6 +4,7 @@ import { Group, Vector3 } from 'three';
 import { getWorldBounds } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
+import { toScene } from '@brick-workshop/game/frame.ts';
 import { assembled } from './assembled.ts';
 
 /** Tall, thin things that fall over in one piece when a car hits them: lampposts, traffic lights and palms. */
@@ -46,7 +47,8 @@ function rebuild(bricks: readonly Brick[], models: Record<string, Group>, frame:
     object.castShadow = true;
     object.raycast = () => {};
   });
-  group.position.set(middle.x - frame / 2, 0, frame / 2 - middle.z);
+  const { x, z } = toScene(middle, frame);
+  group.position.set(x, 0, z);
   return group;
 }
 

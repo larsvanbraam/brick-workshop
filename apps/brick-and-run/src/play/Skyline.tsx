@@ -11,6 +11,7 @@ import {
 } from 'three';
 import { fogRange, overcast, skyAt } from '@brick-workshop/game/sky.ts';
 import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
+import { LAYER, toScene, topOf } from '@brick-workshop/game/frame.ts';
 import { brickamiColumn } from '../world/column.ts';
 import { MOUNTAIN } from '../world/wild.ts';
 
@@ -20,7 +21,6 @@ import { MOUNTAIN } from '../world/wild.ts';
  * gives way to the bricks as you come near.
  */
 
-const LAYER = 1.2;
 /** Studs between the points of the shape. */
 const STEP = 14;
 const COLORS = { forest: '#2f6b35', meadow: '#5c9a45', rock: '#8b8f92', snow: '#f1f5f8' } as const;
@@ -76,8 +76,9 @@ function shape(seed: number, frame: number) {
   cells.forEach((cell, index) => {
     const [i, j] = [index % wide, Math.floor(index / wide)];
     // Under the ground at the foot, where only the city is to be seen.
-    const up = Math.max(cell.height, cell.water) * LAYER;
-    points.push(cell.x - frame / 2, up < 9 ? -4 : up, frame / 2 - cell.z);
+    const up = topOf(cell);
+    const { x, z } = toScene(cell, frame);
+    points.push(x, up < 9 ? -4 : up, z);
     normal
       .set(
         height(i - 1, j) - height(i + 1, j),

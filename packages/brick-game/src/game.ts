@@ -1,3 +1,4 @@
+import type { Spot } from './frame.ts';
 import type { RailPath, RailSpec } from '@brick-workshop/vehicles/rail';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
@@ -51,11 +52,6 @@ export interface MapFilter {
   off?: boolean;
 }
 
-export interface MapSpot {
-  x: number;
-  z: number;
-}
-
 /** A game's map: its picture, drawn from above, and the places worth finding on it. */
 export interface GameMap {
   /** The box of world studs the picture covers. */
@@ -73,7 +69,7 @@ export interface GameMap {
    * The way from one spot to another, for the line on the map: the corners it goes round, both ends
    * included. Null where there is none.
    */
-  route?: (from: MapSpot, to: MapSpot) => readonly MapSpot[] | null;
+  route?: (from: Spot, to: Spot) => readonly Spot[] | null;
 }
 
 /** A key the game adds to the controls page. */

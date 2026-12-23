@@ -9,6 +9,7 @@ import { Key } from '@brick-workshop/game/input-hint.tsx';
 import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { followDistance } from '@brick-workshop/walk/walk';
+import { LAYER, toScene as sceneSpot, toWorld } from '@brick-workshop/game/frame.ts';
 import { brickamiColumn } from '../world/column.ts';
 import { RAILS } from '../world/under.ts';
 import { Cast } from './Cast.tsx';
@@ -22,7 +23,6 @@ import { INTRO } from './scenes.ts';
  * they are away, and puts everything back after.
  */
 
-const LAYER = 1.2;
 /** How fast the metro crosses its bridge in a scene, in studs a second. */
 const TRAIN_PACE = 15;
 /** The ways down the camera tries round the player, in radians. */
@@ -125,9 +125,10 @@ export function useDirector(host: AddonHost, rubble: Rubble, onOutOfDark: () => 
   });
 
   const actions = useMemo(() => {
-    const toScene = ([x, y, z]: Point) => ({ x: x - frame / 2, y, z: frame / 2 - z });
+    const toScene = ([x, y, z]: Point) => ({ y, ...sceneSpot({ x, z }, frame) });
+    const worldOf = ([x, , z]: Point) => toWorld({ x, z }, frame);
     const effects = (run: Run): Effects => ({
-      here: [run.home[0] + frame / 2, run.home[1], frame / 2 - run.home[2]],
+      here: [worldOf(run.home).x, run.home[1], worldOf(run.home).z],
       burst: (at, colors, size) => rubble.burst(toScene(at), colors, { x: 0, z: 0 }, size),
       sound: chime,
     });
@@ -142,7 +143,8 @@ export function useDirector(host: AddonHost, rubble: Rubble, onOutOfDark: () => 
     const drawn = ({ screening, home }: Run) => {
       const { at } = screening;
       if (at) return drawnRound(at.x, at.z, 1);
-      return drawnRound(home[0] + frame / 2, frame / 2 - home[2], screening.skipped ? 0 : 1);
+      const { x, z } = worldOf(home);
+      return drawnRound(x, z, screening.skipped ? 0 : 1);
     };
 
     const clear = (shot: Shot | null) => {
@@ -189,8 +191,8 @@ export function useDirector(host: AddonHost, rubble: Rubble, onOutOfDark: () => 
         // Where along its loop the line is over that spot.
         let best = Infinity;
         for (let distance = 0; distance < path.length; distance += 2) {
-          const { x, z } = path.pointAt(distance);
-          const off = Math.hypot(x + frame / 2 - shot.train, frame / 2 - z - RAILS.z);
+          const { x, z } = toWorld(path.pointAt(distance), frame);
+          const off = Math.hypot(x - shot.train, z - RAILS.z);
           if (off < best) [best, train.distance] = [off, distance];
         }
       }
@@ -225,7 +227,7 @@ export function useDirector(host: AddonHost, rubble: Rubble, onOutOfDark: () => 
       const at = atHome ? undefined : screening.at;
       if (at) {
         const ground = brickamiColumn(seed, Math.floor(at.x), Math.floor(at.z)).height * LAYER;
-        Object.assign(walker, { x: at.x - frame / 2, y: ground + 0.3, z: frame / 2 - at.z });
+        Object.assign(walker, sceneSpot(at, frame), { y: ground + 0.3 });
       } else Object.assign(walker, { x: home[0], y: home[1], z: home[2] });
       walker.velocityY = 0;
       if (vehicle && pose) Object.assign(vehicle, pose, { speed: 0 });

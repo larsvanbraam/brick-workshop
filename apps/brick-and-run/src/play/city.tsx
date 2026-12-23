@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group, Mesh } from 'three';
-import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { voiceFor } from '@brick-workshop/audio/voice';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
@@ -12,6 +11,7 @@ import type { Scare, WandererSpec } from '@brick-workshop/npc/wanderers';
 import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { LAYER, toScene, toWorld, topOf } from '@brick-workshop/game/frame.ts';
 import { brickamiColumn } from '../world/column.ts';
 import { CITY_LAYER, LANDMARKS, districtOf } from '../world/map.ts';
 import { RAMPS } from '../world/ramps.ts';
@@ -41,7 +41,6 @@ import { ALL_STUNTS_PAY, STUNT_PAY, Stunts } from './stunts.ts';
  * in an ambulance or a patrol car, gangs on their corners, and now and then somebody in a hurry.
  */
 
-const LAYER = 3 * PLATE_HEIGHT;
 const RACERS = ['actor1', 'actor2', 'actor3'] as const;
 /** Who goes after a getaway car, when there is nothing else for them to do. */
 const PATROL = 'separator3';
@@ -140,11 +139,8 @@ interface View {
 const BLANK: View = { icon: '', title: '', line: '', note: '', count: '' };
 
 /** How high the ground is at a spot, or the water on it, in scene units. */
-const surface = (seed: number, { x, z }: Spot) => {
-  const { height, water } = brickamiColumn(seed, Math.floor(x), Math.floor(z));
-  return Math.max(height, water) * LAYER;
-};
-const scene = ({ x, z }: Spot, frame: number) => ({ x: x - frame / 2, z: frame / 2 - z });
+const surface = (seed: number, { x, z }: Spot) =>
+  topOf(brickamiColumn(seed, Math.floor(x), Math.floor(z)));
 
 export function useCity({ host, pilots, positions, saved, earn, report, show, setCall }: CityDeps) {
   const { frame, seed, vehicles } = host;
@@ -183,7 +179,7 @@ export function useCity({ host, pilots, positions, saved, earn, report, show, se
     if (race.by === 'wheels') {
       const [from, to] = gridOf(race);
       const { dx, dz } = laneSpot(from, to, 0);
-      Object.assign(vehicle, scene(race.start, frame), {
+      Object.assign(vehicle, toScene(race.start, frame), {
         yaw: Math.atan2(-dx, dz),
         speed: 0,
         steer: 0,
@@ -223,11 +219,11 @@ export function useCity({ host, pilots, positions, saved, earn, report, show, se
       const part = pilots.part(RACERS[i]!);
       if (!part) return { ...race.start, next: 0, done: false };
       const { x, z } = part.vehicle;
-      return { x: x + frame / 2, z: frame / 2 - z, next: part.at, done: part.arrived };
+      return { ...toWorld({ x, z }, frame), next: part.at, done: part.arrived };
     });
     if (!run.on && vehicle && race.by !== 'wings') {
       vehicle.speed = 0;
-      if (race.by === 'wheels') Object.assign(vehicle, scene(race.start, frame));
+      if (race.by === 'wheels') Object.assign(vehicle, toScene(race.start, frame));
     }
     const now = run.step(delta, riding ? { ...at, y: walker.y } : null, others);
     if (now === 'left') {
@@ -680,7 +676,7 @@ export function useCity({ host, pilots, positions, saved, earn, report, show, se
       keys.has(chunkKey(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
     const stand = (id: string, { x, z }: Spot, outfit: MinifigOutfit, index: number) => ({
       id,
-      ...scene({ x, z }, buildArea),
+      ...toScene({ x, z }, buildArea),
       y: terrain.column(Math.floor(x), Math.floor(z)).height * LAYER - LAYER / 2,
       look: { kind: 'minifig' as const, outfit },
       seed: 700 + index * 13,
@@ -745,7 +741,7 @@ export function useCity({ host, pilots, positions, saved, earn, report, show, se
       const ground = surface(seed, gate);
       return [
         {
-          ...scene(gate, frame),
+          ...toScene(gate, frame),
           y: gate.y ?? ground + 8,
           label: run.next + 1 === run.race.gates.length ? 'Finish' : `Gate ${run.next + 1}`,
           tone: 'goal',
@@ -912,9 +908,9 @@ function CityScene({
     if (gate.current && !goal?.y) gate.current.rotation.y = elapsedTime;
   });
   const fixed = useMemo(() => {
-    const place = ({ x, z }: Spot, up: number) => {
-      const height = surface(seed, { x, z });
-      return [x - frame / 2, height + up, frame / 2 - z] as const;
+    const place = (spot: Spot, up: number) => {
+      const { x, z } = toScene(spot, frame);
+      return [x, surface(seed, spot) + up, z] as const;
     };
     return (
       <group ref={starts}>
@@ -935,7 +931,7 @@ function CityScene({
   }, [frame, seed]);
   if (racing && goal) {
     const ground = surface(seed, goal);
-    const [x, z] = [goal.x - frame / 2, frame / 2 - goal.z];
+    const { x, z } = toScene(goal, frame);
     const { gates } = racing;
     const index = gates.indexOf(goal);
     const from = gates[index - 1] ?? racing.start;

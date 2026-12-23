@@ -4,14 +4,13 @@ import { FarMesh, LAYERED, STUDDED, colorHex, rgb } from './far-mesh.ts';
 import type { FarChunk, Point } from './far-mesh.ts';
 import { cellColor, waterColor } from './palette.ts';
 import type { Terrain } from './terrain.ts';
+import { LAYER } from '../frame.ts';
 
 export type { FarChunk, FarDetail } from './far-mesh.ts';
 
 /** Studs per cell of a far chunk: two by two columns make one, a quarter of the work. */
 export const FAR_STEP = 2;
 const CELLS = CHUNK / FAR_STEP;
-/** One brick layer in scene units: three plates. */
-const LAYER = 3 * PLATE_HEIGHT;
 /** Sides darken a little, so steps read against the tops. */
 const SIDE_SHADE = 0.72;
 /** Crown greens, a tree taking one by where it stands so a wood is not one flat colour. */

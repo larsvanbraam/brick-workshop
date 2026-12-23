@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Color, InstancedMesh, Matrix4, MeshBasicMaterial, SphereGeometry } from 'three';
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
+import { toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { CITY_LAYER } from '../world/map.ts';
 import { LAMP_PLATES, POSTS, lightAt } from '../world/signals.ts';
 import type { Light, Post } from '../world/signals.ts';
@@ -56,7 +57,7 @@ export function TrafficLights({
   useFrame(() => {
     const walker = probe.current?.walker;
     if (!walker) return;
-    const [x, z] = [walker.x + frame / 2, frame / 2 - walker.z];
+    const { x, z } = toWorld(walker, frame);
     if (Math.hypot(x - seen.x, z - seen.z) > 8 || seen.broken !== broken.size) {
       Object.assign(seen, { x, z, broken: broken.size });
       seen.near = POSTS.filter(
@@ -65,11 +66,10 @@ export function TrafficLights({
       seen.near.forEach((post, index) =>
         LIGHTS.forEach((light, slot) => {
           // Proud of the housing, on the side the traffic comes from.
-          seen.matrix.makeTranslation(
-            post.x + post.approach.dx * 0.42 - frame / 2,
-            (CITY_LAYER * 3 + LAMP_PLATES[light]) * PLATE_HEIGHT,
-            frame / 2 - (post.z + post.approach.dz * 0.42),
-          );
+          const { dx, dz } = post.approach;
+          const at = toScene({ x: post.x + dx * 0.42, z: post.z + dz * 0.42 }, frame);
+          const y = (CITY_LAYER * 3 + LAMP_PLATES[light]) * PLATE_HEIGHT;
+          seen.matrix.makeTranslation(at.x, y, at.z);
           lamps.setMatrixAt(index * LIGHTS.length + slot, seen.matrix);
         }),
       );

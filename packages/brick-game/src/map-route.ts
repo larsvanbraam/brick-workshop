@@ -1,4 +1,4 @@
-import type { MapSpot } from './game.ts';
+import type { Spot } from './frame.ts';
 
 /** Following a route on the map: where on it the player is, and when it has to be worked out again. */
 
@@ -7,7 +7,7 @@ export const OFF_ROUTE = 30;
 export const ARRIVED = 16;
 
 /** The point of a line nearest a spot, how far off it is, and which corner comes after it. */
-export function nearestOn(line: readonly MapSpot[], { x, z }: MapSpot) {
+export function nearestOn(line: readonly Spot[], { x, z }: Spot) {
   let best = { x: line[0]!.x, z: line[0]!.z, off: Infinity, next: 1 };
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b] = [line[i]!, line[i + 1]!];
@@ -24,12 +24,12 @@ export function nearestOn(line: readonly MapSpot[], { x, z }: MapSpot) {
 }
 
 /** What is left of a line for somebody at a spot: from the nearest point of it to its end. */
-export function remaining(line: readonly MapSpot[], at: MapSpot): MapSpot[] {
+export function remaining(line: readonly Spot[], at: Spot): Spot[] {
   const { x, z, next } = nearestOn(line, at);
   return [{ x, z }, ...line.slice(next)];
 }
 
-export const lengthOf = (line: readonly MapSpot[]) =>
+export const lengthOf = (line: readonly Spot[]) =>
   line.reduce(
     (sum, { x, z }, i) => (i ? sum + Math.hypot(x - line[i - 1]!.x, z - line[i - 1]!.z) : 0),
     0,
@@ -37,17 +37,17 @@ export const lengthOf = (line: readonly MapSpot[]) =>
 
 /** Keeps the way to wherever the player is going, and only looks for another when they stray. */
 export class Way {
-  private line: readonly MapSpot[] | null = null;
-  private to: MapSpot | null = null;
-  private tried: MapSpot | null = null;
-  private readonly find: (from: MapSpot, to: MapSpot) => readonly MapSpot[] | null;
+  private line: readonly Spot[] | null = null;
+  private to: Spot | null = null;
+  private tried: Spot | null = null;
+  private readonly find: (from: Spot, to: Spot) => readonly Spot[] | null;
 
-  constructor(find: (from: MapSpot, to: MapSpot) => readonly MapSpot[] | null) {
+  constructor(find: (from: Spot, to: Spot) => readonly Spot[] | null) {
     this.find = find;
   }
 
   /** What is left of the way to a spot, or null when there is none or nearly none. */
-  update(at: MapSpot, to: MapSpot | null): readonly MapSpot[] | null {
+  update(at: Spot, to: Spot | null): readonly Spot[] | null {
     if (!to || Math.hypot(to.x - at.x, to.z - at.z) < ARRIVED) {
       this.line = this.to = this.tried = null;
       return null;

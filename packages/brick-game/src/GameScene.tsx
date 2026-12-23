@@ -68,6 +68,7 @@ import { game } from './game.ts';
 import { ChunkBorders } from './debug.tsx';
 import type { Volcano } from './world/terrain.ts';
 import type { Aim } from './build.ts';
+import { LAYER } from './frame.ts';
 
 /** How far the crosshair reaches from the eye, in studs; further from the over-shoulder camera. */
 const REACH = { first: 14, third: 22 } as const;
@@ -820,9 +821,6 @@ function ChunkWatcher({
   });
   return null;
 }
-
-/** A brick layer of ground, in scene units: three plates. */
-const LAYER = 3 * PLATE_HEIGHT;
 
 /**
  * The people and animals living in the loaded chunks round the walker, strolling about their

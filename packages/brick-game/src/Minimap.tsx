@@ -9,7 +9,7 @@ import type { MapViewState, Size } from './map-view.ts';
 import { Key, useUsingPad } from './input-hint.tsx';
 import { ARRIVED, Way, lengthOf } from './map-route.ts';
 import { loadHidden, saveHidden } from './save.ts';
-import type { MapSpot } from './game.ts';
+import type { Spot } from './frame.ts';
 
 /**
  * The map of the game's world: a small one in the corner that follows the walker, north up, with
@@ -168,7 +168,7 @@ function drawArrow(
 /** The way along the roads to where the player is going. */
 function drawWay(
   context: CanvasRenderingContext2D,
-  line: readonly MapSpot[],
+  line: readonly Spot[],
   to: { toX: (x: number) => number; toY: (z: number) => number },
   width: number,
 ) {
@@ -330,7 +330,7 @@ export function Minimap({
   const redraw = useRef(() => {});
   const [way] = useState(() => new Way((from, to) => game().map?.route?.(from, to) ?? null));
   /** Where the player has put a marker of their own, which comes before anything else. */
-  const [marker, setMarker] = useState<MapSpot | null>(null);
+  const [marker, setMarker] = useState<Spot | null>(null);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => {
     const saved = loadHidden();
     const { filters = [] } = game().map!;
@@ -511,14 +511,14 @@ export function Minimap({
         x: now.x - (at.x - canvas.clientWidth / 2) / now.scale,
         z: now.z + (at.y - canvas.clientHeight / 2) / now.scale,
       };
-      const near = ({ x, z }: MapSpot) => Math.hypot(x - spot.x, z - spot.z) * now.scale;
+      const near = ({ x, z }: Spot) => Math.hypot(x - spot.x, z - spot.z) * now.scale;
       const { landmarks } = mapGeometry();
       setMarker((was) => {
         if (was && near(was) < 20) return null;
         const all = [...(pins ?? []), ...landmarks].filter(
           ({ kind }: MapPin) => !kind || !hidden.has(kind),
         );
-        const pick = all.reduce<MapSpot | null>(
+        const pick = all.reduce<Spot | null>(
           (best, each) => (near(each) < (best ? near(best) : 20) ? each : best),
           null,
         );

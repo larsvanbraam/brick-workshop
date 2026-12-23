@@ -11,6 +11,7 @@ import { CHUNK } from './chunks.ts';
 import type { Terrain } from './world/terrain.ts';
 import { DAY_SECONDS, clockTime } from './sky.ts';
 import type { DayClock } from './sky.ts';
+import { LAYER } from './frame.ts';
 
 /** Where the walker is, in build-grid studs and plates, published a few times a second. */
 export interface PlayerSnapshot {
@@ -357,9 +358,6 @@ export function GameDebugPanel({
     </>
   );
 }
-
-/** A stud's surface in scene units: three plates a layer. */
-const LAYER = 3 * PLATE_HEIGHT;
 
 /**
  * The loaded chunks' edges, traced along the ground a little above it, so seams between chunks
