@@ -103,7 +103,8 @@ water, awnings and diners on the shopping mile. Hotels and factories do too (`sr
 What the city gets up to besides jobs (races, jumps, shifts, gangs, happenings) comes together in
 `src/play/city.tsx`; `brickAndRun.city()` in the console shows its state.
 
-`src/world` holds the map, ground, buildings and road network; `src/play` the jobs, heat and the
+`src/world` holds the map, ground, buildings and road network (what stands where in each part of the city is in
+`src/world/city`, put down in order by `structures.ts`); `src/play` the jobs, heat and the
 pilots that drive traffic and patrol cars, wired in as an add-on.
 
 ```sh

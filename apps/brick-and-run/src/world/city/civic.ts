@@ -1,0 +1,46 @@
+import { HOSPITAL, STATION, buildHospital, buildStation } from '../civic.ts';
+import { DEALER, FLAG, SHOWROOM, SHOWROOM_AT, buildFlag, buildShowroom } from '../dealer.ts';
+import { awning, bungalow, townhouse, villa } from '../homes.ts';
+import type { Coat, Design as Drawn } from '../homes.ts';
+import { Lots, landmark } from '../lots.ts';
+import { HOSPITALS, HOUSE_YARDS, METRO_STOPS, STAIRS, SHOP_YARDS, STATIONS } from '../map.ts';
+import type { Square } from '../map.ts';
+import { metroEntrance } from '../metro.ts';
+
+/** Stations, hospitals, shops, homes for sale and the car dealer: whatever has a square of its own. */
+
+/** The stations and the hospitals, each at the back of its square with its front to the forecourt. */
+export function civic(lots: Lots) {
+  STATIONS.forEach((yard, i) =>
+    lots.add(landmark(`hq${i}`, { x: yard.x0 + 2, z: yard.z0 + 1 }, STATION, 25, buildStation)),
+  );
+  HOSPITALS.forEach((yard, i) =>
+    lots.add(
+      landmark(`hospital${i}`, { x: yard.x0 + 2, z: yard.z0 + 1 }, HOSPITAL, 15, buildHospital),
+    ),
+  );
+  const put = (id: string, yard: Square, { color, build, ...size }: Drawn) =>
+    lots.add(landmark(id, { x: yard.x0 + 2, z: yard.z0 + 1 }, size, color, build));
+  const armory: Coat = { wall: 72, second: 0, trim: 0, roof: 0, accent: 25 };
+  SHOP_YARDS.forEach((yard, i) => put(`shop${i}`, yard, awning(armory, 14)));
+  const homes = [
+    bungalow({ wall: 84, second: 70, trim: 15, roof: 70, accent: 2 }),
+    townhouse({ wall: 320, second: 72, trim: 19, roof: 72, accent: 4 }, 3),
+    villa({ wall: 15, second: 323, trim: 71, roof: 71, accent: 29 }),
+  ];
+  METRO_STOPS.forEach(({ square, color }, i) => {
+    const { color: seen, build, ...size } = metroEntrance(color);
+    const at = { x: square.x0 + 4, z: square.z0 + STAIRS.front - STAIRS.deep - 2 };
+    lots.add(landmark(`metro${i}`, at, size, seen, build));
+  });
+  HOUSE_YARDS.forEach((yard, i) => put(`home${i}`, yard, homes[i]!));
+}
+
+/** Vroom & Board: the showroom at the back of its lot, and two flags by the way in. */
+export function dealer(lots: Lots) {
+  lots.add(landmark('showroom0', SHOWROOM_AT, SHOWROOM, 15, buildShowroom, { quarters: 2 }));
+  [4, 272].forEach((color, i) => {
+    const at = { x: DEALER.x0 + (i ? 32 : 14), z: DEALER.z0 + 1 };
+    lots.add(landmark(`flag${i}`, at, FLAG, color, () => buildFlag(color)));
+  });
+}
