@@ -24,6 +24,8 @@ import type { Brick } from '@brick-workshop/engine';
 import { getCinematicDpr } from '@brick-workshop/render/cinematic-look';
 import { POWER_SAVING_MAX_PIXELS, usePowerSaving } from '@brick-workshop/render/power-saving';
 import type { BatchLayerStats, BatchStats } from '@brick-workshop/render/ldraw-batches';
+import { partMesh } from '@brick-workshop/render/part-mesh';
+import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import { displayHex } from '@brick-workshop/render/ldraw-materials';
 import { WalkMode } from '@brick-workshop/walk/walk-view';
 import { Wanderers } from '@brick-workshop/npc/wanderers';
@@ -251,6 +253,7 @@ export function GameScene(props: GameSceneProps) {
         shown={shown}
         chunks={props.startChunks}
         figure={figureDone}
+        models={models}
         onFirstView={props.onFirstView}
       />
       <People
@@ -409,22 +412,36 @@ function FirstView({
   shown,
   chunks,
   figure,
+  models,
   onFirstView,
 }: {
   shown: ShownChunks;
   chunks?: readonly string[];
   figure: boolean;
+  models: Record<string, Group>;
   onFirstView?: () => void;
 }) {
   const drawn = useSyncExternalStore(shown.subscribe, shown.getSnapshot);
   const { invalidate, gl, scene, camera } = useThree();
   const complete = figure && (chunks ?? []).every((key) => drawn.has(key));
+  /** A part drawn piece by piece, for its shaders; the minifigure's head always loads. */
+  const sample = models[MINIFIG_BODY[0]];
   /** Once is enough: coming back to the start later draws its chunks anew. */
   const reported = useRef(false);
   useEffect(() => {
     if (!complete || !onFirstView || reported.current) return;
     let cancelled = false;
     let frame = 0;
+    // Animals and vehicles are drawn from parts of their own, edges and all, with shaders nothing
+    // here may need yet: the first one to walk into view would hold the game up while they are
+    // made. So one such part is drawn as well, for real, as only that makes the very shaders.
+    const extra = sample && partMesh(sample, 4);
+    if (extra) {
+      extra.scale.setScalar(1e-4);
+      extra.position.copy(camera.position);
+      extra.traverse((object) => (object.frustumCulled = false));
+      scene.add(extra);
+    }
     // Compile every shader the first view needs, then let two frames draw it, so the screen
     // lifts off a finished picture and not the first hitch.
     const wait = (frames: number, then: () => void) => {
@@ -440,14 +457,17 @@ function FirstView({
         if (!cancelled)
           wait(2, () => {
             reported.current = true;
+            // Not disposed of: that would let the shaders go too.
+            if (extra) scene.remove(extra);
             onFirstView();
           });
       });
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      if (extra) scene.remove(extra);
     };
-  }, [complete, onFirstView, invalidate, gl, scene, camera]);
+  }, [complete, onFirstView, invalidate, gl, scene, camera, sample]);
   return null;
 }
 
