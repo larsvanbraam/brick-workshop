@@ -42,6 +42,8 @@ export function CityScene({
               opacity={0.4}
               depthWrite={false}
               side={2}
+              // Both sides are one colour, so once is enough.
+              forceSinglePass
             />
           </mesh>
         ))}
@@ -67,7 +69,14 @@ export function CityScene({
     ) : (
       <mesh ref={gate} position={[x, ground, z]} raycast={() => null}>
         <cylinderGeometry args={[8, 8, 60, 10, 1, true]} />
-        <meshBasicMaterial color="#ffd83d" transparent opacity={0.3} depthWrite={false} side={2} />
+        <meshBasicMaterial
+          color="#ffd83d"
+          transparent
+          opacity={0.3}
+          depthWrite={false}
+          side={2}
+          forceSinglePass
+        />
       </mesh>
     );
   }

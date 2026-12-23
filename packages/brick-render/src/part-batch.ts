@@ -196,6 +196,8 @@ export function partBatchOf(scene: Scene) {
   let batch = batches.get(scene);
   if (!batch) {
     batches.set(scene, (batch = new PartBatch()));
+    // Nobody moves the scene itself, and while it might be, everything in it is placed anew every frame.
+    scene.matrixAutoUpdate = false;
     scene.add(batch.mesh);
   }
   return batch;

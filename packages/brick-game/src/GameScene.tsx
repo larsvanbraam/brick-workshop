@@ -650,9 +650,10 @@ const ChunkView = memo(function ChunkView({
     [native, simple],
   );
   return (
+    // A chunk never moves: its pieces have their places in it.
     <>
-      <primitive object={native.object} visible={ready} dispose={null} />
-      <primitive object={simple.object} visible={ready} dispose={null} />
+      <primitive object={native.object} visible={ready} matrixAutoUpdate={false} dispose={null} />
+      <primitive object={simple.object} visible={ready} matrixAutoUpdate={false} dispose={null} />
     </>
   );
 });

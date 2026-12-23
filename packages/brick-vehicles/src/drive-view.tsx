@@ -198,6 +198,7 @@ export function Vehicles({
     near: null as VehicleKind | null,
     /** Vehicles whose boxes stand in the walk world, by where they stood when parked. */
     parked: new Map<string, string>(),
+    coats: new Coats(),
     /** The height each model is drawn at, easing toward its vehicle's. */
     shown: new Map<string, number>(),
     look: { yaw: 0, pitch: 0, idle: 0 },
@@ -504,15 +505,17 @@ export function Vehicles({
       }
     }
 
-    const painted = coatOf(vehicles);
-    if (painted !== coat) setCoat(painted);
+    if (live.coats.changed(vehicles)) setCoat(coatOf(vehicles));
 
     // Draw each vehicle where it is, easing over the steps its wheels climb.
     let refitted = false;
     for (const vehicle of vehicles) {
       const rig = rigs.get(vehicle.id);
-      if (!rig || !vehicle.settled) {
-        if (rig) rig.root.visible = false;
+      if (!rig) continue;
+      if (!vehicle.settled) {
+        rig.root.visible = false;
+        // Out of sight it is to cost nothing, from the start.
+        restOf(rig, scene);
         continue;
       }
       // What came off it is left out from now on: one vehicle a frame, for each is a little work.
@@ -695,20 +698,39 @@ export function Vehicles({
   );
 }
 
+/** What of a vehicle shows in how its model stands, but for its height, which is eased. */
+const POSE = [
+  'x',
+  'z',
+  'yaw',
+  'pitch',
+  'roll',
+  'steer',
+  'wheelTurn',
+  'propeller',
+  'driven',
+  'occupied',
+] as const satisfies readonly (keyof Vehicle)[];
+
 /** Tells a rig that stands just as it did from one that has to be worked out again. */
 class Rest {
   private readonly parts: { still: boolean }[];
-  private last: readonly unknown[] = [];
+  private readonly last: unknown[] = [];
 
   constructor(rig: VehicleRig, scene: Scene) {
     this.parts = [rig.root, ...rig.trailers].map((root) => atRest(root, scene));
   }
 
   pose(vehicle: Vehicle, y: number) {
-    const { x, z, yaw, pitch, roll, steer, wheelTurn, propeller, driven, occupied } = vehicle;
-    const now = [x, y, z, yaw, pitch, roll, steer, wheelTurn, propeller, driven, occupied];
-    const still = now.every((value, i) => value === this.last[i]);
-    this.last = now;
+    const { last } = this;
+    let still = last[0] === y;
+    last[0] = y;
+    for (let i = 0; i < POSE.length; i++) {
+      const value = vehicle[POSE[i]!];
+      if (last[i + 1] === value) continue;
+      last[i + 1] = value;
+      still = false;
+    }
     for (const part of this.parts) part.still = still;
   }
 }
@@ -727,7 +749,25 @@ function edgesOf(rig: VehicleRig) {
   return own;
 }
 
-/** Every vehicle's paint, to tell when one has been sprayed. */
+/** Notices when one is sprayed, or becomes another kind altogether. */
+class Coats {
+  private kinds: string[] = [];
+  private paints: Vehicle['paint'][] = [];
+
+  changed(vehicles: readonly Vehicle[]) {
+    let news = this.kinds.length !== vehicles.length;
+    this.kinds.length = this.paints.length = vehicles.length;
+    vehicles.forEach(({ kind, paint }, i) => {
+      if (this.kinds[i] === kind && this.paints[i] === paint) return;
+      this.kinds[i] = kind;
+      this.paints[i] = paint;
+      news = true;
+    });
+    return news;
+  }
+}
+
+/** Every vehicle's paint, which its model was made for. */
 const coatOf = (vehicles: readonly Vehicle[]) =>
   vehicles.map((vehicle) => `${vehicle.kind}${vehicle.paint ?? ''}`).join();
 

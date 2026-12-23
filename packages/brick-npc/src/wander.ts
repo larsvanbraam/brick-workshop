@@ -327,13 +327,10 @@ export function stepWanderer(
       const away = Math.hypot(target.x - home.x, target.z - home.z);
       const strayed = away > rules.leash && away > Math.hypot(walker.x - home.x, walker.z - home.z);
       // Someone in the way: closer to where it is heading than it is itself.
-      const crowded = [...others, ...(player ? [player] : [])].some(
-        (other) =>
-          other !== walker &&
-          Math.hypot(other.x - target.x, other.z - target.z) < PERSONAL_SPACE &&
-          Math.hypot(other.x - target.x, other.z - target.z) <
-            Math.hypot(walker.x - target.x, walker.z - target.z),
-      );
+      const own = Math.min(PERSONAL_SPACE, Math.hypot(walker.x - target.x, walker.z - target.z));
+      const inWay = (other: { x: number; z: number }) =>
+        other !== walker && Math.hypot(other.x - target.x, other.z - target.z) < own;
+      const crowded = others.some(inWay) || (player !== null && inWay(player));
       if (strayed || crowded || !rules.canWalk(walker, target)) {
         // Turns away from what is ahead, toward home if it has strayed, and stands a moment.
         npc.heading = strayed

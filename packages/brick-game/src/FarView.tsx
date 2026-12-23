@@ -106,6 +106,7 @@ export function farMesh(chunk: FarChunk) {
   geometry.computeBoundingSphere();
   const built = new Mesh(geometry, material);
   built.raycast = () => {};
+  built.matrixAutoUpdate = false;
   return built;
 }
 
@@ -215,5 +216,5 @@ export const FarLayer = memo(function FarLayer({
       for (const key of [...meshes.keys()]) drop(key);
     };
   }, [store, shown, group, invalidate]);
-  return <primitive object={group} dispose={null} />;
+  return <primitive object={group} matrixAutoUpdate={false} dispose={null} />;
 });

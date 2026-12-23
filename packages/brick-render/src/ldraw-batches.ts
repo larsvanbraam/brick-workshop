@@ -1227,6 +1227,9 @@ export class LDrawBatch {
     this.fadeEdges = fadeEdges;
     this.object.name = 'Native brick batch';
     this.object.scale.set(...LDRAW_SCALE);
+    // For a scene that has it lie still: nothing works out its place then but this.
+    this.object.updateMatrix();
+    this.object.matrixWorldNeedsUpdate = true;
     const lineMaterial = (kind: LineKind) => {
       const glass = kind.startsWith('glass');
       const conditional = kind.endsWith('onditional');
@@ -1264,13 +1267,20 @@ export class LDrawBatch {
           }
           this.fadeOut(mesh);
         }
-        this.object.add(mesh);
+        this.put(mesh);
         return [
           kind,
           { mesh, geometries: new Map(), sources: [], free: [], brickIds: [], size: 0, dead: 0 },
         ];
       }),
     ) as Record<LineKind, Layer>;
+  }
+
+  /** Adds a layer, which lies in the batch as it is and never moves on its own. */
+  private put(mesh: BatchedMesh) {
+    mesh.matrixAutoUpdate = false;
+    mesh.matrixWorldNeedsUpdate = true;
+    this.object.add(mesh);
   }
 
   private fadeOut(mesh: BatchedMesh) {
@@ -1798,7 +1808,7 @@ export class LDrawBatch {
       mesh.layers.mask = layer.mesh.layers.mask;
       mesh.visible = false;
       this.object.remove(layer.mesh);
-      this.object.add(mesh);
+      this.put(mesh);
       Object.assign(layer, {
         mesh,
         geometries: new Map(),
@@ -1875,7 +1885,7 @@ export class LDrawBatch {
     const owner = layer;
     mesh.raycast = (raycaster, intersects) => raycastLayer(owner, raycaster, intersects);
     this.layers.set(surface.finish, layer);
-    this.object.add(mesh);
+    this.put(mesh);
     return layer;
   }
 

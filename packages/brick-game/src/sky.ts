@@ -98,9 +98,18 @@ const TILT = 0.45;
 
 /**
  * Sky colours and lights for a time of day. Day blends in from a warm dawn, night from a cool
- * dusk; the sun's warmth peaks while it is low. The moon stands opposite the sun.
+ * dusk; the sun's warmth peaks while it is low. The moon stands opposite the sun. To be read, not changed:
+ * whoever asks for the same time gets the same sky.
  */
 export function skyAt(time: TimeOfDay, look: SkyPalette = NATURAL_SKY): SkyState {
+  // The stage, the edges, the smoke and the skyline all ask for the same moment's in a frame.
+  let last = asked.get(look);
+  if (last?.time !== time) asked.set(look, (last = { time, sky: workOut(time, look) }));
+  return last.sky;
+}
+const asked = new WeakMap<SkyPalette, { time: TimeOfDay; sky: SkyState }>();
+
+function workOut(time: TimeOfDay, look: SkyPalette): SkyState {
   const angle = (time - 0.25) * Math.PI * 2;
   const sun = new Vector3(Math.cos(angle), Math.sin(angle), -TILT).normalize();
   const moon = sun.clone().negate();

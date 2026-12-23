@@ -360,10 +360,13 @@ export function Wanderers({
     [group, people],
   );
   const near = useMemo(() => ({ x: 0, y: 0, z: 0 }), []);
+  /** Where everyone is, for them to keep out of each other's way. */
+  const [walkers] = useState<Person['npc']['walker'][]>(() => []);
   useFrame(({ clock }, delta) => {
     const at = player();
     if (at) Object.assign(near, at);
-    const walkers = [...people.values()].map((person) => person.npc.walker);
+    walkers.length = 0;
+    for (const { npc } of people.values()) walkers.push(npc.walker);
     let nearby: string | null = null;
     let nearest = TALK_RANGE;
     let speaking = false;

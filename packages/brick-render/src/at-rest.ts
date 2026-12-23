@@ -1,3 +1,4 @@
+import { Matrix4 } from 'three';
 import type { Object3D, Scene } from 'three';
 import { partBatchOf } from './part-batch';
 import type { Rig } from './part-batch';
@@ -23,6 +24,8 @@ export function atRest(root: Object3D, scene?: Scene) {
   /** What can be shown and hidden, and whether it was last time: what was hidden has not been kept up. */
   const doors: Object3D[] = [];
   let open: boolean[] = [];
+  /** Where what it is in stood: that hardly ever moves, but says every frame that it may have. */
+  const ground = new Matrix4();
 
   const place = (object: Object3D) => {
     if (object.matrixAutoUpdate) object.updateMatrix();
@@ -40,7 +43,7 @@ export function atRest(root: Object3D, scene?: Scene) {
     if (!object.visible) return;
     for (const child of children) place(child);
   };
-  root.updateMatrixWorld = function (this: Object3D, force?: boolean) {
+  root.updateMatrixWorld = function (this: Object3D) {
     if (!this.visible) {
       settled = false;
       return;
@@ -52,11 +55,12 @@ export function atRest(root: Object3D, scene?: Scene) {
     if (
       own.still &&
       settled &&
-      !force &&
+      (!this.parent || ground.equals(this.parent.matrixWorld)) &&
       doors.every(({ visible }, index) => visible === open[index])
     )
       return;
     settled = true;
+    if (this.parent) ground.copy(this.parent.matrixWorld);
     rig.parts.length = doors.length = 0;
     place(this);
     open = doors.map(({ visible }) => visible);

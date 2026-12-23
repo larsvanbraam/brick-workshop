@@ -1,4 +1,4 @@
-import { BatchedMesh, Frustum, Matrix4, Sphere } from 'three';
+import { BatchedMesh, Frustum, Matrix4, Sphere, Vector3 } from 'three';
 import type { BufferGeometry, Camera, DataTexture, Material, WebGLRenderer } from 'three';
 
 /**
@@ -28,13 +28,51 @@ interface Pieces {
   counts: Int32Array;
   /** Each piece's middle and how far it reaches, in the batch's own space; left out until asked for. */
   spheres: Float32Array | null;
+  /** See-through pieces from the furthest to the nearest, and how far ahead each is. */
+  order: Uint32Array;
+  depths: Float32Array;
+}
+
+/** Puts them in order again: they were before the camera moved, so few of them have to move far. */
+function byDepth({ length, order, depths, spheres }: Pieces, camera: Camera, world: Matrix4) {
+  matrix.copy(world).invert();
+  eye.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(matrix);
+  ahead.set(0, 0, -1).transformDirection(camera.matrixWorld).transformDirection(matrix);
+  for (let i = 0; i < length; i++)
+    depths[i] =
+      (spheres![i * 4]! - eye.x) * ahead.x +
+      (spheres![i * 4 + 1]! - eye.y) * ahead.y +
+      (spheres![i * 4 + 2]! - eye.z) * ahead.z;
+  for (let i = 1; i < length; i++) {
+    const piece = order[i]!;
+    const depth = depths[piece]!;
+    let to = i;
+    for (; to > 0 && depths[order[to - 1]!]! < depth; to--) order[to] = order[to - 1]!;
+    order[to] = piece;
+  }
 }
 
 const matrix = new Matrix4();
 const sphere = new Sphere();
 const frustum = new Frustum();
-/** The view's six edges, flat. */
+/** The view's six edges, flat, and the view they are of: most batches of a scene look through the same one. */
 const edges = new Float64Array(24);
+const seen = new Matrix4().makeScale(0, 0, 0);
+const eye = new Vector3();
+const ahead = new Vector3();
+
+function edgesOf(camera: Camera, world: Matrix4) {
+  matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(world);
+  if (matrix.equals(seen)) return;
+  seen.copy(matrix);
+  frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
+  frustum.planes.forEach(({ normal, constant }, i) => {
+    edges[i * 4] = normal.x;
+    edges[i * 4 + 1] = normal.y;
+    edges[i * 4 + 2] = normal.z;
+    edges[i * 4 + 3] = constant;
+  });
+}
 
 export function keepDrawList(mesh: BatchedMesh) {
   const own = mesh as unknown as Insides & BatchedMesh;
@@ -60,7 +98,8 @@ export function keepDrawList(mesh: BatchedMesh) {
       starts[length] = start * bytes;
       counts[length++] = count;
     });
-    return { length, ids, starts, counts, spheres: null };
+    const order = Uint32Array.from({ length }, (_, i) => i);
+    return { length, ids, starts, counts, spheres: null, order, depths: new Float32Array(length) };
   };
   const measure = ({ length, ids }: Pieces) => {
     const spheres = new Float32Array(length * 4);
@@ -74,32 +113,26 @@ export function keepDrawList(mesh: BatchedMesh) {
     return spheres;
   };
 
-  const make = (camera: Camera, geometry: BufferGeometry, cull: boolean) => {
+  const make = (camera: Camera, geometry: BufferGeometry, cull: boolean, sort: boolean) => {
     if (own._visibilityChanged) pieces = null;
-    else if (whole && !cull && texture === own._indirectTexture) return;
+    else if (whole && !cull && !sort && texture === own._indirectTexture) return;
     pieces ??= gather(geometry);
     own._visibilityChanged = false;
     if (matrices !== own._matricesTexture.version) {
       matrices = own._matricesTexture.version;
       pieces.spheres = null;
     }
-    const { length, ids, starts, counts } = pieces;
-    const spheres = cull ? (pieces.spheres ??= measure(pieces)) : null;
-    if (cull) {
-      matrix
-        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-        .multiply(own.matrixWorld);
-      frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
-      frustum.planes.forEach(({ normal, constant }, i) => {
-        normal.toArray(edges, i * 4);
-        edges[i * 4 + 3] = constant;
-      });
-    }
+    if (cull || sort) pieces.spheres ??= measure(pieces);
+    const { length, ids, starts, counts, order } = pieces;
+    const spheres = cull ? pieces.spheres : null;
+    if (cull) edgesOf(camera, own.matrixWorld);
+    if (sort) byDepth(pieces, camera, own.matrixWorld);
     const [toStarts, toCounts] = [own._multiDrawStarts, own._multiDrawCounts];
     const listed = own._indirectTexture.image.data as Uint32Array;
     let changed = texture !== own._indirectTexture;
     let count = 0;
-    next: for (let i = 0; i < length; i++) {
+    next: for (let nth = 0; nth < length; nth++) {
+      const i = sort ? order[nth]! : nth;
       if (spheres) {
         const [x, y, z] = [spheres[i * 4]!, spheres[i * 4 + 1]!, spheres[i * 4 + 2]!];
         const outside = -spheres[i * 4 + 3]!;
@@ -118,11 +151,11 @@ export function keepDrawList(mesh: BatchedMesh) {
     if (changed) own._indirectTexture.needsUpdate = true;
     texture = own._indirectTexture;
     own._multiDrawCount = count;
-    whole = !cull;
+    whole = !cull && !sort;
   };
 
   const plain = (camera: Camera, material: Material) =>
-    own.sortObjects ||
+    (own.sortObjects && (!material.transparent || own.customSort !== null)) ||
     'isArrayCamera' in camera ||
     (material as Material & { wireframe?: boolean }).wireframe === true;
 
@@ -138,7 +171,7 @@ export function keepDrawList(mesh: BatchedMesh) {
         material,
         group,
       );
-    } else make(camera, geometry, own.perObjectFrustumCulled);
+    } else make(camera, geometry, own.perObjectFrustumCulled, own.sortObjects);
   };
   /**
    * A shadow covers a small area round the camera and is redrawn now and then, so each piece is held against
@@ -152,7 +185,7 @@ export function keepDrawList(mesh: BatchedMesh) {
     geometry,
     material,
   ) => {
-    if (!plain(shadowCamera, material)) return make(shadowCamera, geometry, true);
+    if (!plain(shadowCamera, material)) return make(shadowCamera, geometry, true, false);
     whole = false;
     const before = own.perObjectFrustumCulled;
     own.perObjectFrustumCulled = true;

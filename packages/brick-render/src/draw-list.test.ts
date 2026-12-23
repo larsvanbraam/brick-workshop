@@ -5,9 +5,11 @@ import {
   Matrix4,
   MeshBasicMaterial,
   PerspectiveCamera,
+  Scene,
   SphereGeometry,
 } from 'three';
 import { keepDrawList } from './draw-list';
+import { LDrawBatch } from './ldraw-batches';
 
 const material = new MeshBasicMaterial();
 
@@ -24,7 +26,7 @@ function strewn() {
     const id = batch.addInstance(kinds[i % 2]!);
     batch.setMatrixAt(
       id,
-      new Matrix4().makeTranslation(((i * 37) % 80) - 40, i % 7, ((i * 53) % 90) - 45),
+      new Matrix4().makeTranslation(((i * 37) % 80) - 40, i % 7, ((i * 53) % 90) - 45 + i * 0.013),
     );
   }
   return batch;
@@ -37,7 +39,9 @@ const looking = (yaw: number) => {
   return camera;
 };
 
-function drawn(batch: BatchedMesh, camera: PerspectiveCamera, shadow = false) {
+const glass = new MeshBasicMaterial({ transparent: true });
+
+function drawn(batch: BatchedMesh, camera: PerspectiveCamera, shadow = false, finish = material) {
   if (shadow)
     batch.onBeforeShadow(
       null as never,
@@ -54,7 +58,7 @@ function drawn(batch: BatchedMesh, camera: PerspectiveCamera, shadow = false) {
       null as never,
       camera,
       batch.geometry,
-      material,
+      finish,
       null as never,
     );
   const inside = batch as unknown as {
@@ -94,6 +98,16 @@ describe('keepDrawList', () => {
     expect(same(1)).toBe(118);
   });
 
+  it('draws what is see-through from the back to the front', () => {
+    const [plain, kept] = [strewn(), strewn()];
+    keepDrawList(kept);
+    plain.sortObjects = kept.sortObjects = true;
+    for (const yaw of [0, 0.4, 3, 1]) {
+      const camera = looking(yaw);
+      expect(drawn(kept, camera, false, glass)).toEqual(drawn(plain, camera, false, glass));
+    }
+  });
+
   it('has every piece in view again after a shadow of a few', () => {
     const batch = strewn();
     keepDrawList(batch);
@@ -104,5 +118,21 @@ describe('keepDrawList', () => {
     batch.perObjectFrustumCulled = false;
     expect(drawn(batch, camera, true)[0]!.length).toBeLessThan(120);
     expect(drawn(batch, camera)[0]).toHaveLength(120);
+  });
+});
+
+describe('a batch that lies still', () => {
+  it('is the right way up all the same, its later layers too', () => {
+    const scene = new Scene();
+    scene.matrixAutoUpdate = false;
+    const batch = new LDrawBatch(undefined, { cullEach: false });
+    batch.object.matrixAutoUpdate = false;
+    scene.add(batch.object);
+    scene.updateMatrixWorld();
+    const scales = () => batch.lines.map(({ matrixWorld }) => matrixWorld.elements[5]);
+    expect(scales()).toEqual([-0.05, -0.05, -0.05, -0.05]);
+    batch.dispose();
+    scene.updateMatrixWorld();
+    expect(scales()).toEqual([-0.05, -0.05, -0.05, -0.05]);
   });
 });
