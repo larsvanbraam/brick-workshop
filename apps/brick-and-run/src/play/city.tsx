@@ -140,7 +140,11 @@ export function useCity(deps: CityDeps) {
     talkTo,
     nameOf,
     save: (): CityKept => ({ ...kept, held: [...state.corners.held] }),
-    status: `races ${kept.won.length}/${RACES.length} · jumps ${Object.keys(kept.jumps).length}/${RAMPS.length} · corners ${state.corners.held.size}/${TURFS.length}`,
+    progress: [
+      { name: 'Races won', done: kept.won.length, of: RACES.length },
+      { name: 'Stunt jumps', done: Object.keys(kept.jumps).length, of: RAMPS.length },
+      { name: 'Corners held', done: state.corners.held.size, of: TURFS.length },
+    ],
     scene: <CityScene frame={frame} seed={seed} racing={racing} goal={goal} />,
     overlay: view.title ? (
       <>

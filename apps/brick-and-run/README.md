@@ -120,6 +120,9 @@ no flying on foot, but for whoever has the debug window open (`?debug`, or the b
 In development, `?weapons` in the address starts you with every weapon, full; so does
 `brickAndRun.arm()` in the browser's console, at any time.
 
+The screen is kept clear (`quiet` in `src/game.ts`): hints and tips fold away once they have been read, and how much of
+everything is done is on the Progress page of the menu.
+
 A knock is felt through `jolt` (`feel` in `packages/brick-game`), which shakes the camera and a controller, unless the
 system asks for less motion. What blows, shots and crashes sound like is in `src/play/impact.ts`.
 

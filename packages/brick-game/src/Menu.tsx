@@ -18,6 +18,7 @@ import {
 import type { SaveFile, SaveGame } from './save.ts';
 import { DISTANCES } from './streaming.ts';
 import type { DistanceName } from './streaming.ts';
+import type { Addon } from './extension.ts';
 import { MUSIC_LEVELS } from './music.ts';
 import type { MusicLevel } from './music.ts';
 import { MOTION_BLUR_LEVELS } from './motion-blur.ts';
@@ -33,9 +34,10 @@ import { Key } from './input-hint.tsx';
 import { useArrowNav } from './arrow-nav.ts';
 import { MenuPage } from './MenuPage.tsx';
 
-type Page = 'saves' | 'worlds' | 'controls' | 'settings';
+type Page = 'progress' | 'saves' | 'worlds' | 'controls' | 'settings';
 
 const PAGE_TITLES: Record<Page, string> = {
+  progress: 'Progress',
   saves: 'Saves',
   worlds: 'Worlds',
   controls: 'Controls',
@@ -86,6 +88,8 @@ export interface MenuProps {
   /** The language people speak. */
   locale: Locale;
   onLocale: (locale: Locale) => void;
+  /** What there is to do, and how much of it is done (see `Addon.progress`). */
+  progress?: Addon['progress'];
 }
 
 const ago = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
@@ -128,6 +132,7 @@ export function Menu(props: MenuProps) {
   useEffect(() => resume.current?.focus({ preventScroll: true }), []);
 
   const pages: Page[] = [
+    ...(props.progress ? (['progress'] as const) : []),
     ...(game().saveSlots ? (['saves'] as const) : []),
     ...(game().seed === undefined ? (['worlds'] as const) : []),
     'controls',
@@ -181,6 +186,7 @@ export function Menu(props: MenuProps) {
       </div>
       {page && (
         <MenuPage title={PAGE_TITLES[page]} onBack={() => setPage(null)} key={page}>
+          {page === 'progress' && <Progress of={props.progress ?? []} />}
           {page === 'saves' && <Saves {...props} />}
           {page === 'worlds' && <Worlds {...props} />}
           {page === 'controls' && <Controls {...props} />}
@@ -188,6 +194,25 @@ export function Menu(props: MenuProps) {
         </MenuPage>
       )}
     </div>
+  );
+}
+
+/** Everything there is to do, each with a bar for how much of it is done. */
+function Progress({ of: things }: { of: NonNullable<Addon['progress']> }) {
+  return (
+    <ul className="progress-list">
+      {things.map(({ name, done, of }) => (
+        <li key={name} className={done >= of ? 'done' : undefined}>
+          <span>{name}</span>
+          <i aria-hidden>
+            <b style={{ width: `${(100 * Math.min(done, of)) / of}%` }} />
+          </i>
+          <strong>
+            {done} / {of}
+          </strong>
+        </li>
+      ))}
+    </ul>
   );
 }
 

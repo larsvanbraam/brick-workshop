@@ -82,7 +82,11 @@ export function Hud({
                 <i key={i} className={i < hud.level ? 'on' : undefined} />
               ))}
             </span>
-            <strong>
+            {/* The studs say how bad it is; what it means is worth saying once. */}
+            <strong
+              key={`${hud.level}${hud.cooling}`}
+              className={hud.held > 0 ? undefined : 'folds'}
+            >
               {hud.held > 0
                 ? 'Move! They are pulling!'
                 : hud.cooling
@@ -103,8 +107,12 @@ export function Hud({
         )}
       </div>
       {hud.health < 1 && (
-        <div className={hud.health < 0.35 ? 'grip health low' : 'grip health'} role="status">
-          <strong>Holding together</strong>
+        <div
+          className={hud.health < 0.35 ? 'grip health low' : 'grip health'}
+          role="status"
+          aria-label="Holding together"
+        >
+          <strong aria-hidden>❤️</strong>
           <span>
             <i style={{ width: `${hud.health * 100}%` }} />
           </span>
@@ -112,7 +120,7 @@ export function Hud({
       )}
       {hud.wear > 0 && (
         <div className={hud.burning ? 'grip burning' : 'grip'} role="status">
-          <strong>{hud.burning ? 'Get out!' : 'Clutch power'}</strong>
+          <strong>{hud.burning ? 'Get out!' : '🔧'}</strong>
           <span>
             <i style={{ width: `${(1 - hud.wear) * 100}%` }} />
           </span>
@@ -127,10 +135,17 @@ export function Hud({
       {driving === null && !venue && drawing === null && (
         <>
           {weapon.kind !== 'swing' && <div className="sight" aria-hidden />}
-          <div className={`in-hand ${weapon.rarity}`} role="status">
-            <strong>{weapon.name}</strong>
-            <span>
-              {weapon.ammo ? `${carried.get(weapon.id) ?? 0} left · ` : ''}
+          <div
+            // Anew for each weapon, so that it is introduced again.
+            key={weapon.id}
+            className={`in-hand ${weapon.rarity}${weapon.ammo ? '' : ' brief'}`}
+            role="status"
+          >
+            <strong>
+              {weapon.name}
+              {weapon.ammo ? <b>{carried.get(weapon.id) ?? 0}</b> : null}
+            </strong>
+            <span className="folds">
               <UseHint />{' '}
               {weapon === FISTS
                 ? 'punch'
@@ -150,20 +165,23 @@ export function Hud({
   );
 }
 
-/** The lines in the corner: studs, and how much of everything has been done. */
-export function Tally({ run, city }: { run: Run; city: City }) {
-  const { studs, bricks, done, found, carried } = run;
-  return (
-    <span className="studs">
-      {studs.toLocaleString()} studs · {bricks} bricks
-      <br />
-      story {STORY.filter(({ id }) => done.has(id)).length}/{STORY.length} · jobs{' '}
-      {JOBS.filter(({ id }) => done.has(id)).length}/{JOBS.length} · lost bricks {found.size}/
-      {LOST_BRICKS.length} · weapons {carried.size}/{WEAPONS.length - 1}
-      <br />
-      {city.status}
-    </span>
-  );
+/** The corner: studs, which is all anybody ever asks about. */
+export const Purse = ({ studs }: { studs: number }) => (
+  <span className="studs" key={studs}>
+    {studs.toLocaleString()} studs
+  </span>
+);
+
+/** All there is to do in Brickami and how much of it is done, for the menu. */
+export function progressOf({ done, found, carried }: Run, city: City) {
+  const count = (jobs: readonly { id: string }[]) => jobs.filter(({ id }) => done.has(id)).length;
+  return [
+    { name: 'Story', done: count(STORY), of: STORY.length },
+    { name: 'Jobs', done: count(JOBS), of: JOBS.length },
+    ...city.progress,
+    { name: 'Lost bricks', done: found.size, of: LOST_BRICKS.length },
+    { name: 'Weapons', done: carried.size, of: WEAPONS.length - 1 },
+  ];
 }
 
 /** What is on offer at the marker stood in, the one picked and those either side of it. */
@@ -281,13 +299,17 @@ function JobCard({
   away: string;
 }) {
   const label = step.kind && METERS[step.kind];
+  const tip = howTo(step, { driving, heat });
   return (
     <div className="job-card" role="status">
       <span aria-hidden>{icon}</span>
       <div>
-        <small>{name}</small>
+        <small className="folds">{name}</small>
         <strong>{step.clean && heat > 0 ? 'Shake off the Separators first' : step.text}</strong>
-        <em className={away ? 'warn' : undefined}>{away || howTo(step, { driving, heat })}</em>
+        {/* A tip is read once; a warning stays for as long as it is true. */}
+        <em key={away || tip} className={away ? 'warn' : 'folds'}>
+          {away || tip}
+        </em>
         {label && (
           <div className={step.kind === 'tail' && meter > 0.5 ? 'meter low' : 'meter'}>
             <small>{label}</small>

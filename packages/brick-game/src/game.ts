@@ -130,6 +130,11 @@ export interface GameConfig {
   pastures?: readonly Pasture[];
   /** What the people say beyond the usual: lines about the game's own place. */
   chat?: Record<Locale, readonly string[]>;
+  /**
+   * Keeps the screen clear while playing: no figures about the world, hints that go again once they have
+   * been read, and no buttons while the mouse is held by the game.
+   */
+  quiet?: boolean;
   /** Keys the game adds to the controls page, for what its add-on does. */
   controls?: readonly ExtraControl[];
   /** The hook that gives the game its own systems; see `Addon`. */

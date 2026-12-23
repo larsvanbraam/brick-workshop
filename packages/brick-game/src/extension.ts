@@ -102,6 +102,8 @@ export interface Addon {
   scene: ReactNode;
   /** Drawn over the game: cards, notes and speech bubbles. */
   overlay: ReactNode;
+  /** What there is to do in the game and how much of it is done, for a page of the menu. */
+  progress?: readonly { name: string; done: number; of: number }[];
   /** An extra line in the status bar. */
   status: ReactNode;
   /** Pins for the map. */

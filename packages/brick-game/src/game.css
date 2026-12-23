@@ -1339,3 +1339,58 @@ body:has(.game[data-cutscene]) .fullscreen-toggle {
 .mark.foe i {
   border-top-color: #ff5a4f;
 }
+
+/* What is only worth reading once: there for a few seconds, and then out of the way. */
+.game[data-quiet] :is(.brief, .vehicle-hint.driving) {
+  animation: brief 0.5s ease-in 7s both;
+}
+
+@keyframes brief {
+  to {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+
+/* No buttons while the mouse is the game's: there is nothing to click them with. */
+.game[data-quiet][data-held] .top-buttons,
+body:has(.game[data-quiet][data-held]) .fullscreen-toggle {
+  visibility: hidden;
+}
+
+.progress-list {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.progress-list li {
+  display: grid;
+  grid-template-columns: 9em 1fr 5em;
+  align-items: center;
+  gap: 16px;
+}
+
+.progress-list i {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 0.15);
+}
+
+.progress-list b {
+  display: block;
+  height: 100%;
+  background: #ffd83d;
+}
+
+.progress-list .done b {
+  background: #8fe0c8;
+}
+
+.progress-list strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

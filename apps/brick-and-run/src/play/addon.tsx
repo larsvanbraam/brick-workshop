@@ -10,7 +10,7 @@ import { Blasts } from './Blasts.tsx';
 import { Debris } from '@brick-workshop/game/Debris.tsx';
 import { Ghost } from './Ghost.tsx';
 import { Headlights } from './Headlights.tsx';
-import { Hud, Tally } from './Hud.tsx';
+import { Hud, Purse, progressOf } from './Hud.tsx';
 import { Markers } from '@brick-workshop/game/Markers.tsx';
 import { Rain } from './Rain.tsx';
 import { RunScene } from './RunScene.tsx';
@@ -272,7 +272,8 @@ export function useRunAddon(host: AddonHost): Addon {
     overlay:
       playing &&
       (director.overlay ?? <Hud run={run} hud={hud} goal={goal} city={city} radio={radio} />),
-    status: <Tally run={run} city={city} />,
+    status: <Purse studs={run.studs} />,
+    progress: progressOf(run, city),
     pins,
     people,
     standing: building.standing,

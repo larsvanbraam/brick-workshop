@@ -806,6 +806,7 @@ function Game({
     return isVoiceMode(saved) ? saved : 'simlish';
   });
   useEffect(() => saveVoices(voiceMode), [voiceMode]);
+  const mouseHeld = useSyncExternalStore(onPointerLock, isMouseHeld);
   const [talk] = useState(() => new TalkLink());
   const nearbyPerson = useSyncExternalStore(talk.subscribe, () => talk.nearby);
   const speaker = useSyncExternalStore(talk.subscribe, () => talk.speaker);
@@ -1489,6 +1490,8 @@ function Game({
         className={showTouch ? 'game touch' : 'game'}
         data-screen={screen}
         data-cutscene={addon.cutscene ? '' : undefined}
+        data-quiet={game().quiet ? '' : undefined}
+        data-held={mouseHeld || padInUse ? '' : undefined}
       >
         <GameScene
           startChunks={startChunks}
@@ -1607,14 +1610,18 @@ function Game({
         )}
         {addon.overlay}
         <div className="status">
-          <strong>
-            {game().seed === undefined ? `World ${seed}` : game().title}
-            {game().fixedTime === undefined && <ClockLabel clock={clock} />}
-          </strong>
-          <span>
-            {pieceCount.toLocaleString()} pieces{game().building ? ` · ${built} placed` : ''}
-            {drivingKind ? ` · ${vehicleAction(drivingKind, true)}` : flying ? ' · flying' : ''}
-          </span>
+          {!game().quiet && (
+            <>
+              <strong>
+                {game().seed === undefined ? `World ${seed}` : game().title}
+                {game().fixedTime === undefined && <ClockLabel clock={clock} />}
+              </strong>
+              <span>
+                {pieceCount.toLocaleString()} pieces{game().building ? ` · ${built} placed` : ''}
+                {drivingKind ? ` · ${vehicleAction(drivingKind, true)}` : flying ? ' · flying' : ''}
+              </span>
+            </>
+          )}
           {addon.status}
         </div>
         {toast && <div className="toast">{toast}</div>}
@@ -1676,7 +1683,7 @@ function Game({
             pins={addon.pins}
           />
         )}
-        {screen === 'menu' && <Menu {...menuProps} />}
+        {screen === 'menu' && <Menu {...menuProps} progress={addon.progress} />}
         {titleShown && (
           <TitleScreen
             {...menuProps}
@@ -1690,6 +1697,13 @@ function Game({
     </PadProvider>
   );
 }
+
+const onPointerLock = (changed: () => void) => {
+  document.addEventListener('pointerlockchange', changed);
+  return () => document.removeEventListener('pointerlockchange', changed);
+};
+/** Whether the game has hold of the mouse, to look round with. */
+const isMouseHeld = () => document.pointerLockElement !== null;
 
 const isVoiceMode = (name: unknown): name is VoiceMode =>
   name === 'simlish' || name === 'device' || name === 'off';

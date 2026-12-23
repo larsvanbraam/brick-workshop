@@ -411,7 +411,10 @@ export function Minimap({
       const line = way.update(position, target && !target.direct ? target : null);
       if (line) drawWay(context, line, { toX, toY }, open ? 5 : 4);
       if (distance.current)
-        distance.current.textContent = line ? `${Math.round(lengthOf(line) / 10) * 10} studs` : '';
+        distance.current.textContent =
+          line && (!game().quiet || (target === goals[0] && marker))
+            ? `${Math.round(lengthOf(line) / 10) * 10} studs`
+            : '';
       const pin = open ? 24 : 15;
       const labels = new Labels();
       const near = open && scale > wholeScale(bounds, size) * 1.6;
@@ -460,7 +463,7 @@ export function Minimap({
     redraw.current = draw;
     draw();
     return store.subscribe(draw);
-  }, [ready, open, seed, store, goals, hidden, way]);
+  }, [ready, open, seed, store, goals, hidden, way, marker]);
 
   const move = useCallback((change: (view: MapViewState, size: Size) => MapViewState) => {
     const canvas = full.current;
@@ -663,7 +666,7 @@ export function Minimap({
 
   return (
     <>
-      {!open && <Compass store={store} pins={goals} />}
+      {!open && !game().quiet && <Compass store={store} pins={goals} />}
       {!open && <span ref={distance} className="minimap-distance" aria-hidden />}
       <canvas
         ref={corner}

@@ -306,7 +306,7 @@ export function howTo(step: Step, at: { driving: boolean; heat: number }): strin
       if (step.by === 'wheels' && !at.driving) return 'Any car will do. Stand by one to get in';
       if (step.by === 'foot' && at.driving) return 'Get out of the car first';
       if (step.halt) return 'Stop right beside them';
-      return 'Follow the sign, or the arrow round the map';
+      return 'Follow the sign, or the purple line on the map';
   }
 }
 

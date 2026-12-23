@@ -21,6 +21,7 @@ export const BRICK_AND_RUN: GameConfig = {
   seed: 7,
   slug: 'brick-and-run',
   building: false,
+  quiet: true,
   map: {
     bounds: MAP_BOUNDS,
     step: MAP_STEP,

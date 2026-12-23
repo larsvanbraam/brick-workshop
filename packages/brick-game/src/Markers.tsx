@@ -18,6 +18,8 @@ export interface Mark {
 const MOST = 8;
 /** How much of the screen, from the middle out, a sign may move about in. */
 const EDGE = { x: 0.86, y: 0.72 } as const;
+/** The corner the map is in, in pixels: signs keep out from under it. */
+const CORNER = { wide: 275, high: 265 } as const;
 
 export function Markers({ marks }: { marks: () => readonly Mark[] }) {
   const { gl, camera, size } = useThree();
@@ -59,7 +61,9 @@ export function Markers({ marks }: { marks: () => readonly Mark[] }) {
       const out = Math.max(Math.abs(x) / EDGE.x, Math.abs(y) / EDGE.y, 1e-6);
       const off = behind || out > 1;
       if (off) [x, y] = [x / out, y / out];
-      const [px, py] = [((x + 1) / 2) * size.width, ((1 - y) / 2) * size.height];
+      const px = ((x + 1) / 2) * size.width;
+      let py = ((1 - y) / 2) * size.height;
+      if (px > size.width - CORNER.wide) py = Math.min(py, size.height - CORNER.high);
       sign.root.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
       sign.arrow.style.transform = off
         ? `rotate(${Math.atan2(-y * size.height, x * size.width) - Math.PI / 2}rad)`
