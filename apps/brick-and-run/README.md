@@ -158,3 +158,6 @@ Cut scenes are data (`src/play/cutscenes/scenes.ts`): shots with a camera's way,
 `src/play/cutscenes/cutscene.ts` keeps their time and `Director.tsx` shows them. In development, `?nointro` starts a
 new game without the first one, and `brickAndRun.scene('intro')` (or `'ending'`, or a story job's ID)
 shows one.
+
+The [trailer](trailer/README.md) is filmed in the game by a script: `pnpm --filter @brick-workshop/brick-and-run trailer`
+makes it again.
