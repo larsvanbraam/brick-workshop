@@ -48,6 +48,7 @@ class PartBatch {
     const mesh = new BatchedMesh(ROOM.parts, ROOM.vertices, ROOM.indices, plastic());
     this.mesh = mesh;
     mesh.name = 'Moving parts';
+    this.number();
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.raycast = () => {};
@@ -140,28 +141,39 @@ class PartBatch {
     this.casts = bigger(this.casts, new Uint8Array(room));
     this.spheres = bigger(this.spheres, new Float32Array(room * 4));
     this.mesh.setInstanceCount(room);
+    this.number();
+  }
+
+  /** The nth thing drawn is the nth there is. */
+  private number() {
+    const { _indirectTexture: texture } = this.mesh as unknown as Insides;
+    const listed = texture.image.data as Uint32Array;
+    listed.forEach((_, i) => {
+      listed[i] = i;
+    });
+    texture.needsUpdate = true;
   }
 
   /** What of it a camera sees. */
   private list(camera: Camera, shadow: boolean) {
     if (this.stale) this.gather();
     const inside = this.mesh as unknown as Insides;
-    const listed = inside._indirectTexture.image.data as Uint32Array;
     const bytes = this.mesh.geometry.getIndex()?.array.BYTES_PER_ELEMENT ?? 1;
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(view, camera.coordinateSystem, camera.reversedDepth);
     let drawn = 0;
     next: for (let i = 0; i < this.count; i++) {
+      // On the list with nothing of it to draw, until found in view: the list itself never changes.
+      inside._multiDrawCounts[i] = 0;
       if (shadow && !this.casts[i]) continue;
       centre.fromArray(this.spheres, i * 4);
       for (const plane of frustum.planes)
         if (plane.distanceToPoint(centre) < -this.spheres[i * 4 + 3]!) continue next;
-      inside._multiDrawStarts[drawn] = this.starts[i]! * bytes;
-      inside._multiDrawCounts[drawn] = this.counts[i]!;
-      listed[drawn++] = i;
+      inside._multiDrawStarts[i] = this.starts[i]! * bytes;
+      inside._multiDrawCounts[i] = this.counts[i]!;
+      drawn = i + 1;
     }
     inside._multiDrawCount = drawn;
-    inside._indirectTexture.needsUpdate = true;
   }
 }
 

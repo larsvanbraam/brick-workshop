@@ -6,7 +6,9 @@ import type { BufferGeometry, Camera, DataTexture, Material, WebGLRenderer } fro
  * view three goes through all of its pieces every frame, and for each takes its matrix out of a texture and
  * moves a sphere with it: a millisecond and a half of every frame for a city's few thousand. What is drawn
  * here stands still, so where its pieces are is worked out once, and a frame only holds that against the
- * edges of the view. The list of pieces goes to the graphics card only when it reads differently, too.
+ * edges of the view. What is outside them stays on the list with nothing of it to draw, so that the list the
+ * graphics card has can stay as it is: sending every layer of every chunk a new one as the camera turned took
+ * as long again.
  */
 
 /** What three keeps to itself about a batch. */
@@ -79,6 +81,8 @@ export function keepDrawList(mesh: BatchedMesh) {
   let pieces: Pieces | null = null;
   let matrices = -1;
   let texture: DataTexture | null = null;
+  /** Whose list the graphics card has. */
+  let told: Pieces | null = null;
   /** Whether the list as it is has every piece in it. */
   let whole = false;
 
@@ -127,28 +131,41 @@ export function keepDrawList(mesh: BatchedMesh) {
     const spheres = cull ? pieces.spheres : null;
     if (cull) edgesOf(camera, own.matrixWorld);
     if (sort) byDepth(pieces, camera, own.matrixWorld);
+    const inView = (i: number) => {
+      if (!spheres) return true;
+      const [x, y, z] = [spheres[i * 4]!, spheres[i * 4 + 1]!, spheres[i * 4 + 2]!];
+      const outside = -spheres[i * 4 + 3]!;
+      for (let e = 0; e < 24; e += 4)
+        if (edges[e]! * x + edges[e + 1]! * y + edges[e + 2]! * z + edges[e + 3]! < outside)
+          return false;
+      return true;
+    };
     const [toStarts, toCounts] = [own._multiDrawStarts, own._multiDrawCounts];
     const listed = own._indirectTexture.image.data as Uint32Array;
-    let changed = texture !== own._indirectTexture;
     let count = 0;
-    next: for (let nth = 0; nth < length; nth++) {
-      const i = sort ? order[nth]! : nth;
-      if (spheres) {
-        const [x, y, z] = [spheres[i * 4]!, spheres[i * 4 + 1]!, spheres[i * 4 + 2]!];
-        const outside = -spheres[i * 4 + 3]!;
-        for (let e = 0; e < 24; e += 4)
-          if (edges[e]! * x + edges[e + 1]! * y + edges[e + 2]! * z + edges[e + 3]! < outside)
-            continue next;
+    if (sort) {
+      for (let nth = 0; nth < length; nth++) {
+        const i = order[nth]!;
+        if (!inView(i)) continue;
+        toStarts[count] = starts[i]!;
+        toCounts[count] = counts[i]!;
+        listed[count++] = ids[i]!;
       }
-      toStarts[count] = starts[i]!;
-      toCounts[count] = counts[i]!;
-      if (listed[count] !== ids[i]) {
-        listed[count] = ids[i]!;
-        changed = true;
+      own._indirectTexture.needsUpdate = true;
+      told = null;
+    } else {
+      if (told !== pieces || texture !== own._indirectTexture) {
+        listed.set(ids.subarray(0, length));
+        toStarts.set(starts.subarray(0, length));
+        own._indirectTexture.needsUpdate = true;
+        told = pieces;
       }
-      count++;
+      for (let i = 0; i < length; i++) {
+        const seen = inView(i);
+        toCounts[i] = seen ? counts[i]! : 0;
+        if (seen) count = i + 1;
+      }
     }
-    if (changed) own._indirectTexture.needsUpdate = true;
     texture = own._indirectTexture;
     own._multiDrawCount = count;
     whole = !cull && !sort;
@@ -162,6 +179,7 @@ export function keepDrawList(mesh: BatchedMesh) {
   mesh.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
     if (plain(camera, material)) {
       whole = false;
+      told = null;
       BatchedMesh.prototype.onBeforeRender.call(
         mesh,
         renderer,
@@ -187,6 +205,7 @@ export function keepDrawList(mesh: BatchedMesh) {
   ) => {
     if (!plain(shadowCamera, material)) return make(shadowCamera, geometry, true, false);
     whole = false;
+    told = null;
     const before = own.perObjectFrustumCulled;
     own.perObjectFrustumCulled = true;
     BatchedMesh.prototype.onBeforeRender.call(

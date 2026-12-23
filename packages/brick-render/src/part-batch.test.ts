@@ -40,13 +40,17 @@ function setting() {
     else mesh.onBeforeRender(nothing, nothing, camera, nothing, nothing, nothing);
     const inside = mesh as unknown as {
       _multiDrawCount: number;
+      _multiDrawCounts: Int32Array;
       _indirectTexture: { image: { data: Uint32Array } };
       _matricesTexture: { image: { data: Float32Array } };
     };
-    return Array.from({ length: inside._multiDrawCount }, (_, i) => {
-      const at = inside._indirectTexture.image.data[i]! * 16 + (of === 'x' ? 12 : 13);
-      return inside._matricesTexture.image.data[at]!;
-    }).sort((a, b) => a - b);
+    const all = Array.from({ length: inside._multiDrawCount }, (_, i) => i);
+    const seen = all.filter((i) => inside._multiDrawCounts[i]);
+    const at = seen.map((i) => {
+      const place = inside._indirectTexture.image.data[i]! * 16 + (of === 'x' ? 12 : 13);
+      return inside._matricesTexture.image.data[place]!;
+    });
+    return at.sort((a, b) => a - b);
   };
   return { scene, drawn };
 }

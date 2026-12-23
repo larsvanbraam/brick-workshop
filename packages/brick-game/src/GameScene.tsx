@@ -970,8 +970,12 @@ function EdgeDimmer({
   drawings: ReadonlyMap<string, ChunkDrawing>;
   clock: DayClock;
 }) {
-  useFrame(() => {
+  const [last] = useState(() => ({ level: -1, time: 0 }));
+  useFrame(({ clock: { elapsedTime: time } }) => {
     const level = Math.round(skyAt(clock.time).unlit * 50) / 50;
+    // It gets dark slowly; between times this only looks for chunks that have come, now and then.
+    if (level === last.level && time - last.time < 0.1) return;
+    Object.assign(last, { level, time });
     for (const { native } of drawings.values()) {
       // Checked per material: a batch makes new line meshes as it grows.
       for (const line of native?.lines ?? [])
@@ -1007,7 +1011,14 @@ function Aimer({
   const raycaster = useMemo(() => new Raycaster(), []);
   const centre = useMemo(() => new Vector2(0, 0), []);
   const last = useRef('');
-  useFrame(({ camera }) => {
+  const [asked] = useState(() => ({ from: new Matrix4(), time: 0 }));
+  useFrame(({ camera, clock: { elapsedTime: time } }) => {
+    // Looking for it goes through the pieces near by: sixty times a second is enough on any display, and
+    // for a view that stands still, now and then, in case what is in it changed.
+    const passed = time - asked.time;
+    if (passed < 1 / 75 || (passed < 0.1 && asked.from.equals(camera.matrixWorld))) return;
+    asked.time = time;
+    asked.from.copy(camera.matrixWorld);
     raycaster.setFromCamera(centre, camera);
     raycaster.far = reach;
     let aim: Aim | null = null;

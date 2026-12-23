@@ -67,10 +67,12 @@ function drawn(batch: BatchedMesh, camera: PerspectiveCamera, shadow = false, fi
     _multiDrawCounts: Int32Array;
     _indirectTexture: { image: { data: Uint32Array } };
   };
-  const list = (from: ArrayLike<number>) => Array.from(from).slice(0, inside._multiDrawCount);
-  return [inside._multiDrawStarts, inside._multiDrawCounts, inside._indirectTexture.image.data].map(
-    list,
-  );
+  // What has nothing to draw may be on the list or not.
+  return Array.from({ length: inside._multiDrawCount }, (_, i) => [
+    inside._multiDrawStarts[i],
+    inside._multiDrawCounts[i],
+    inside._indirectTexture.image.data[i],
+  ]).filter(([, count]) => count);
 }
 
 describe('keepDrawList', () => {
@@ -81,7 +83,7 @@ describe('keepDrawList', () => {
       const camera = looking(yaw);
       const list = drawn(plain, camera, shadow);
       expect(drawn(kept, camera, shadow)).toEqual(list);
-      return list[0]!.length;
+      return list.length;
     };
     expect(same(0)).toBeLessThan(120);
     same(2);
@@ -113,11 +115,11 @@ describe('keepDrawList', () => {
     keepDrawList(batch);
     batch.perObjectFrustumCulled = false;
     const camera = looking(0);
-    expect(drawn(batch, camera)[0]).toHaveLength(120);
+    expect(drawn(batch, camera)).toHaveLength(120);
     // Shadows are culled whether or not the view is.
     batch.perObjectFrustumCulled = false;
-    expect(drawn(batch, camera, true)[0]!.length).toBeLessThan(120);
-    expect(drawn(batch, camera)[0]).toHaveLength(120);
+    expect(drawn(batch, camera, true).length).toBeLessThan(120);
+    expect(drawn(batch, camera)).toHaveLength(120);
   });
 });
 
