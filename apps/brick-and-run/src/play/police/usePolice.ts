@@ -26,8 +26,20 @@ const GATE = 'cell-gate';
 
 /** The Separators’ interest in the player: trouble, those who get out and run, and being caught. */
 export function usePolice(run: Run, passage: Passage, city: City, report: Report) {
-  const { frame, walk, officers, setOfficers, positions, live, cut, pilots, earn, show, setJob } =
-    run;
+  const {
+    frame,
+    walk,
+    officers,
+    setOfficers,
+    positions,
+    live,
+    cut,
+    pilots,
+    earn,
+    bag,
+    show,
+    setJob,
+  } = run;
   const trouble = useCallback(
     (kind: Parameters<typeof cause>[1]) => {
       if (cut.current) return;
@@ -139,6 +151,8 @@ export function usePolice(run: Run, passage: Passage, city: City, report: Report
     if (result.separated) {
       city.stop();
       report('separated');
+      const { loot } = state;
+      if (loot) bag(0);
       const fine = Math.round(state.studs * 0.1);
       earn(-fine);
       setJob(null);
@@ -152,7 +166,7 @@ export function usePolice(run: Run, passage: Passage, city: City, report: Report
           lockUp(station);
           show({
             title: 'Separated!',
-            text: `Put back together, mostly, for ${fine} studs. You are in for ${SENTENCE} seconds. They can only count to ${SENTENCE}.`,
+            text: `${loot ? `The bank has its ${loot.toLocaleString()} back. ` : ''}Put back together, mostly, for ${fine} studs. You are in for ${SENTENCE} seconds. They can only count to ${SENTENCE}.`,
             tone: 'bad',
           });
         },

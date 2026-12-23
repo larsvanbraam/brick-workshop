@@ -57,6 +57,10 @@ by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and
   some mornings (`src/play/weather/weather.ts`, drawn by `Rain.tsx`). Cars and lamps light up in the murk.
   In development, `brickAndRun.weather('storm')` holds one (`clear`, `cloudy`, `rain`, `storm`, `mist`),
   `brickAndRun.weather(null)` lets it go again.
+- **Banks.** Stud & Savings, on either side of the bay (🏦), keeps its money in a vault at the back. Turn the dial and stop it
+  where it clicks, three times over, or throw dynamite at it, which costs you a third of what is in it. The guard minds
+  either way. The money is only yours once you have lost the Separators; they take it back if they catch you. A bank is full
+  again some eight minutes later. Twelve more safes are hidden about the map (`src/world/places/safes.ts`, `src/play/heists`).
 - **Nonsense** stands all over town, with a pin on the map and something to be said about it: four foreheads in the side
   of Mount Brickmore, a rubber duck the size of a ferry, Brickhenge and more (`src/world/builds/winks.ts` has their
   shapes, `src/world/places/winks.ts` where they are). Sixteen billboards sell what nobody needs, front and back; what

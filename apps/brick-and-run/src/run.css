@@ -429,6 +429,73 @@
   --ink: #ff4433;
 }
 
+/* A safe one stands at, and its dial. */
+.dial {
+  position: fixed;
+  left: 27%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgb(20 20 20 / 0.82);
+  color: #fff;
+  font-size: 13px;
+}
+
+.dial svg {
+  width: 168px;
+}
+
+.dial .rim {
+  fill: #2b3036;
+  stroke: #59616a;
+  stroke-width: 9;
+}
+
+.dial .zone {
+  fill: none;
+  stroke: #ffd23f;
+  stroke-width: 9;
+}
+
+.dial line {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.dial .hub {
+  fill: #a8b0b8;
+}
+
+.dial .pins {
+  display: flex;
+  gap: 7px;
+}
+
+.dial .pins i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid #8b939c;
+}
+
+.dial .pins i.on {
+  background: #3ee06a;
+  border-color: #3ee06a;
+}
+
+.loot {
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgb(20 20 20 / 0.82);
+  color: #ffd23f;
+  font-size: 13px;
+}
+
 /* How much of the player and the car is left, round the edge of the map. */
 .gauges {
   position: fixed;

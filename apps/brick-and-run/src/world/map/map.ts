@@ -376,6 +376,11 @@ export const SHOP_YARDS: readonly Square[] = [
   squareAt(polar(256, 170), 22, 26),
   beside(spot(beachStreet(1, 800), 800), 1, 22, 26),
 ];
+/** Stud & Savings, one on each side of the bay. */
+export const BANK_YARDS: readonly Square[] = [
+  squareAt(polar(330, 195), 34, 32),
+  squareAt(spot(beachStreet(0.5, 340), 340), 34, 32),
+];
 /** The clothes shops, one on each side of the bay. */
 export const TAILOR_YARDS: readonly Square[] = [
   squareAt(polar(256, 210), 22, 26),
@@ -419,6 +424,7 @@ export const SQUARES: readonly Square[] = [
   ...HOSPITALS,
   ...SHOP_YARDS,
   ...TAILOR_YARDS,
+  ...BANK_YARDS,
   ...HOUSE_YARDS,
   ...PAINT_SHOPS.map((shop) => shop.square),
   HELIPAD,
@@ -485,6 +491,7 @@ const PLACES: readonly Landmark[] = [
   { name: 'Stud Beach', ...spot(1520, 960), icon: '🏖️' },
   { name: 'Coconut Groove', ...spot(beachStreet(1.5, 900), 900), icon: '🌳' },
   ...Object.values(WINKS).map(({ name, x, z, icon }) => ({ name, x, z, icon })),
+  ...BANK_YARDS.map((yard) => ({ name: 'Stud & Savings', ...middleOf(yard), icon: '🏦' })),
   ...STATIONS.map((yard) => ({ name: 'Separation Station', ...middleOf(yard), icon: '🚓' })),
   ...HOSPITALS.map((yard) => ({ name: 'Reassembly General', ...middleOf(yard), icon: '🏥' })),
   ...METRO_STOPS.map((stop) => ({
@@ -501,6 +508,7 @@ const KINDS: Readonly<Record<string, string>> = {
   '🚓': 'help',
   '🏥': 'help',
   '🎨': 'shops',
+  '🏦': 'shops',
 };
 export const LANDMARKS: readonly Landmark[] = PLACES.map((place) => ({
   ...place,

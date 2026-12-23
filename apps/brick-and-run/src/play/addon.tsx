@@ -6,6 +6,9 @@ import { signalTime } from '../world/roads/signals.ts';
 import { isUnder } from '../world/metro/under.ts';
 import { Apron } from './scene/Apron.tsx';
 import { Arsenal } from './fights/Arsenal.tsx';
+import { Safes } from './heists/Safes.tsx';
+import { bankSpecs } from './heists/people.ts';
+import { useHeists } from './heists/useHeists.ts';
 import { Billboards } from './scene/Billboards.tsx';
 import { useWinks } from './scene/useWinks.ts';
 import { Blasts } from './wrecks/Blasts.tsx';
@@ -126,6 +129,7 @@ export function useRunAddon(host: AddonHost): Addon {
   const trade = useTrade(run, hands, building, metro);
   const borrowing = useBorrowing(run, police);
   const winks = useWinks(run);
+  const heists = useHeists(run, police, cityRef);
   const jobs = useJobs(run, city, police, report);
   const { hud, step: display } = useHud(run);
   useConsole(run, hands, jobs, cityRef);
@@ -181,6 +185,7 @@ export function useRunAddon(host: AddonHost): Addon {
     metro.step(now);
     borrowing.step(now);
     winks.step(now);
+    heists.step(now);
     trade.spray(now, near);
     hands.tread(now);
     // Standing still at the mirror, they turn round to be looked at.
@@ -201,6 +206,7 @@ export function useRunAddon(host: AddonHost): Addon {
         ...guardSpecs(active?.job.steps[active.progress.step], beaten, context),
         ...officerSpecs(officers, context),
         ...cityRef.current.specs(context, active?.job.steps ?? [], active?.progress.step ?? 0),
+        ...bankSpecs(heists.angry, context),
       ],
       hazards,
       scares: city.scares,
@@ -223,6 +229,7 @@ export function useRunAddon(host: AddonHost): Addon {
       active,
       beaten,
       officers,
+      heists.angry,
       city.scares,
       city.revision,
     ],
@@ -239,7 +246,9 @@ export function useRunAddon(host: AddonHost): Addon {
           weapon={weapon}
           strikes={fights.strikes}
           targets={fights.targets}
-          counter={counter ? trade.accept : drawing === null ? null : building.build}
+          counter={
+            counter ? trade.accept : (heists.press ?? (drawing === null ? null : building.build))
+          }
           onBuild={() => {
             if (!live.current.counter) building.drawUp(live.current.drawing === null ? 0 : null);
           }}
@@ -264,6 +273,14 @@ export function useRunAddon(host: AddonHost): Addon {
         {city.scene}
         <Ghost plan={building.planned} frame={frame} />
         <Billboards seed={seed} frame={frame} clock={host.clock} broken={broken} />
+        <Safes
+          frame={frame}
+          probe={probe}
+          isOpen={heists.isOpen}
+          turning={() =>
+            heists.at?.cracking ? { id: heists.at.id, at: heists.dial.current.at } : null
+          }
+        />
         <Debris rubble={rubble} />
         <Apron frame={frame} probe={probe} vehicles={vehicles} walk={walk} />
         <Toppled fallen={fallenOver} frame={frame} />
@@ -301,7 +318,9 @@ export function useRunAddon(host: AddonHost): Addon {
     driveHint: radio.hint,
     overlay:
       playing &&
-      (director.overlay ?? <Hud run={run} hud={hud} goal={goal} city={city} radio={radio} />),
+      (director.overlay ?? (
+        <Hud run={run} hud={hud} goal={goal} city={city} radio={radio} heists={heists} />
+      )),
     status: <Purse studs={run.studs} />,
     progress: progressOf(run, city),
     pins,
@@ -321,6 +340,7 @@ export function useRunAddon(host: AddonHost): Addon {
         buildings: buildings.save(),
         city: city.save(),
         radio: radio.save(),
+        safes: [...live.current.cracked],
         closet: { wears: live.current.closet.wears, owned: [...live.current.closet.owned] },
         estate: {
           owned: [...live.current.owned],

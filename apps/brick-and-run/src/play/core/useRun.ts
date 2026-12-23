@@ -104,6 +104,14 @@ export function useRun(host: AddonHost) {
   /** Whether the player wears armor; how much of it is left is in `live`. */
   const armor = typeof kept?.armor === 'number' ? Math.max(0, Math.min(ARMOR, kept.armor)) : 0;
   const [armored, setArmored] = useState(armor > 0);
+  /** Hidden safes that have been opened, and what is in the bag from a bank, until they get away with it. */
+  const [cracked, setCracked] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        (Array.isArray(kept?.safes) ? kept.safes : []).filter((id) => typeof id === 'string'),
+      ),
+  );
+  const [loot, setLoot] = useState(0);
   /** What the player has to wear, and wears. */
   const [closet, setCloset] = useState(() => readCloset(kept?.closet));
   const [quarry, setQuarry] = useState<Spot | null>(null);
@@ -143,6 +151,8 @@ export function useRun(host: AddonHost) {
     health: whole(),
     armor,
     closet,
+    cracked,
+    loot: 0,
     fare: null as Fare | null,
     /** Fares paid since the player got into the cab. */
     fares: 0,
@@ -202,6 +212,10 @@ export function useRun(host: AddonHost) {
     live.current.armor = left;
     setArmored(left > 0);
   }, []);
+  const bag = useCallback((amount: number) => {
+    live.current.loot = amount;
+    setLoot(amount);
+  }, []);
   const dress = useCallback((next: Closet) => {
     live.current.closet = next;
     setCloset(next);
@@ -239,6 +253,10 @@ export function useRun(host: AddonHost) {
     wear,
     closet,
     dress,
+    cracked,
+    setCracked,
+    loot,
+    bag,
     host,
     seed,
     frame,

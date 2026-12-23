@@ -1,6 +1,7 @@
 import { TURFS, standsOf } from '../../play/city/gangs.ts';
 import { JOBS, LOST_BRICKS } from '../../play/jobs/jobs.ts';
 import { STASH } from '../../play/fights/stash.ts';
+import { HIDDEN_SAFES } from '../places/safes.ts';
 import { STORY } from '../../play/jobs/story.ts';
 
 /**
@@ -13,5 +14,6 @@ export const KEPT_CLEAR = [...JOBS, ...STORY]
     LOST_BRICKS,
     STASH,
     TURFS.flatMap(standsOf),
+    HIDDEN_SAFES,
     STORY.flatMap(({ steps }) => steps.filter(({ kind }) => kind === 'hold')),
   );

@@ -1,3 +1,6 @@
+import { DialCard } from '../heists/DialCard.tsx';
+import type { Heists } from '../heists/useHeists.ts';
+import { HIDDEN_SAFES } from '../../world/places/safes.ts';
 import { Sight } from './Sight.tsx';
 import { Key, useUsingPad } from '@brick-workshop/game/input-hint.tsx';
 import { BLUEPRINTS } from '../building/build.ts';
@@ -20,12 +23,14 @@ export function Hud({
   goal,
   city,
   radio,
+  heists,
 }: {
   run: Run;
   hud: HudState['hud'];
   goal: Step | null;
   city: City;
   radio: RadioState;
+  heists: Heists;
 }) {
   const {
     active,
@@ -110,6 +115,11 @@ export function Hud({
             {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
           </div>
         )}
+        {run.loot > 0 && (
+          <div className="loot" role="status">
+            💰 <strong>{run.loot.toLocaleString()}</strong> in the bag
+          </div>
+        )}
         {radio.card}
         {card && (
           <div key={card.title + card.text} className={`run-card ${card.tone}`} role="status">
@@ -127,10 +137,11 @@ export function Hud({
       {driving === null && venue && (
         <Counter venue={venue} offers={offers} index={counter.index} studs={studs} />
       )}
-      {driving === null && !venue && drawing !== null && (
+      {driving === null && !venue && heists.at && <DialCard heists={heists} />}
+      {driving === null && !venue && !heists.at && drawing !== null && (
         <Drawing index={drawing} bricks={bricks} no={hud.no} />
       )}
-      {driving === null && !venue && drawing === null && (
+      {driving === null && !venue && !heists.at && drawing === null && (
         <>
           {weapon.kind !== 'swing' && <Sight />}
           <div
@@ -232,12 +243,13 @@ export const Purse = ({ studs }: { studs: number }) => (
 );
 
 /** All there is to do in Brickami and how much of it is done, for the menu. */
-export function progressOf({ done, found, carried }: Run, city: City) {
+export function progressOf({ done, found, carried, cracked }: Run, city: City) {
   const count = (jobs: readonly { id: string }[]) => jobs.filter(({ id }) => done.has(id)).length;
   return [
     { name: 'Story', done: count(STORY), of: STORY.length },
     { name: 'Jobs', done: count(JOBS), of: JOBS.length },
     ...city.progress,
+    { name: 'Hidden safes', done: cracked.size, of: HIDDEN_SAFES.length },
     { name: 'Lost bricks', done: found.size, of: LOST_BRICKS.length },
     { name: 'Weapons', done: carried.size, of: WEAPONS.length - 1 },
   ];

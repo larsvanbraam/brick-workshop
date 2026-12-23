@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { getWorldBounds, validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
+import { BANK, buildBank } from './bank.ts';
 import { HOSPITAL, STATION, buildHospital, buildStation } from './civic.ts';
 import { ICONS, buildGlass, glassHeight } from './icons.ts';
 import { FLAG, SHOWROOM, buildFlag, buildShowroom } from './dealer.ts';
@@ -38,6 +39,7 @@ describe('the one-off buildings', () => {
     { name: 'Vroom & Board', size: SHOWROOM, build: buildShowroom },
     { name: 'its flags', size: FLAG, build: () => buildFlag(4) },
     { name: 'Reassembly General', size: HOSPITAL, build: buildHospital },
+    { name: 'Stud & Savings', size: BANK, build: buildBank },
     { name: 'Separation Station', size: STATION, build: buildStation },
   ])
     it(`${name} stands up, within its lot`, () => {

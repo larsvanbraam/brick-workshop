@@ -4,6 +4,8 @@ import type { Add } from './icons.ts';
 /** Names in bricks: letters five courses tall, on a board. */
 
 const FONT: Readonly<Record<string, readonly string[]>> = {
+  B: ['XXX.', 'X..X', 'XXX.', 'X..X', 'XXX.'],
+  K: ['X..X', 'X.X.', 'XX..', 'X.X.', 'X..X'],
   A: ['.XX.', 'X..X', 'XXXX', 'X..X', 'X..X'],
   C: ['XXXX', 'X...', 'X...', 'X...', 'XXXX'],
   I: ['X', 'X', 'X', 'X', 'X'],

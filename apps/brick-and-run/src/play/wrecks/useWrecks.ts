@@ -57,6 +57,7 @@ export function useWrecks(
     events,
     pilots,
     earn,
+    bag,
     show,
     setJob,
     pocket,
@@ -269,6 +270,8 @@ export function useWrecks(
       jolt(gone ? 1 : 0.3 + amount * 2.5);
       if (!gone) return;
       report('hospital');
+      const { loot } = state;
+      if (loot) bag(0);
       const bill = Math.round(state.studs * 0.05);
       earn(-bill);
       setJob(null);
@@ -281,11 +284,26 @@ export function useWrecks(
       state.health = whole();
       show({
         title: 'Out of pieces',
-        text: `Reassembly General found nearly all of you. The leg is a loan. ${bill} studs, please.`,
+        text: `Reassembly General found nearly all of you. The leg is a loan. ${bill} studs, please.${loot ? ' The bag was empty when you came in. Honest.' : ''}`,
         tone: 'bad',
       });
     },
-    [probe, rubble, earn, setJob, pilots, frame, moveTo, show, cut, report, live, wear, cityRef],
+    [
+      probe,
+      rubble,
+      earn,
+      bag,
+      setJob,
+      pilots,
+      frame,
+      moveTo,
+      show,
+      cut,
+      report,
+      live,
+      wear,
+      cityRef,
+    ],
   );
   /** A bang: throws, hurts, knocks over and knocks down whatever is near. */
   const loudUntil = useRef(0);

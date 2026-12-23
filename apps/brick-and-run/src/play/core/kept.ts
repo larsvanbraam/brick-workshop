@@ -11,6 +11,8 @@ export interface Kept {
   held?: unknown;
   /** How much of the player's armor is left. */
   armor?: unknown;
+  /** Hidden safes opened, by their IDs. */
+  safes?: unknown;
   /** What there is to wear (see `readCloset`). */
   closet?: unknown;
   /** What has been bought (see `readEstate`). */
