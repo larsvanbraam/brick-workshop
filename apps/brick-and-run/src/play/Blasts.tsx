@@ -9,7 +9,6 @@ import {
   MeshBasicMaterial,
   Vector3,
 } from 'three';
-import { mixer } from '@brick-workshop/audio/mixer';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { SMOKES } from './damage.ts';
 import type { Damage, Place } from './damage.ts';
@@ -99,43 +98,6 @@ export class Fireworks {
       puff.velocity.y += delta * 3;
     }
     return busy;
-  }
-}
-
-/** The bang, quieter from further off. */
-export function boom(away: number) {
-  try {
-    const audio = mixer().wake();
-    const output = mixer().bus('effects');
-    const noise = mixer().noise();
-    if (!audio || !output || !noise) return;
-    const now = audio.currentTime;
-    const loud = 0.7 / (1 + away / 22);
-    const crack = audio.createBufferSource();
-    crack.buffer = noise;
-    crack.loop = true;
-    const muffle = audio.createBiquadFilter();
-    muffle.type = 'lowpass';
-    muffle.frequency.setValueAtTime(2600, now);
-    muffle.frequency.exponentialRampToValueAtTime(90, now + 0.9);
-    const thump = audio.createOscillator();
-    thump.frequency.setValueAtTime(110, now);
-    thump.frequency.exponentialRampToValueAtTime(32, now + 0.5);
-    for (const [source, level] of [
-      [crack.connect(muffle), loud],
-      [thump, loud * 0.9],
-    ] as const) {
-      const gain = audio.createGain();
-      gain.gain.setValueAtTime(level, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
-      source.connect(gain).connect(output);
-    }
-    for (const source of [crack, thump]) {
-      source.start(now);
-      source.stop(now + 1.2);
-    }
-  } catch {
-    // No sound where the browser has none to give.
   }
 }
 

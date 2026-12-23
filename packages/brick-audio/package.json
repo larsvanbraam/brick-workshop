@@ -35,6 +35,10 @@
     "./radio": {
       "types": "./src/radio.ts",
       "import": "./src/radio.ts"
+    },
+    "./strike": {
+      "types": "./src/strike.ts",
+      "import": "./src/strike.ts"
     }
   },
   "scripts": {

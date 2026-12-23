@@ -1,4 +1,6 @@
 import { mixer } from '@brick-workshop/audio/mixer';
+import { burst, tone } from '@brick-workshop/audio/strike';
+import type { Bench } from '@brick-workshop/audio/strike';
 import type { Surface } from './walk';
 
 /**
@@ -165,46 +167,19 @@ export class WalkSounds {
   }
 
   /** Noise through a band that slides down: the body of a splash. */
-  private sweep(from: number, to: number, volume: number, length: number) {
-    const ready = this.ready();
-    if (!ready) return;
-    const { context, output, noise } = ready;
-    const start = context.currentTime;
-    const source = context.createBufferSource();
-    source.buffer = noise;
-    const filter = context.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.Q.value = 1.2;
-    filter.frequency.setValueAtTime(from, start);
-    filter.frequency.exponentialRampToValueAtTime(to, start + length);
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    source.connect(filter).connect(gain).connect(output);
-    source.start(start, Math.random() * 0.5, length + 0.02);
+  private sweep(from: number, to: number, level: number, length: number) {
+    const on = this.ready();
+    if (on) burst(on, { from, to, level, length, q: 1.2, attack: 0.01 });
   }
 
   /** A bubble: a short sine chirping upward. */
-  private bubble(frequency: number, volume: number, delay: number) {
-    const ready = this.ready();
-    if (!ready) return;
-    const { context, output } = ready;
-    const start = context.currentTime + delay;
-    const tone = context.createOscillator();
-    tone.type = 'sine';
-    tone.frequency.setValueAtTime(frequency, start);
-    tone.frequency.exponentialRampToValueAtTime(frequency * 1.8, start + 0.04);
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + 0.005);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.05);
-    tone.connect(gain).connect(output);
-    tone.start(start);
-    tone.stop(start + 0.06);
+  private bubble(from: number, level: number, after: number) {
+    const on = this.ready();
+    if (on)
+      tone(on, { from, to: from * 1.8, slide: 0.04, level, after, length: 0.05, attack: 0.005 });
   }
 
-  private ready() {
+  private ready(): Bench | null {
     if (!this.enabled || !this.context || !this.output || !this.noise) return null;
     if (this.context.state !== 'running') return null;
     return { context: this.context, output: this.output, noise: this.noise };
@@ -219,22 +194,10 @@ export class WalkSounds {
     decay: number;
     delay?: number;
   }) {
-    const ready = this.ready();
-    if (!ready) return;
-    const { context, output, noise } = ready;
-    const start = context.currentTime + (sound.delay ?? 0);
-    const source = context.createBufferSource();
-    source.buffer = noise;
-    const filter = context.createBiquadFilter();
-    filter.type = sound.type ?? 'bandpass';
-    filter.frequency.value = sound.frequency;
-    filter.Q.value = sound.q ?? 0.7;
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(Math.max(0.0002, sound.volume), start);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + sound.decay * 4);
-    source.connect(filter).connect(gain).connect(output);
-    // Starts at a random point in the noise so clicks differ.
-    source.start(start, Math.random() * 0.2, sound.decay * 5);
+    const on = this.ready();
+    if (!on) return;
+    const { type, frequency: from, q = 0.7, volume: level, decay, delay: after } = sound;
+    burst(on, { type, from, q, level, after, length: decay * 4, offset: 0.2 });
   }
 }
 

@@ -9,6 +9,7 @@ Import by module, e.g. `import { AmbientMusic } from '@brick-workshop/audio/musi
 | `music`                    | `AmbientMusic`: a soft, felt-like piano synthesised note by note, in a large reverb.                                     |
 | `composer`                 | `Composer`: writes an endless slow piece a few seconds ahead of where it is played. It knows nothing about audio.        |
 | `voice`                    | `Voices`: the people's voices, either Simlish-like babble synthesised syllable by syllable or the device's own speech.   |
+| `strike`                   | `burst` and `tone`: short sounds out of filtered noise or a sliding pitch, for steps, knocks, shots and splashes.        |
 | `band`, `program`, `radio` | A radio: songs in any style, stations that go on by the clock, and what plays them.                                      |
 | `mixer`                    | `mixer()`: the page's one audio context, with music, voices, effects and world channels, and sounds placed in the scene. |
 | `calls`                    | Animal calls (moo, oink, quack…) as small recipes, played by `playCall`, or from a point in the scene by `callFrom`.     |

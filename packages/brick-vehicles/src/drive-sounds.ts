@@ -1,4 +1,6 @@
 import { mixer } from '@brick-workshop/audio/mixer';
+import { burst, tone } from '@brick-workshop/audio/strike';
+import type { Bench } from '@brick-workshop/audio/strike';
 import {
   Cadence,
   GEARS,
@@ -349,19 +351,10 @@ export class DriveSounds {
 
   /** A bump against a wall: a dull knock. */
   bump(strength: number) {
-    const context = this.running();
-    if (!context) return;
-    const now = context.currentTime;
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(Math.min(0.6, 0.15 + strength * 0.03), now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
-    const knock = context.createOscillator();
-    knock.type = 'sine';
-    knock.frequency.setValueAtTime(140, now);
-    knock.frequency.exponentialRampToValueAtTime(50, now + 0.2);
-    knock.connect(gain).connect(this.output!);
-    knock.start(now);
-    knock.stop(now + 0.3);
+    const on = this.bench();
+    if (!on) return;
+    const level = Math.min(0.6, 0.15 + strength * 0.03);
+    tone(on, { from: 140, to: 50, slide: 0.2, level, length: 0.25 });
   }
 
   private running() {
@@ -370,44 +363,16 @@ export class DriveSounds {
     return context;
   }
 
-  /** A burst of filtered noise into the output. */
-  private burst({
-    at = 0,
-    type = 'bandpass',
-    frequency,
-    to,
-    q = 1,
-    level,
-    attack = 0.005,
-    length,
-  }: {
-    at?: number;
-    type?: BiquadFilterType;
-    frequency: number;
-    /** A frequency the band slides to over the burst. */
-    to?: number;
-    q?: number;
-    level: number;
-    attack?: number;
-    length: number;
-  }) {
+  private bench(): Bench | null {
     const context = this.running();
     const noise = mixer().noise();
-    if (!context || !noise) return;
-    const start = context.currentTime + at;
-    const source = context.createBufferSource();
-    source.buffer = noise;
-    const filter = context.createBiquadFilter();
-    filter.type = type;
-    filter.Q.value = q;
-    filter.frequency.setValueAtTime(frequency, start);
-    if (to) filter.frequency.exponentialRampToValueAtTime(to, start + length);
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, level), start + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    source.connect(filter).connect(gain).connect(this.output!);
-    source.start(start, Math.random() * 0.5, length + 0.05);
+    return context && noise ? { context, output: this.output!, noise } : null;
+  }
+
+  /** A burst of filtered noise into the output. */
+  private burst(shape: Parameters<typeof burst>[1]) {
+    const on = this.bench();
+    if (on) burst(on, { attack: 0.005, ...shape });
   }
 
   /** The starter turning the engine over, a few chugs; returns how long it turns, in seconds. */
@@ -416,9 +381,9 @@ export class DriveSounds {
     const every = kind === 'racecar' || kind === 'supercar' ? 0.09 : 0.12;
     for (let index = 0; index < chugs; index++)
       this.burst({
-        at: index * every,
+        after: index * every,
         type: 'lowpass',
-        frequency: kind === 'motorcycle' ? 900 : 500,
+        from: kind === 'motorcycle' ? 900 : 500,
         q: 2,
         level: 0.5 * (0.7 + 0.3 * (index / chugs)),
         attack: 0.01,
@@ -429,14 +394,14 @@ export class DriveSounds {
 
   /** Steam let out: a breathy hiss. */
   private hiss(length: number, level: number) {
-    this.burst({ type: 'highpass', frequency: 2500, q: 0.7, level, attack: 0.05, length });
+    this.burst({ type: 'highpass', from: 2500, q: 0.7, level, attack: 0.05, length });
   }
 
   /** One puff of the steam engine: a soft chuff, louder working hard. */
   private puff(effort: number) {
     this.burst({
       type: 'bandpass',
-      frequency: 900,
+      from: 900,
       to: 500,
       q: 0.8,
       level: 0.25 + 0.35 * effort,
@@ -449,12 +414,12 @@ export class DriveSounds {
   private clack(speed: number) {
     const gap = Math.max(0.05, 0.16 - speed * 0.1);
     for (const at of [0, gap])
-      this.burst({ at, frequency: 1800, q: 3, level: 0.3, attack: 0.002, length: 0.035 });
+      this.burst({ after: at, from: 1800, q: 3, level: 0.3, attack: 0.002, length: 0.035 });
   }
 
   /** A freewheeling hub's tick. */
   private tick(speed: number) {
-    this.burst({ frequency: 5000, q: 4, level: 0.08 + 0.06 * speed, attack: 0.001, length: 0.012 });
+    this.burst({ from: 5000, q: 4, level: 0.08 + 0.06 * speed, attack: 0.001, length: 0.012 });
   }
 
   /** The train's whistle: two notes a third apart, breathy, swelling and falling away. */
@@ -475,7 +440,7 @@ export class DriveSounds {
       note.start(now);
       note.stop(now + 1.05);
     }
-    this.burst({ frequency: 2400, q: 2, level: 0.12, attack: 0.08, length: 1 });
+    this.burst({ from: 2400, q: 2, level: 0.12, attack: 0.08, length: 1 });
   }
 
   /** The bike's bell: a bright ding with an inharmonic ring, twice. */
