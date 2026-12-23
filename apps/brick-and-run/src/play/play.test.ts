@@ -3,6 +3,7 @@ import { MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
 import { Terrain } from '@brick-workshop/game/world/terrain.ts';
 import { parkVehicle } from '@brick-workshop/vehicles/vehicle';
 import { WalkWorld } from '@brick-workshop/walk/walk';
+import { BOATS } from '../world/boats.ts';
 import { random } from '@brick-workshop/game/world/noise.ts';
 import { brickamiColumn } from '../world/column.ts';
 import { HUB, START } from '../world/map.ts';
@@ -246,6 +247,58 @@ describe('pilots', () => {
     expect(along() - 5.2).toBeLessThan(STOP_LINE + 6);
     run(9);
     expect(along()).toBeLessThan(STOP_LINE);
+  });
+
+  it('keeps boats on the water when they are hit, and brings back one blown up', () => {
+    const terrain = new Terrain(SEED, BRICKAMI_SOURCE);
+    const half = FRAME / 2;
+    const walk = new WalkWorld([], FRAME, Infinity);
+    walk.setBoxes('sea', [
+      {
+        minX: 1200 - half,
+        maxX: 1420 - half,
+        minY: 0,
+        maxY: 3.6,
+        minZ: half - 1260,
+        maxZ: half - 1080,
+      },
+    ]);
+    walk.water = (x, z) =>
+      terrain.waterAt(Math.floor(x + half), Math.floor(half - z)) * 1.2 || null;
+    const mooring = BOATS[0]!;
+    const boat = parkVehicle('speedboat0', 'speedboat', mooring.x - half, half - mooring.z, 0);
+    const pilots = new Pilots({
+      vehicles: [boat],
+      frame: FRAME,
+      walk,
+      terrain,
+      events: { onBump: () => {} },
+      dice: random(5),
+    });
+    pilots.attach();
+    const run = (away: number, seconds: number) => {
+      const player = { x: boat.x + away, y: 3.6, z: boat.z, speed: 0, vehicle: null };
+      for (let t = 0; t < seconds; t += 1 / 30) {
+        pilots.watch(player);
+        boat.pilot!(boat, 1 / 30);
+      }
+    };
+    run(10, 0.1);
+    expect(boat.settled).toBe(true);
+    expect(boat.y).toBeCloseTo(3.6);
+    // Toward the quay, hard: it goes some way, and stays afloat.
+    const from = boat.x;
+    for (let blows = 0; blows < 6; blows++) {
+      pilots.strike(boat.id, boat, { x: 30, z: 0 });
+      run(10, 1.5);
+      expect(walk.water(boat.x, boat.z)).toBeCloseTo(3.6);
+      expect(boat.y).toBeCloseTo(3.6);
+    }
+    expect(boat.x).toBeGreaterThan(from + 4);
+    pilots.wreck(boat);
+    run(400, 9);
+    expect(boat.settled).toBe(true);
+    expect([boat.x, boat.z]).toEqual([mooring.x - half, half - mooring.z]);
   });
 
   it('stops traffic for something built across the road, and turns it round', () => {

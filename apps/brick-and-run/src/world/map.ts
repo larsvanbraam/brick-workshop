@@ -9,6 +9,7 @@
 
 import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
+import { BOATS, JETTIES } from './boats.ts';
 import { CASTLE_MIDDLE } from './castle.ts';
 import { DEALER, FANCY_CARS } from './dealer.ts';
 import { ESTATE } from './estate.ts';
@@ -440,6 +441,7 @@ export const START = { x: HUB.x + 117, z: HUB.z - 9 } as const;
 
 export const LANDMARKS: readonly Landmark[] = [
   { name: 'Snapped-On Marina', ...polar(20, 180), icon: '⚓' },
+  { name: 'Hull of a Deal (boats)', x: JETTIES[0].x + 10, z: JETTIES[0].z + 3, icon: '🚤' },
   { name: 'Brickell Heights', ...polar(330, 175), icon: '🏙️' },
   { name: 'Coral Gaps', ...polar(435, 130), icon: '🏠' },
   { name: 'Mount Brickmore', ...SUMMIT, icon: '🏔️' },
@@ -542,6 +544,7 @@ const PARKED: readonly VehicleSpawn[] = [
   { id: 'airplane2', kind: 'airplane', x: 1778, z: 125, heading: 'west' },
   { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'west' },
   ...FANCY_CARS,
+  ...BOATS,
 ];
 
 /** Traffic's colours. The yellow ones are Snappy Cabs, which take fares. */

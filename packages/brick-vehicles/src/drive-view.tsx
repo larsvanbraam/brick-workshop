@@ -12,6 +12,7 @@ import { LOOK_RATE, readGamepads } from '@brick-workshop/walk/walk-gamepad';
 import type { WalkCamera, WalkProbe } from '@brick-workshop/walk/walk-view';
 import { DriveSounds } from './drive-sounds';
 import { Smoke } from './smoke';
+import { Wake } from './wake';
 import { MODELS, dressed, modelParts } from './models';
 import { buildVehicle, poseVehicle } from './vehicle-model';
 import type { VehicleRig } from './vehicle-model';
@@ -21,6 +22,8 @@ import {
   distanceTo,
   exitPlace,
   isAtRest,
+  isAircraft,
+  isBoat,
   forwardOf,
   parkedBoxes,
   settleVehicle,
@@ -53,6 +56,9 @@ const PILOT_SOLID = 40;
 const LOOK_SPEED = 0.0022;
 /** After this long without looking round, the camera swings back behind the vehicle. */
 const LOOK_RETURN = 1.4;
+
+/** How boats bob: how high and how far over, and how near the camera, all in studs or radians. */
+const BOB = { height: 0.07, tilt: 0.014, seen: 140 } as const;
 
 /** Keys typed into a field are text, not driving. */
 function isTyping(target: EventTarget | null) {
@@ -270,13 +276,15 @@ export function Vehicles({
 
   const [smoke] = useState(() => new Smoke());
   useEffect(() => () => smoke.dispose(), [smoke]);
+  const [wake] = useState(() => new Wake());
+  useEffect(() => () => wake.dispose(), [wake]);
   const chimney = useMemo(() => new Vector3(), []);
 
   const target = useMemo(() => new Vector3(), []);
   const behind = useMemo(() => new Vector3(), []);
   const eye = useMemo(() => new Vector3(), []);
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     const live = state.current;
     const walker = probe.current?.walker;
     const look = probe.current?.look;
@@ -301,8 +309,7 @@ export function Vehicles({
         // Getting out: the vehicle is left to roll to a stop (or settle, in the air), and the
         // walker is set down beside it, flying if it was up in the air.
         current.driven = false;
-        const spec = VEHICLES[current.kind];
-        const airborne = !current.grounded && spec.handling !== 'ground';
+        const airborne = !current.grounded && isAircraft(current.kind);
         // A train stops dead where it stands, so none of its cars runs on through the walker.
         if (current.rail) {
           current.rail.train.speed = 0;
@@ -394,14 +401,14 @@ export function Vehicles({
         input.throttle = (pressed(KEYS.forward) ? 1 : 0) - (pressed(KEYS.back) ? 1 : 0);
         input.steer = (pressed(KEYS.right) ? 1 : 0) - (pressed(KEYS.left) ? 1 : 0);
         const rise = (pressed(KEYS.up) ? 1 : 0) - (pressed(KEYS.down) ? 1 : 0);
+        const air = isAircraft(current.kind);
         if (spec.handling === 'ground') input.brake = pressed(KEYS.up);
         else input.rise = rise;
         if (pad) {
           // The left stick steers and drives; on wheels the triggers drive too.
           if (!input.steer) input.steer = pad.strafe;
-          if (!input.throttle)
-            input.throttle = pad.forward || (spec.handling === 'ground' ? pad.rise : 0);
-          if (spec.handling !== 'ground' && !input.rise) input.rise = pad.rise;
+          if (!input.throttle) input.throttle = pad.forward || (air ? 0 : pad.rise);
+          if (air && !input.rise) input.rise = pad.rise;
           // LB, which runs on foot, is the handbrake.
           if (spec.handling === 'ground' && pad.run) input.brake = true;
           live.look.yaw -= pad.lookX ** 3 * LOOK_RATE.yaw * delta;
@@ -449,7 +456,7 @@ export function Vehicles({
       walker.z = current.z;
       walker.y = current.y;
       walker.velocityY = 0;
-      walker.flying = !current.grounded && spec.handling !== 'ground';
+      walker.flying = !current.grounded && isAircraft(current.kind);
       if (look) {
         look.yaw = current.yaw;
         look.pitch = -0.08;
@@ -466,7 +473,8 @@ export function Vehicles({
         if (rig) rig.root.visible = false;
         continue;
       }
-      edgesOf(rig).update(Math.hypot(vehicle.x - camera.position.x, vehicle.z - camera.position.z));
+      const far = Math.hypot(vehicle.x - camera.position.x, vehicle.z - camera.position.z);
+      edgesOf(rig).update(far);
       const last = live.shown.get(vehicle.id);
       const shown =
         last === undefined || !Number.isFinite(last) || Math.abs(vehicle.y - last) > 4
@@ -475,8 +483,19 @@ export function Vehicles({
       if (Math.abs(shown - vehicle.y) > 0.002) animating = true;
       live.shown.set(vehicle.id, shown);
       const firstPerson = vehicle.driven && live.view === 'first';
-      poseVehicle(rig, vehicle, shown, vehicle.driven && !firstPerson);
-      restOf(rig).pose(vehicle, shown);
+      const { draught = 0 } = VEHICLES[vehicle.kind];
+      // Afloat it is never quite still, as far off as anyone would notice.
+      const bobs = isBoat(vehicle.kind) && far < BOB.seen;
+      const time = clock.elapsedTime + vehicle.x * 0.13 + vehicle.z * 0.17;
+      const y = shown - draught + (bobs ? Math.sin(time * 1.7) * BOB.height : 0);
+      poseVehicle(rig, vehicle, y, vehicle.driven && !firstPerson);
+      if (bobs) {
+        rig.root.rotation.x += Math.sin(time * 1.3) * BOB.tilt;
+        rig.root.rotation.z += Math.sin(time * 1.1 + 1) * BOB.tilt;
+        animating = true;
+        wake.follow(vehicle, delta, camera.position);
+      }
+      restOf(rig).pose(vehicle, y);
     }
 
     // A steam locomotive's chimney puffs while it works, harder the faster it goes.
@@ -497,6 +516,7 @@ export function Vehicles({
       }
     }
     if (smoke.step(delta)) animating = true;
+    if (wake.step(delta)) animating = true;
 
     if (current) {
       const rig = rigs.get(current.id);
@@ -533,7 +553,7 @@ export function Vehicles({
         turn = Math.atan2(Math.sin(turn), Math.cos(turn));
         chase.yaw += turn * Math.min(1, delta * 4);
         const yaw = chase.yaw + lookAround.yaw;
-        const air = spec.handling !== 'ground';
+        const air = isAircraft(current.kind);
         const pitch = Math.max(
           -1.2,
           Math.min(
@@ -593,6 +613,7 @@ export function Vehicles({
   return (
     <>
       <primitive object={smoke.group} dispose={null} />
+      <primitive object={wake.mesh} dispose={null} />
       {drawn}
     </>
   );

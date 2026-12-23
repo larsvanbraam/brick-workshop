@@ -3,7 +3,7 @@ import { Vector3 } from 'three';
 import { validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
-import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
+import { VEHICLES, isBoat } from '@brick-workshop/vehicles/vehicle';
 import { Terrain } from '@brick-workshop/game/world/terrain.ts';
 import { findSpawn } from '@brick-workshop/game/world/generate.ts';
 import {
@@ -96,8 +96,11 @@ describe('Brickami', () => {
   it('starts on dry ground and parks vehicles clear of buildings', () => {
     const spawn = findSpawn(new Terrain(SEED, BRICKAMI_SOURCE));
     expect(brickamiColumn(SEED, Math.floor(spawn.x), Math.floor(spawn.z)).water).toBe(0);
-    const parked = VEHICLE_SPAWNS.filter((vehicle) => vehicle.x > 0 && !vehicle.rail);
+    const parked = VEHICLE_SPAWNS.filter(
+      (vehicle) => vehicle.x > 0 && !vehicle.rail && !isBoat(vehicle.kind),
+    );
     expect(VEHICLE_SPAWNS.length - parked.length).toBeGreaterThan(TRAFFIC_COUNT);
+    // Boats are parked on the water (see `boats.test.ts`).
     for (const { id, kind, x, z } of parked) {
       const ground = kind === 'tractor' ? ['field'] : ['road', 'pavement'];
       expect(ground, id).toContain(brickamiColumn(SEED, Math.floor(x), Math.floor(z)).biome);

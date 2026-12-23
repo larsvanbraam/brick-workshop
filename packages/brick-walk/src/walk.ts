@@ -110,6 +110,13 @@ export class WalkWorld {
    * terrain says grass, sand or shallow water. Null, or a null answer, is plastic.
    */
   surface: ((x: number, y: number, z: number) => Surface | null) | null = null;
+  /**
+   * How high the water's surface is at a spot (scene x and z), or null on dry land. Its pieces are as
+   * solid as any, so this is the only way a boat can tell the sea from a street.
+   */
+  water: ((x: number, z: number) => number | null) | null = null;
+  /** As `drift`, for boats, which drift leaves alone: what turns them back at the world's edge. */
+  current: ((x: number, z: number) => readonly [x: number, z: number] | null) | null = null;
   private readonly cells = new Map<string, number[]>();
   private readonly marks: number[] = [];
   private mark = 0;

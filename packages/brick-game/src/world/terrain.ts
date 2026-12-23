@@ -60,6 +60,8 @@ export interface Column {
   /** 0 cold to 1 hot, and 0 dry to 1 wet. */
   warmth: number;
   moisture: number;
+  /** A way through under the column's top, for a bridge's arches: layers `[from, to)`, over water. */
+  arch?: { from: number; to: number };
   /** A colour for the top that overrides the biome's own: road markings, crop rows. */
   paint?: number;
 }
@@ -187,6 +189,12 @@ export class Terrain {
   /** Where the walker begins: land is kept round it. */
   get start(): { x: number; z: number } {
     return this.source.start;
+  }
+
+  /** Brick layers up to the surface of the water at a stud, under an arch too, or 0 where it is dry. */
+  waterAt(x: number, z: number): number {
+    const { arch, height, water } = this.column(x, z);
+    return arch ? arch.from : water > height ? water : 0;
   }
 
   /** The region's volcano, if it has one. */

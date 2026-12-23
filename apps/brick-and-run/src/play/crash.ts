@@ -15,6 +15,8 @@ const MASS: Partial<Record<VehicleKind, number>> = {
   helicopter: 1.5,
   tractor: 3,
   airliner: 5,
+  speedboat: 1.3,
+  jetski: 0.4,
 };
 export const massOf = ({ kind }: Pick<Vehicle, 'kind'>) => MASS[kind] ?? 1;
 

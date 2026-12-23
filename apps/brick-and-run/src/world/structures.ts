@@ -16,6 +16,7 @@ import {
 import type { BlockPlan, Rooftop } from './buildings.ts';
 import { brickamiColumn, inland } from './column.ts';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
+import { JETTIES } from './boats.ts';
 import { CASTLE, CORNER, GATE, KEEP_AT, MOAT } from './castle.ts';
 import { drawnCoast, spot } from './coast.ts';
 import { DEALER, FLAG, SHOWROOM, SHOWROOM_AT, buildFlag, buildShowroom } from './dealer.ts';
@@ -924,6 +925,14 @@ function lamps(seed: number, lots: Lots) {
   }
 }
 
+/** Jetties to board a boat from. Nothing knocks these down: they are how one gets home. */
+function moorings(lots: Lots) {
+  JETTIES.forEach(({ x, z, length }, i) => {
+    const { color, build, ...size } = jetty(length);
+    lots.add(landmark(`mooring${i}`, { x, z }, size, color, build, { foot: SEA_LAYER * 3 }));
+  });
+}
+
 /** Towers along the bridges, a pair every other piece, with a light on top. */
 function bridgeTowers(lots: Lots) {
   let index = 0;
@@ -1317,6 +1326,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   backwoods(lots);
   castle(lots);
   estate(seed, lots);
+  moorings(lots);
   farm(seed, lots);
   // The metro's bridge: nothing else is built under it, or where it goes in.
   const bridge = railBridge((x, z) => {

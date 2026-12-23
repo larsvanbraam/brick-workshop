@@ -1,5 +1,6 @@
 import { fbm } from '@brick-workshop/game/world/noise.ts';
 import type { Biome, Column } from '@brick-workshop/game/world/terrain.ts';
+import { archUnder } from './arches.ts';
 import { drawnCoast } from './coast.ts';
 import {
   AIRPORT,
@@ -162,8 +163,9 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
   const near = nearestRoad(x, z);
   const off = near ? near.distance - ROAD_WIDTH / 2 : Infinity;
   const raw = inland(seed, x, z);
-  const coast = off < 4 ? Math.max(raw, 5) : raw;
-  // A bridge stands in the water: its own strip is kept, and the sea runs up to it.
+  // A bridge stands in the water: its own strip is kept, but for its arches, and the sea runs up to it.
+  const arch = near?.road.bridge && off < 4 && raw < -2 ? archUnder(near) : null;
+  const coast = off < (arch ? PAVEMENT : 4) ? Math.max(raw, 5) : raw;
   if (coast < 0) {
     const height = coast > -8 ? 2 : coast > -26 ? 1 : 0;
     return { height, water: SEA, biome: 'sea', ...climate };
@@ -279,6 +281,7 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
     water,
     biome,
     ...climate,
+    ...(arch ? { arch } : {}),
     ...(paint === undefined ? {} : { paint }),
   };
 }

@@ -8,6 +8,7 @@ import {
   gearRevs,
   tyreSlip,
 } from './drive-sound-model';
+import { isBoat } from './vehicle';
 import type { VehicleKind } from './vehicle';
 
 /** What the driven vehicle is doing this frame, for its sounds. */
@@ -165,7 +166,9 @@ export class DriveSounds {
       oscillators.push(tone);
       whine = { tone, gain: level };
     }
-    if (kind === 'airplane' || kind === 'airliner' || fast) {
+    const boat = isBoat(kind);
+    if (kind === 'airplane' || kind === 'airliner' || fast || boat) {
+      // The air going by, or the water along a hull.
       const band = context.createBiquadFilter();
       band.type = 'bandpass';
       band.frequency.value = 800;
@@ -288,8 +291,11 @@ export class DriveSounds {
       at(engine.whine.gain.gain, 0.025 * state.revs, 0.3);
     }
     if (engine.wind) {
-      const rush =
-        kind === 'airplane' || kind === 'airliner' ? speed * speed * 0.35 : speed ** 3 * 0.12;
+      const rush = isBoat(kind)
+        ? speed * 0.3
+        : kind === 'airplane' || kind === 'airliner'
+          ? speed * speed * 0.35
+          : speed ** 3 * 0.12;
       at(engine.wind.gain.gain, rush, 0.2);
       at(engine.wind.band.frequency, 500 + 1200 * speed, 0.2);
     }
@@ -509,4 +515,7 @@ const TONES: Record<VehicleKind, { idle: number; top: number; bright: number; vo
   train: { idle: 36, top: 70, bright: 300, volume: 0.1 },
   // An electric hum that climbs with speed.
   metro: { idle: 70, top: 260, bright: 700, volume: 0.09 },
+  // An outboard's burble, and a jet ski's angry whine.
+  speedboat: { idle: 38, top: 150, bright: 800, volume: 0.22 },
+  jetski: { idle: 66, top: 250, bright: 1300, volume: 0.17 },
 };

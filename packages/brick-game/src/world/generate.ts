@@ -7,7 +7,7 @@ import {
 import type { Assembly, Brick } from '@brick-workshop/engine';
 import { CHUNK, chunkKey } from '../chunks.ts';
 import { carveChunk } from './caves.ts';
-import { cellColor, waterColor } from './palette.ts';
+import { COLOR, cellColor, waterColor } from './palette.ts';
 import { plantChunk } from './plants.ts';
 import type { Plant } from './plants.ts';
 import { LAND_BIOMES, MAX_LAYERS, REGION, Terrain, WATER_LAYERS } from './terrain.ts';
@@ -56,13 +56,19 @@ function depthOf(terrain: Terrain, x0: number, z0: number) {
   let [low, high] = [Infinity, 1];
   for (let z = z0 - MARGIN; z < z0 + CHUNK + MARGIN; z++)
     for (let x = x0 - MARGIN; x < x0 + CHUNK + MARGIN; x++) {
-      const { height, water } = terrain.column(x, z);
-      low = Math.min(low, height);
+      const { height, water, arch } = terrain.column(x, z);
+      low = Math.min(low, arch ? 0 : height);
       high = Math.max(high, height, water);
     }
   const base = Math.max(0, low - CRUST);
   return { base, layers: high - base };
 }
+
+/**
+ * What an arch is built over, since a brick is only laid on something: a colour no ground with an arch
+ * in it has.
+ */
+const SCAFFOLD = COLOR.lava;
 
 /**
  * One chunk of the world, built on its own yet joining its neighbours: the ground of its columns
@@ -94,15 +100,27 @@ export function generateChunk(
   const carving = carveChunk(terrain, x0, z0, CHUNK);
   const { base, layers } = depthOf(terrain, x0, z0);
   const cells: (number | null)[] = new Array(CHUNK * CHUNK * layers).fill(null);
+  let arched = false;
   for (let lz = 0; lz < CHUNK; lz++)
     for (let lx = 0; lx < CHUNK; lx++) {
       const x = x0 + lx;
       const z = z0 + lz;
-      const { height, water } = terrain.column(x, z);
+      const { height, water, arch } = terrain.column(x, z);
       const hollow = carving.hollows.get(`${x},${z}`);
       const tint = carving.tints.get(`${x},${z}`) ?? { x, z };
       for (let layer = base; layer < height; layer++) {
         if (hollow && layer >= hollow.from && layer < hollow.to) continue;
+        if (arch && layer < arch.to) {
+          // Sea bed, the water over it, and scaffolding up to the arch: gone once it is built.
+          cells[((layer - base) * CHUNK + lz) * CHUNK + lx] =
+            layer >= arch.from
+              ? SCAFFOLD
+              : layer < arch.from - 2
+                ? COLOR.seabed
+                : waterColor(seed, x, z, 2);
+          arched = true;
+          continue;
+        }
         cells[((layer - base) * CHUNK + lz) * CHUNK + lx] = cellColor(
           terrain,
           tint.x,
@@ -121,7 +139,10 @@ export function generateChunk(
     { name: `Chunk ${key}`, width: CHUNK, depth: CHUNK, layers, cells },
     { buildArea: CHUNK, details: false },
   );
-  const ground = tag(moved(fill.assembly.bricks, x0 - fill.origin.x, z0 - fill.origin.z, base * 3));
+  const laid = arched
+    ? fill.assembly.bricks.filter((brick) => brick.color !== SCAFFOLD)
+    : fill.assembly.bricks;
+  const ground = tag(moved(laid, x0 - fill.origin.x, z0 - fill.origin.z, base * 3));
   const groundIds = new Set(ground.map((brick) => brick.id));
 
   // The neighbours' ground round the edge, as plain stacks: only their height matters here.

@@ -1,5 +1,6 @@
 import { metroCars } from './metro-model';
 import { airlinerPlacements } from './airliner-model';
+import { jetskiPlacements, speedboatPlacements } from './boat-model';
 import { supercarPlacements } from './supercar-model';
 import { steamTrainCars } from './train-model';
 import type { Vehicle, VehicleKind } from './vehicle';
@@ -519,6 +520,31 @@ function metroModel(): VehicleModel {
   return metro;
 }
 
+/** The speedboat: a windscreen, a wheel and a seat in a hull of plates. Built on first use. */
+let speedboat: VehicleModel | null = null;
+const speedboatModel = (): VehicleModel =>
+  (speedboat ??= {
+    kind: 'speedboat',
+    body: [
+      ...speedboatPlacements(BLUE),
+      piece('3823', TRANS_LIGHT_BLUE, [0, -64, -20]),
+      piece('3829c01', DARK_GREY, [0, -24, 6]),
+      piece('4079', WHITE, [0, -24, 46]),
+    ],
+    moving: [],
+    rider: { seat: [0, -74, 48], lean: 0, legs: -Math.PI / 2, arms: -1.1 },
+  });
+
+/** The jet ski, steered by its handlebars. */
+let jetski: VehicleModel | null = null;
+const jetskiModel = (): VehicleModel =>
+  (jetski ??= {
+    kind: 'jetski',
+    body: jetskiPlacements(ORANGE),
+    moving: [{ pivot: [0, -47, -26], parts: [piece('30031', DARK_GREY, [0, 0, 0])], steer: 0.4 }],
+    rider: { seat: [0, -76, 14], lean: 0.38, legs: -1.5, arms: -1.15 },
+  });
+
 export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze({
   bike: BIKE,
   motorcycle: MOTORCYCLE,
@@ -539,6 +565,12 @@ export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze
   get train() {
     return trainModel();
   },
+  get speedboat() {
+    return speedboatModel();
+  },
+  get jetski() {
+    return jetskiModel();
+  },
 });
 
 /** The bodywork colour of each model that a coat of paint replaces. */
@@ -550,6 +582,8 @@ const BODYWORK: Partial<Record<VehicleKind, number>> = {
   tractor: RED,
   airliner: RED,
   bike: GREEN,
+  speedboat: BLUE,
+  jetski: ORANGE,
 };
 
 /** A patrol car's two lights, either end of the windscreen's top. */

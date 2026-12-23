@@ -22,10 +22,12 @@ export type VehicleKind =
   | 'airplane'
   | 'airliner'
   | 'train'
-  | 'metro';
+  | 'metro'
+  | 'speedboat'
+  | 'jetski';
 
-/** How a vehicle moves: on its wheels, hovering, flying on its wings, or along rails. */
-export type Handling = 'ground' | 'helicopter' | 'airplane' | 'rail';
+/** How a vehicle moves: on its wheels, hovering, flying on its wings, along rails, or afloat. */
+export type Handling = 'ground' | 'helicopter' | 'airplane' | 'rail' | 'boat';
 
 export interface VehicleSpec {
   kind: VehicleKind;
@@ -64,6 +66,8 @@ export interface VehicleSpec {
   /** Airplanes: the speed it lifts off at, and below which it can no longer stay up. */
   takeoffSpeed?: number;
   stallSpeed?: number;
+  /** Boats: how deep the hull sits in the water, in studs. Heights are over the water, not the keel. */
+  draught?: number;
 }
 
 const BRICK = 1.2;
@@ -312,9 +316,64 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = Object.freez
     lean: 0,
     follow: 30,
   },
+  // Quick, wide in its turns and slow to stop: there are no brakes on water, only reverse.
+  speedboat: {
+    kind: 'speedboat',
+    name: 'speedboat',
+    handling: 'boat',
+    length: 14,
+    width: 6,
+    height: 4.3,
+    deck: 1.6,
+    wheelbase: 8,
+    track: 4,
+    step: 0,
+    maxSpeed: 17,
+    reverseSpeed: 4,
+    acceleration: 7,
+    braking: 11,
+    drag: 4,
+    turnRate: 1.35,
+    turnSpeed: 5,
+    lean: 0.24,
+    follow: 19,
+    draught: 0.4,
+  },
+  // Turns on a tile.
+  jetski: {
+    kind: 'jetski',
+    name: 'jet ski',
+    handling: 'boat',
+    length: 8,
+    width: 3.6,
+    height: 4.1,
+    deck: 1.1,
+    wheelbase: 5,
+    track: 0,
+    step: 0,
+    maxSpeed: 16,
+    reverseSpeed: 4,
+    acceleration: 10,
+    braking: 14,
+    drag: 5,
+    turnRate: 2.1,
+    turnSpeed: 4,
+    lean: 0.4,
+    follow: 13,
+    draught: 0.4,
+  },
 });
 
-/** A vehicle in the world. Positions are in scene units, with y at the bottom of its wheels. */
+/** Whether a kind takes to the air: what gets out of one in flight falls, or flies. */
+export const isAircraft = (kind: VehicleKind) =>
+  VEHICLES[kind].handling === 'helicopter' || VEHICLES[kind].handling === 'airplane';
+/** Whether a kind goes on the water, and nowhere else. */
+export const isBoat = (kind: VehicleKind) => VEHICLES[kind].handling === 'boat';
+
+/**
+ * A vehicle in the world. Positions are in scene units, with y at the bottom of its wheels, or for a
+ * boat at the water's surface.
+ */
 export interface Vehicle {
   id: string;
   kind: VehicleKind;
@@ -329,7 +388,7 @@ export interface Vehicle {
   roll: number;
   /** Signed speed along the heading, studs a second. */
   speed: number;
-  /** A helicopter's drift, which is free of its heading. */
+  /** A helicopter's or a boat's drift, which is free of its heading. */
   velocityX: number;
   velocityZ: number;
   velocityY: number;
@@ -347,7 +406,7 @@ export interface Vehicle {
   rail?: { path: RailPath; spec: RailSpec; train: RailTrain };
   /** An LDraw colour for the bodywork, in place of the model's own. */
   paint?: number;
-  /** How much quicker than its kind it is, on wheels: top speed, acceleration and brakes. */
+  /** How much quicker than its kind it is, on wheels or water: top speed, acceleration and brakes. */
   pace?: number;
   /** Not kept in a save game, unless the player is in it: passing traffic. */
   transient?: boolean;
@@ -396,7 +455,7 @@ const paced = new Map<string, VehicleSpec>();
 /** A vehicle's own spec: its kind's, quicker if it has a `pace`. */
 export function specOf({ kind, pace = 1 }: Pick<Vehicle, 'kind' | 'pace'>): VehicleSpec {
   const spec = VEHICLES[kind];
-  if (pace === 1 || spec.handling !== 'ground') return spec;
+  if (pace === 1 || (spec.handling !== 'ground' && spec.handling !== 'boat')) return spec;
   const key = `${kind}:${pace}`;
   let own = paced.get(key);
   if (!own) {
@@ -674,6 +733,13 @@ export function settleVehicle(world: WalkWorld, vehicle: Vehicle) {
   }
   if (!hasGround(world, vehicle.x, vehicle.z)) return false;
   const spec = VEHICLES[vehicle.kind];
+  const water = spec.handling === 'boat' ? waterAt(world, vehicle.x, vehicle.z) : null;
+  if (water !== null) {
+    Object.assign(vehicle, { y: water, velocityX: 0, velocityZ: 0, velocityY: 0 });
+    vehicle.grounded = true;
+    vehicle.settled = true;
+    return true;
+  }
   const saved = Number.isFinite(vehicle.y);
   let y = saved ? vehicle.y : world.ceiling;
   // Rests on the highest ground under its wheels, then climbs out of anything still in the way;
@@ -1124,6 +1190,157 @@ function stepAirplane(
   return stopped.x || stopped.z;
 }
 
+/** The height of the water at a point of the scene, or null on dry land. */
+export const waterAt = (world: WalkWorld, x: number, z: number) => world.water?.(x, z) ?? null;
+
+/** Lower than this over the water a hull slides over it: ripples and weeds, not quays. */
+const FREEBOARD = 0.15;
+/** How fast the sideways part of a boat's way dies: the lower, the more it slides through turns. */
+const KEEL = 2.4;
+/** How hard sand stops a hull that runs onto it, and how fast one left dry can be worked off it. */
+const SAND = 45;
+const CRAWL = 3;
+
+/** What stands over the water where a boat would be, but for the pieces in `ignore`. */
+const hullHits = (
+  world: WalkWorld,
+  spec: VehicleSpec,
+  vehicle: Vehicle,
+  x: number,
+  z: number,
+  yaw: number,
+  ignore: ReadonlySet<WalkBox> = NONE,
+) => bodyHits(world, spec, x, z, yaw, vehicle.y + FREEBOARD, ignore);
+
+/** Whether a boat has room to float at a spot: water under its middle, and nothing in its way. */
+export function floatsAt(world: WalkWorld, vehicle: Vehicle, x: number, z: number) {
+  const spec = VEHICLES[vehicle.kind];
+  return waterAt(world, x, z) !== null && !hullHits(world, spec, vehicle, x, z, vehicle.yaw).size;
+}
+
+/**
+ * Moves a boat, sliding along whatever is in the way. What stands over the water stops it; a beach,
+ * which does not, lets its bow run up as far as its middle. What it is stuck in already lets it out.
+ */
+function sail(world: WalkWorld, spec: VehicleSpec, vehicle: Vehicle, dx: number, dz: number) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / SUBSTEP));
+  const [mx, mz] = [dx / steps, dz / steps];
+  let hit = false;
+  for (let i = 0; i < steps; i++) {
+    const afloat = waterAt(world, vehicle.x, vehicle.z) !== null;
+    let stuck: ReadonlySet<WalkBox> = NONE;
+    let walled = false;
+    const go = () => {
+      for (const [sx, sz] of [
+        [mx, mz],
+        [mx, 0],
+        [0, mz],
+      ] as const) {
+        if (!sx && !sz) continue;
+        const [x, z] = [vehicle.x + sx, vehicle.z + sz];
+        if (afloat && waterAt(world, x, z) === null) continue;
+        if (hullHits(world, spec, vehicle, x, z, vehicle.yaw, stuck).size) {
+          walled = true;
+          continue;
+        }
+        vehicle.x = x;
+        vehicle.z = z;
+        return true;
+      }
+      return false;
+    };
+    let moved = go();
+    if (!moved && walled) {
+      stuck = hullHits(world, spec, vehicle, vehicle.x, vehicle.z, vehicle.yaw);
+      moved = stuck.size > 0 && go();
+    }
+    hit ||= walled;
+    if (!moved) break;
+  }
+  return hit;
+}
+
+/** Turns a boat, edging away from a quay its stern would swing into. */
+function swing(world: WalkWorld, spec: VehicleSpec, vehicle: Vehicle, yaw: number) {
+  const stuck = hullHits(world, spec, vehicle, vehicle.x, vehicle.z, vehicle.yaw);
+  for (const [dx, dz] of [
+    [0, 0],
+    [0.3, 0],
+    [-0.3, 0],
+    [0, 0.3],
+    [0, -0.3],
+  ] as const) {
+    const [x, z] = [vehicle.x + dx, vehicle.z + dz];
+    if (dx || dz ? waterAt(world, x, z) === null : false) continue;
+    if (hullHits(world, spec, vehicle, x, z, yaw, stuck).size) continue;
+    Object.assign(vehicle, { x, z, yaw });
+    return;
+  }
+}
+
+/**
+ * A boat: it floats at the water's height, slides a little through its turns, rides up on its stern
+ * with the throttle open and leans into the bend. Dry land it cannot cross at all.
+ */
+function stepBoat(
+  world: WalkWorld,
+  spec: VehicleSpec,
+  vehicle: Vehicle,
+  input: DriveInput,
+  dt: number,
+) {
+  vehicle.grounded = true;
+  vehicle.velocityY = 0;
+  vehicle.speed = accelerate(spec, vehicle, input, dt);
+  vehicle.steer = ease(vehicle.steer, input.steer, 5, dt);
+  const yaw = vehicle.yaw + turning(spec, vehicle) * dt;
+  if (Math.abs(yaw - vehicle.yaw) > 1e-6) swing(world, spec, vehicle, yaw);
+  const forward = forwardOf(vehicle.yaw);
+
+  // Sand under the end that leads takes the way off it, and lifts it; the other way is always open.
+  const way = Math.sign(vehicle.speed);
+  const lead = way * (spec.length / 2 - 1);
+  const aground =
+    way !== 0 &&
+    waterAt(world, vehicle.x + forward.x * lead, vehicle.z + forward.z * lead) === null;
+  if (aground) vehicle.speed = approach(vehicle.speed, 0, SAND * dt);
+  const level = waterAt(world, vehicle.x, vehicle.z);
+  if (level === null) vehicle.speed = clamp(vehicle.speed, -CRAWL, CRAWL);
+  else vehicle.y = level;
+
+  // The way it carries sideways after a turn wears off; what is left drifts it wide.
+  const across =
+    (vehicle.velocityX * forward.z - vehicle.velocityZ * forward.x) * Math.exp(-KEEL * dt);
+  const side = aground || Math.abs(across) < 0.05 ? 0 : across;
+  vehicle.velocityX = forward.x * vehicle.speed + forward.z * side;
+  vehicle.velocityZ = forward.z * vehicle.speed - forward.x * side;
+  const [x, z] = [vehicle.x, vehicle.z];
+  const blocked = sail(world, spec, vehicle, vehicle.velocityX * dt, vehicle.velocityZ * dt);
+  let hit = false;
+  if (blocked && dt > 0) {
+    // What is left of its way is what went along the wall. Head on it bounces off.
+    const [vx, vz] = [(vehicle.x - x) / dt, (vehicle.z - z) / dt];
+    const kept = vx * forward.x + vz * forward.z;
+    const lost = Math.hypot(vehicle.velocityX - vx, vehicle.velocityZ - vz);
+    hit = lost > 2.5;
+    if (Math.abs(kept) < Math.abs(vehicle.speed) * 0.4)
+      vehicle.speed = hit ? -vehicle.speed * 0.25 : 0;
+    else vehicle.speed = ease(vehicle.speed, kept, 6, dt);
+    vehicle.velocityX = vx;
+    vehicle.velocityZ = vz;
+  }
+
+  const fast = clamp(vehicle.speed / spec.maxSpeed, -0.3, 1);
+  // Up on its stern as it gathers way, and flatter again once it planes.
+  const climb = 0.13 * Math.sin(Math.PI * Math.min(1, fast * 1.15) * 0.75);
+  const push = vehicle.driven && !aground ? Math.max(0, input.throttle) * 0.04 : 0;
+  vehicle.pitch = ease(vehicle.pitch, climb + push + (aground ? way * 0.06 : 0), 3, dt);
+  vehicle.roll = ease(vehicle.roll, -vehicle.steer * spec.lean * Math.max(0, fast), 4, dt);
+  const current = world.current?.(vehicle.x, vehicle.z);
+  if (current) sail(world, spec, vehicle, current[0] * dt, current[1] * dt);
+  return hit;
+}
+
 /**
  * Advances a vehicle by `delta` seconds of input, gravity and collisions. Returns whether it hit
  * something, for a bump.
@@ -1145,7 +1362,12 @@ export function stepVehicle(world: WalkWorld, vehicle: Vehicle, input: DriveInpu
   let hit: boolean;
   if (spec.handling === 'helicopter') hit = stepHelicopter(world, spec, vehicle, given, dt);
   else if (spec.handling === 'airplane') hit = stepAirplane(world, spec, vehicle, given, dt);
-  else {
+  else if (spec.handling === 'boat') {
+    hit = stepBoat(world, spec, vehicle, given, dt);
+    vehicle.engine = approach(vehicle.engine, vehicle.driven ? 1 : 0, dt / 0.6);
+    // What hands a swimmer back to the shore leaves a boat alone.
+    return hit;
+  } else {
     hit = stepGround(world, spec, vehicle, given, dt);
     vehicle.engine = approach(vehicle.engine, vehicle.driven ? 1 : 0, dt / 0.6);
   }
@@ -1202,11 +1424,19 @@ const WHEEL_RADIUS: Readonly<Record<VehicleKind, number>> = {
   airliner: 1.2,
   train: 1.2,
   metro: 1.2,
+  speedboat: 1,
+  jetski: 1,
 };
 
 /** Whether a vehicle is standing still on the ground, so getting out leaves it where it is. */
 export function isAtRest(vehicle: Vehicle) {
-  return vehicle.grounded && Math.abs(vehicle.speed) < 0.2 && Math.abs(vehicle.velocityY) < 0.2;
+  const drifts = isBoat(vehicle.kind) && Math.hypot(vehicle.velocityX, vehicle.velocityZ) > 0.2;
+  return (
+    vehicle.grounded &&
+    !drifts &&
+    Math.abs(vehicle.speed) < 0.2 &&
+    Math.abs(vehicle.velocityY) < 0.2
+  );
 }
 
 /**
@@ -1320,12 +1550,43 @@ export function exitSpots(vehicle: Vehicle): { x: number; z: number }[] {
   return spots.map(([right, forward]) => local(vehicle.x, vehicle.z, vehicle.yaw, right, forward));
 }
 
+/** How far from a boat's side a quay is still in reach of whoever gets out, and how high over the water. */
+const ASHORE = { reach: 3.5, rise: 2.6 } as const;
+
+/** The nearest dry spot beside a boat to step out onto: a quay, a jetty or a beach. Null at sea. */
+function ashore(world: WalkWorld, vehicle: Vehicle) {
+  const { length, width } = VEHICLES[vehicle.kind];
+  const { x, y, z, yaw } = vehicle;
+  let best: { x: number; y: number; z: number; far: number } | null = null;
+  for (let out = 1; out <= ASHORE.reach; out += 0.5) {
+    const side = width / 2 + out;
+    const end = length / 2 + out;
+    const spots: (readonly [number, number])[] = [];
+    for (const along of [0, 2, -2, 4, -4])
+      if (Math.abs(along) < length / 2) spots.push([-side, along], [side, along]);
+    spots.push([0, end], [0, -end]);
+    for (const [right, ahead] of spots) {
+      const at = local(x, z, yaw, right, ahead);
+      const height = world.standingHeight(at.x, at.z, y);
+      if (height - y > ASHORE.rise) continue;
+      // Over the water it is dry only with something to stand on.
+      if (height - y < 0.3 && waterAt(world, at.x, at.z) !== null) continue;
+      const far = out + Math.abs(ahead) * 0.01;
+      if (!best || far < best.far) best = { ...at, y: height, far };
+    }
+    if (best) break;
+  }
+  return best;
+}
+
 /**
  * Where the minifigure stands once it has got out: a spot beside the vehicle where it fits, at the
  * height it stands there, or the vehicle's own middle when nothing fits. A train allows a platform's
  * step, and of its two sides takes the higher, which is the platform's.
  */
 export function exitPlace(world: WalkWorld, vehicle: Vehicle, airborne: boolean) {
+  const dry = isBoat(vehicle.kind) ? ashore(world, vehicle) : null;
+  if (dry) return { x: dry.x, y: dry.y, z: dry.z, found: true };
   const reach = vehicle.rail ? 5 : 1.4;
   const heightAt = (x: number, z: number) =>
     airborne ? vehicle.y : world.standingHeight(x, z, vehicle.y);

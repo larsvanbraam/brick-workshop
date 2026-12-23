@@ -11,7 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { getPart } from '@brick-workshop/engine';
+import { PLATE_HEIGHT, getPart } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { Loader } from '@brick-workshop/render/loader';
 import { FullscreenButton, useFullscreen } from '@brick-workshop/render/fullscreen';
@@ -20,7 +20,7 @@ import { useLDrawLibrary } from '@brick-workshop/render/ldraw';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import type { WalkCamera, WalkProbe } from '@brick-workshop/walk/walk-view';
 import { WalkWorld } from '@brick-workshop/walk/walk';
-import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
+import { VEHICLES, isAircraft, isBoat } from '@brick-workshop/vehicles/vehicle';
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { AmbientMusic } from '@brick-workshop/audio/music';
 import { Voices, voiceFor } from '@brick-workshop/audio/voice';
@@ -297,6 +297,8 @@ function Game({
     const half = FRAME / 2;
     walk.surface = (x, y, z) =>
       surfaceAt(terrain.column(Math.floor(x + half), Math.floor(half - z)), y);
+    walk.water = (x, z) =>
+      terrain.waterAt(Math.floor(x + half), Math.floor(half - z)) * 3 * PLATE_HEIGHT || null;
     return { index: new WorldIndex([]), walk };
   });
   const [edits, setEdits] = useState<Edit[]>(() => loadEdits(seed));
@@ -1054,7 +1056,7 @@ function Game({
     const current = vehicles.find((vehicle) => vehicle.id === drivingRef.current);
     if (current) {
       current.driven = false;
-      onDrive(null, !current.grounded && VEHICLES[current.kind].handling !== 'ground');
+      onDrive(null, !current.grounded && isAircraft(current.kind));
     }
     returnVehicles(vehicles, game().vehicles, FRAME);
     say('The vehicles are back in their spots');
@@ -1713,7 +1715,7 @@ function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
             <kbd>LT</kbd> go, brake
           </span>
         )}
-        {!air && (
+        {!air && !isBoat(kind) && (
           <span>
             <kbd>LB</kbd> handbrake
           </span>
@@ -1732,7 +1734,8 @@ function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
     <div className="vehicle-hint driving">
       <span>
         <kbd>W</kbd>
-        <kbd>S</kbd> {plane ? 'faster, slower' : air ? 'forward, back' : 'go, brake'}
+        <kbd>S</kbd>{' '}
+        {plane ? 'faster, slower' : air ? 'forward, back' : isBoat(kind) ? 'go, back' : 'go, brake'}
       </span>
       <span>
         <kbd>A</kbd>
@@ -1744,9 +1747,11 @@ function DriveHint({ kind, pad }: { kind: VehicleKind; pad: boolean }) {
           <kbd>Shift</kbd> {plane ? 'climb, dive' : 'up, down'}
         </span>
       ) : (
-        <span>
-          <kbd>Space</kbd> handbrake
-        </span>
+        !isBoat(kind) && (
+          <span>
+            <kbd>Space</kbd> handbrake
+          </span>
+        )
       )}
       {kind !== 'bike' && (
         <span>

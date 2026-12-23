@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { PARTS, validateAssembly } from '@brick-workshop/engine';
 import { MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
 import { VEHICLE_PARTS } from '@brick-workshop/render/vehicle-parts';
+import { buildJetski, buildSpeedboat } from './boat-model';
 import { MODELS, modelParts } from './models';
 import { buildSupercar } from './supercar-model';
 import { VEHICLES } from './vehicle';
@@ -10,6 +11,16 @@ describe('vehicle models', () => {
   it('has a supercar that would hold together, wheels and seat aside', () => {
     const bricks = buildSupercar(4).map((piece, index) => ({ ...piece, id: `car${index}` }));
     expect(validateAssembly({ name: 'supercar', bricks, buildArea: 16 })).toEqual([]);
+  });
+
+  it('has boats that would hold together, screen, wheel and seat aside', () => {
+    for (const [name, pieces] of Object.entries({
+      speedboat: buildSpeedboat(1),
+      jetski: buildJetski(25),
+    })) {
+      const bricks = pieces.map((piece, index) => ({ ...piece, id: `${name}${index}` }));
+      expect(validateAssembly({ name, bricks, buildArea: 16 }), name).toEqual([]);
+    }
   });
 
   it('has a model for every vehicle', () => {

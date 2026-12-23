@@ -2,10 +2,12 @@ import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import {
   IDLE,
   VEHICLES,
+  floatsAt,
   forwardOf,
   groundAt,
   hasGround,
   isAtRest,
+  isBoat,
   settleVehicle,
   stepVehicle,
 } from '@brick-workshop/vehicles/vehicle';
@@ -683,6 +685,8 @@ export class Pilots {
 
   /** Whether a car could move over by this much: level ground at its middle and both its ends. */
   private open(vehicle: Vehicle, dx: number, dz: number) {
+    // A boat goes wherever there is water to float it.
+    if (isBoat(vehicle.kind)) return floatsAt(this.walk, vehicle, vehicle.x + dx, vehicle.z + dz);
     const ahead = forwardOf(vehicle.yaw);
     const end = VEHICLES[vehicle.kind].length / 2;
     return [-end, 0, end].every((along) => {
@@ -700,7 +704,7 @@ export class Pilots {
     if (this.open(vehicle, dx, dz)) {
       vehicle.x += dx;
       vehicle.z += dz;
-      vehicle.y = this.heightAt(vehicle.x, vehicle.z, vehicle.y);
+      if (!isBoat(vehicle.kind)) vehicle.y = this.heightAt(vehicle.x, vehicle.z, vehicle.y);
       vehicle.yaw += state.spin * delta;
     } else {
       // Off the wall, with most of it gone.

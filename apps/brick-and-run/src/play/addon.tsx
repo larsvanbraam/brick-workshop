@@ -5,7 +5,7 @@ import { PLATE_HEIGHT, getWorldBounds } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { voiceFor } from '@brick-workshop/audio/voice';
 import type { Hazard, WandererSpec } from '@brick-workshop/npc/wanderers';
-import { VEHICLES, distanceTo, forwardOf } from '@brick-workshop/vehicles/vehicle';
+import { VEHICLES, distanceTo, forwardOf, isBoat } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { Key, useUsingPad } from '@brick-workshop/game/input-hint.tsx';
 import { CLASSIC_OUTFIT } from '@brick-workshop/walk/minifig';
@@ -14,6 +14,7 @@ import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
 import type { Addon, AddonHost, PeopleContext } from '@brick-workshop/game/extension.ts';
 import type { MapPin } from '@brick-workshop/game/Minimap.tsx';
 import { wanderRules } from '@brick-workshop/game/npcs.ts';
+import { seaCurrent } from '../world/boats.ts';
 import { brickamiColumn, inland } from '../world/column.ts';
 import {
   CITY_LAYER,
@@ -310,9 +311,22 @@ export function useRunAddon(host: AddonHost): Addon {
   }, [vehicles, conductor, walk]);
 
   // Minifigures sink. A few studs out the sea politely hands them back, harder the further they go.
+  // Not off a jetty, though, nor back by a jump from one. Boats go where they like, within reason.
   useEffect(() => {
+    let dry = false;
+    walk.current = (x, z) => {
+      const push = seaCurrent(x + frame / 2, frame / 2 - z);
+      return push && [push[0], -push[1]];
+    };
     walk.drift = (x, z) => {
       const [wx, wz] = [x + frame / 2, frame / 2 - z];
+      const walker = probe.current?.walker;
+      if (walker?.x === x && walker.z === z && !vehicles.some(({ driven }) => driven)) {
+        if (walker.grounded) dry = walker.y > (walk.water?.(x, z) ?? -1) + 0.4;
+        // Nor while they hold on to a boat, to climb back in.
+        if (dry || vehicles.some((each) => isBoat(each.kind) && distanceTo(each, x, z) < 2.5))
+          return null;
+      }
       const out = -inland(seed, wx, wz) - 5;
       if (out <= 0 || brickamiColumn(seed, Math.floor(wx), Math.floor(wz)).biome !== 'sea')
         return null;
@@ -328,9 +342,9 @@ export function useRunAddon(host: AddonHost): Addon {
       return [(tx / length) * speed, (-tz / length) * speed];
     };
     return () => {
-      walk.drift = null;
+      walk.drift = walk.current = null;
     };
-  }, [walk, seed, frame]);
+  }, [walk, seed, frame, probe, vehicles]);
 
   const earn = useCallback((amount: number) => {
     live.current.studs = Math.max(0, live.current.studs + amount);

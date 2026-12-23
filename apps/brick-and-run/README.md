@@ -32,6 +32,10 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
   with. The gates are open. The cows do not seem to have noticed.
 - **Fly.** The helicopter by the marina, a little plane at the airport or on Snap Field's runway in the northern
   woods, or one of three airliners at the airport. An airliner needs most of the runway, and buildings do not get out of the way.
+- **Boats.** A speedboat and a jet ski lie at the jetty straight ahead of where you start, and more at Bricksby's
+  jetty, along the bay, off Stud Beach and on Loch Click (`src/world/boats.ts`, which also has the course of a
+  regatta). They stop at quays, run up beaches and always back off again. The bridges have arches to sail through
+  (`src/world/arches.ts`), and far out at sea a current turns you back.
 - **Weapons** lie about the city: fifteen, from your own fists to The Great Separator. The better it is,
   the fewer there are and the further out of the way. A click or `G` uses one, `Q` or the wheel changes.
   Dynamite and rockets go off like a car does.

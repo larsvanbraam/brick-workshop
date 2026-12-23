@@ -31,6 +31,8 @@ const LAMPS: Partial<Record<VehicleKind, { side: number; height: number }>> = {
   motorcycle: { side: 0, height: 2.7 },
   tractor: { side: 0.5, height: 3.4 },
   metro: { side: 1.5, height: 4.7 },
+  speedboat: { side: 0.5, height: 1.9 },
+  jetski: { side: 0, height: 1.2 },
 };
 const BEAM = '#fff0cf';
 const UP = new Vector3(0, 1, 0);

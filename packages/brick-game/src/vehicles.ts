@@ -1,7 +1,7 @@
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { parkTrain } from '@brick-workshop/vehicles/rail';
 import type { RailPath } from '@brick-workshop/vehicles/rail';
-import { VEHICLES, parkVehicle } from '@brick-workshop/vehicles/vehicle';
+import { VEHICLES, isAircraft, parkVehicle } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import type { Heading, VehicleSpawn } from './game.ts';
 import { isParkedVehicle } from './save.ts';
@@ -138,11 +138,6 @@ const VERBS = {
  */
 export function vehicleAction(kind: VehicleKind, doing = false) {
   const spec = VEHICLES[kind];
-  const verb =
-    spec.track === 0
-      ? 'ride'
-      : spec.handling === 'ground' || spec.handling === 'rail'
-        ? 'drive'
-        : 'fly';
+  const verb = spec.track === 0 ? 'ride' : isAircraft(kind) ? 'fly' : 'drive';
   return `${VERBS[verb][doing ? 1 : 0]} the ${spec.name}`;
 }
