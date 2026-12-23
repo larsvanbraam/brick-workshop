@@ -60,8 +60,12 @@ export interface GameMap {
   step: number;
   /** The picture as RGBA pixels, `(x1 - x0) / step` by `(z1 - z0) / step`. */
   draw: (seed: number) => Uint8ClampedArray;
-  /** Where on the map somebody is shown, for a world with places that are not on it. */
-  locate?: (x: number, z: number) => { x: number; z: number };
+  /**
+   * Where on the map somebody is shown, for a world with places that are not on it. Where the map goes by
+   * at another pace there, `span` is how many studs the corner map shows across, and `turn` how much
+   * further to the left they face on the map than they do.
+   */
+  locate?: (x: number, z: number) => { x: number; z: number; span?: number; turn?: number };
   landmarks: readonly Landmark[];
   /** The kinds of pin that can be hidden. */
   filters?: readonly MapFilter[];

@@ -1,7 +1,8 @@
 import { COLORS } from '@brick-workshop/engine';
+import type { GameMap } from '@brick-workshop/game/game.ts';
 import type { Biome } from '@brick-workshop/game/world/terrain.ts';
 import { METRO_STOPS, districtOf, middleOf } from './map.ts';
-import { alongLine, betweenStops, isUnder } from '../metro/under.ts';
+import { RAILS, alongLine, betweenStops, isUnder, metroLine } from '../metro/under.ts';
 import { brickamiColumn } from './column.ts';
 import { brickamiStructures } from '../city/structures.ts';
 
@@ -13,15 +14,29 @@ export const MAP_STEP = 5;
 const WIDTH = (MAP_BOUNDS.x1 - MAP_BOUNDS.x0) / MAP_STEP;
 const HEIGHT = (MAP_BOUNDS.z1 - MAP_BOUNDS.z0) / MAP_STEP;
 
-/** Where the map shows somebody: underground, between the stops they are between. */
-export function locate(x: number, z: number) {
+/** Studs across the corner map underground: the stops lie some four times as far apart as below. */
+const UNDER_SPAN = 800;
+const yawTo = (dx: number, dz: number) => Math.atan2(-dx, dz);
+
+/**
+ * Where the map shows somebody. Underground that is between the stops they are between, or a stop and
+ * the end of the bridge; from further up, as they go by faster than the train does.
+ */
+export function locate(x: number, z: number): ReturnType<NonNullable<GameMap['locate']>> {
   if (!isUnder(z)) return { x, z };
-  const { from, to, share } = betweenStops(alongLine(x, z));
-  const [a, b] = [from, to].map((stop) => middleOf(METRO_STOPS[stop]!.square)) as [
-    { x: number; z: number },
-    { x: number; z: number },
-  ];
-  return { x: a.x + (b.x - a.x) * share, z: a.z + (b.z - a.z) * share };
+  const along = alongLine(x, z);
+  const { from, to, start, end } = betweenStops(along);
+  const spot = (stop: number | null, bridge: number) =>
+    stop === null ? { x: bridge, z: RAILS.z } : middleOf(METRO_STOPS[stop]!.square);
+  const [a, b] = [spot(from, RAILS.to), spot(to, RAILS.from)];
+  const share = (along - start) / (end - start);
+  const track = (metroLine().path.pointAt(along).angle * Math.PI) / 180;
+  return {
+    x: a.x + (b.x - a.x) * share,
+    z: a.z + (b.z - a.z) * share,
+    span: UNDER_SPAN,
+    turn: yawTo(b.x - a.x, b.z - a.z) - yawTo(Math.cos(track), Math.sin(track)),
+  };
 }
 
 const GROUND: Partial<Record<Biome, number>> = {

@@ -83,6 +83,23 @@ describe('the metro line', () => {
     });
     expect(locate(500, 900)).toEqual({ x: 500, z: 900 });
   });
+
+  it('takes riders over the map without a jump, and no faster than its corner can show', () => {
+    const at = (along: number) => {
+      const { x, z } = path.pointAt(along);
+      return { ...locate(x, z), under: isUnder(z) };
+    };
+    let last = at(0);
+    for (let along = 1; along <= path.length; along++) {
+      const now = at(along);
+      const gone = Math.hypot(now.x - last.x, now.z - last.z);
+      // Of the corner map's width, by the stud: some four studs a stud, on a map four times as wide.
+      if (now.under === last.under)
+        expect(gone / (now.span ?? 220), `${along}`).toBeLessThan(0.008);
+      else expect(gone, `${along}`).toBeLessThan(12);
+      last = now;
+    }
+  });
 });
 
 describe('the metro bridge', () => {

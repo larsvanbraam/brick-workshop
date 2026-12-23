@@ -3,8 +3,9 @@ import { useFrame } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { game } from './game.ts';
+import type { GameMap } from './game.ts';
 import { readPads } from './gamepad.ts';
-import { Labels, clampView, openView, panView, wholeScale, zoomView } from './map-view.ts';
+import { Labels, clampView, fitView, openView, panView, wholeScale, zoomView } from './map-view.ts';
 import type { MapViewState, Size } from './map-view.ts';
 import { Key, useUsingPad } from './input-hint.tsx';
 import { ARRIVED, Way, lengthOf } from './map-route.ts';
@@ -45,6 +46,8 @@ export interface MapPosition {
    * is the other way round in x.
    */
   heading: number;
+  /** Studs across the corner map, where that is not as many as usual. */
+  span?: number;
 }
 
 /** The walker's position for the map, a few times a second. */
@@ -69,7 +72,7 @@ export class MapStore {
   }
 }
 
-const asIs = (x: number, z: number) => ({ x, z });
+const asIs: NonNullable<GameMap['locate']> = (x, z) => ({ x, z });
 /** Reads the walker and the camera's heading each frame, inside the canvas. */
 export function MapProbe({
   probe,
@@ -86,10 +89,14 @@ export function MapProbe({
     if (!walker) return;
     // The scene's z runs the other way to the world's.
     state.camera.getWorldDirection(direction);
+    const { turn = 0, ...at } = (game().map?.locate ?? asIs)(
+      walker.x + buildArea / 2,
+      buildArea / 2 - walker.z,
+    );
     store.publish({
       heading: Math.atan2(-direction.z, direction.x),
-      ...(game().map?.locate ?? asIs)(walker.x + buildArea / 2, buildArea / 2 - walker.z),
-      yaw: state.camera.rotation.y,
+      ...at,
+      yaw: state.camera.rotation.y + turn,
     });
   });
   return null;
@@ -328,6 +335,8 @@ export function Minimap({
   /** What the open map shows, and drawing it again after a change. */
   const view = useRef<MapViewState | null>(null);
   const redraw = useRef(() => {});
+  /** Studs across the corner map now, on their way to as many as there should be. */
+  const span = useRef(NEAR);
   const [way] = useState(() => new Way((from, to) => game().map?.route?.(from, to) ?? null));
   /** Where the player has put a marker of their own, which comes before anything else. */
   const [marker, setMarker] = useState<Spot | null>(null);
@@ -394,7 +403,10 @@ export function Minimap({
       const size = { width, height };
       if (open)
         view.current = clampView(view.current ?? openView(position, bounds, size), bounds, size);
-      const shown = (open && view.current) || { ...position, scale: width / NEAR };
+      const wide = position.span ?? NEAR;
+      span.current += (wide - span.current) * 0.25;
+      if (Math.abs(wide - span.current) < 1) span.current = wide;
+      const shown = (open && view.current) || { ...position, scale: width / span.current };
       const { scale } = shown;
       const left = shown.x + width / scale / 2;
       const top = shown.z - height / scale / 2;
@@ -441,6 +453,9 @@ export function Minimap({
           y = Math.max(pin, Math.min(height - pin, y));
         } else if (x < -pin || y < -pin || x > width + pin || y > height + pin) continue;
         let label: string | undefined;
+        // Further out than usual, the corner map has no room for all of them either.
+        if (!open && span.current > NEAR * 1.5 && !labels.claim(x, y, pin * 1.4, pin * 1.4))
+          continue;
         if (open) {
           // Two pins on one spot are one too many until there is room to tell them apart.
           const free = labels.claim(x, y, pin * (near ? 0.9 : 1.2), pin * (near ? 0.9 : 1.2));
@@ -498,7 +513,7 @@ export function Minimap({
     (whole: boolean) =>
       move((now, size) => {
         const { bounds } = mapGeometry();
-        if (whole) return clampView({ ...now, scale: 0 }, bounds, size);
+        if (whole) return fitView({ ...now, scale: 0 }, bounds, size);
         return store.position ? openView(store.position, bounds, size) : now;
       }),
     [move, store],

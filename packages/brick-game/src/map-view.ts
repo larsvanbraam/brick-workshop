@@ -32,10 +32,22 @@ const OPENS_AT = 900;
 export const wholeScale = ({ x0, z0, x1, z1 }: MapBounds, { width, height }: Size) =>
   Math.min(width / (x1 - x0), height / (z1 - z0));
 
-/** Kept between the whole world and the closest look, and off the empty space round the world. */
+/**
+ * Kept between the whole world and the closest look, with somewhere in the world in the middle. That
+ * lets the sea round it in, but any spot can be brought to the middle however far out the map is.
+ */
 export function clampView(view: MapViewState, bounds: MapBounds, size: Size): MapViewState {
   const least = wholeScale(bounds, size);
-  const scale = Math.max(least, Math.min(Math.max(CLOSEST, least), view.scale));
+  return {
+    x: Math.max(bounds.x0, Math.min(bounds.x1, view.x)),
+    z: Math.max(bounds.z0, Math.min(bounds.z1, view.z)),
+    scale: Math.max(least, Math.min(Math.max(CLOSEST, least), view.scale)),
+  };
+}
+
+/** Moved to where there is as little empty space round the world as can be. */
+export function fitView(view: MapViewState, bounds: MapBounds, size: Size): MapViewState {
+  const { scale } = clampView(view, bounds, size);
   const hold = (at: number, from: number, to: number, seen: number) =>
     // All of it in view: it goes in the middle.
     seen >= to - from ? (from + to) / 2 : Math.max(from + seen / 2, Math.min(to - seen / 2, at));
@@ -48,7 +60,7 @@ export function clampView(view: MapViewState, bounds: MapBounds, size: Size): Ma
 
 /** How the map opens: round the walker, or all of it for a world small enough to read whole. */
 export const openView = (at: { x: number; z: number }, bounds: MapBounds, size: Size) =>
-  clampView({ ...at, scale: size.width / OPENS_AT }, bounds, size);
+  fitView({ ...at, scale: size.width / OPENS_AT }, bounds, size);
 
 /** Closer or further by a factor, with what is under a point of the map staying under it. */
 export function zoomView(
@@ -59,6 +71,9 @@ export function zoomView(
   size: Size,
 ): MapViewState {
   const { scale } = clampView({ ...view, scale: view.scale * factor }, bounds, size);
+  // All the way out it is all there, in the middle.
+  if (scale < view.scale && scale <= wholeScale(bounds, size))
+    return fitView({ ...view, scale }, bounds, size);
   const [dx, dy] = [at.x - size.width / 2, at.y - size.height / 2];
   return clampView(
     {

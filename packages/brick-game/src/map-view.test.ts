@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { Labels, clampView, openView, panView, wholeScale, zoomView } from './map-view.ts';
+import { Labels, clampView, fitView, openView, panView, wholeScale, zoomView } from './map-view.ts';
 import type { MapViewState } from './map-view.ts';
 
 const CITY = { x0: 50, z0: 0, x1: 2080, z1: 2440 };
@@ -48,8 +48,24 @@ describe('the open map', () => {
     expect(at.z).toBeCloseTo(1000);
     const far = panView(view, 1e6, 1e6, CITY, size);
     expect(clampView(far, CITY, size)).toEqual(far);
-    expect(under(far, 0, 0).x).toBeCloseTo(CITY.x1);
-    expect(under(far, 0, 0).z).toBeCloseTo(CITY.z0);
+    expect([far.x, far.z]).toEqual([CITY.x1, CITY.z0]);
+  });
+
+  it('can be dragged every way, however far out it is', () => {
+    for (const scale of [wholeScale(CITY, size), 0.3, 0.45, 1]) {
+      const view = fitView({ x: 1065, z: 1220, scale }, CITY, size);
+      for (const [dx, dy] of [
+        [60, 0],
+        [-60, 0],
+        [0, 40],
+        [0, -40],
+      ] as const) {
+        const now = panView(view, dx, dy, CITY, size);
+        expect(now.x - view.x).toBeCloseTo(dx / scale);
+        expect(now.z - view.z).toBeCloseTo(-dy / scale);
+        expect(now.scale).toBe(scale);
+      }
+    }
   });
 
   it('writes no name over another', () => {

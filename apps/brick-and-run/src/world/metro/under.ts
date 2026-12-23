@@ -190,13 +190,22 @@ export function alongLine(x: number, z: number) {
   return overall(z < middle ? x - WEST : SIDE + Math.PI * RADIUS + (EAST - x));
 }
 
-/** Which two stops a distance along the line lies between, and how far from the one to the other. */
-export function betweenStops(distance: number): { from: number; to: number; share: number } {
+/**
+ * What a distance along the line, underground, lies between, and how far along those are: two stops, or
+ * a stop and the bridge, which is no stop.
+ */
+export function betweenStops(distance: number) {
   const { length } = metroLine().path;
   const at = ((distance % length) + length) % length;
-  let from = STOPS.findLastIndex((stop) => stop.distance <= at);
-  if (from < 0) from = STOPS.length - 1;
-  const to = (from + 1) % STOPS.length;
-  const gap = (STOPS[to]!.distance - STOPS[from]!.distance + length) % length;
-  return { from, to, share: ((at - STOPS[from]!.distance + length) % length) / gap };
+  const marks: { stop: number | null; at: number }[] = [
+    ...STOPS.map((stop, index) => ({ stop: index, at: stop.distance })),
+    { stop: null, at: LEAVES },
+    { stop: null, at: LEAVES + OPEN },
+  ].sort((a, b) => a.at - b.at);
+  const next = marks.findIndex((mark) => mark.at > at);
+  const last = marks.at(-1)!;
+  // Round the end of the loop: the last stop is that far before the first.
+  const from = next > 0 ? marks[next - 1]! : next ? last : { ...last, at: last.at - length };
+  const to = next < 0 ? { ...marks[0]!, at: marks[0]!.at + length } : marks[next]!;
+  return { from: from.stop, to: to.stop, start: from.at, end: to.at };
 }
