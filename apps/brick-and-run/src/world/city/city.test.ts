@@ -115,6 +115,36 @@ describe('Brickami', () => {
     }
   });
 
+  it('leaves whatever is parked a way out to the street, straight ahead', () => {
+    const ahead = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] } as const;
+    const solid = brickamiStructures(SEED);
+    for (const { id, kind, x, z, heading } of VEHICLE_SPAWNS) {
+      // The farm has no street, and a showroom has a window in front.
+      if (x < 0 || !['car', 'racecar', 'ambulance'].includes(kind) || id.startsWith('fancy'))
+        continue;
+      const [dx, dz] = ahead[heading];
+      const half = VEHICLES[kind].width / 2 + 0.3;
+      let out = 0;
+      while (
+        brickamiColumn(SEED, Math.floor(x + dx * out), Math.floor(z + dz * out)).biome !== 'road'
+      )
+        expect(++out, `${id} finds a street`).toBeLessThan(30);
+      const reach = (at: number, d: number) =>
+        [
+          at + Math.min(0, d * out) - (d ? 0 : half),
+          at + Math.max(0, d * out) + (d ? 0 : half),
+        ] as const;
+      const [[x0, x1], [z0, z1]] = [reach(x, dx), reach(z, dz)];
+      const inTheWay = solid.filter(
+        ({ bounds: b }) => b.x0 < x1 && b.x1 > x0 && b.z0 < z1 && b.z1 > z0,
+      );
+      expect(
+        inTheWay.map((each) => each.id),
+        `in the way of ${id}`,
+      ).toEqual([]);
+    }
+  });
+
   it('leads somewhere at both ends of every bridge', () => {
     for (const road of ROADS.filter((each) => each.bridge))
       for (const end of [road.points[0]!, road.points.at(-1)!]) {
