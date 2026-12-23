@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
@@ -6,7 +6,10 @@ import { game } from './game.ts';
 import { readPads } from './gamepad.ts';
 import { Labels, clampView, openView, panView, wholeScale, zoomView } from './map-view.ts';
 import type { MapViewState, Size } from './map-view.ts';
-import { Key } from './input-hint.tsx';
+import { Key, useUsingPad } from './input-hint.tsx';
+import { ARRIVED, Way, lengthOf } from './map-route.ts';
+import { loadHidden, saveHidden } from './save.ts';
+import type { MapSpot } from './game.ts';
 
 /**
  * The map of the game's world: a small one in the corner that follows the walker, north up, with
@@ -24,6 +27,10 @@ export interface MapPin {
   icon: string;
   name?: string;
   target?: boolean;
+  /** Not to be reached by road: no line is drawn to it. */
+  direct?: boolean;
+  /** Which of the map's filters shows it (see `MapFilter`). */
+  kind?: string;
 }
 
 /** Where the walker is, in world studs, and which way it looks: 0 faces world +z, down the map. */
@@ -155,6 +162,28 @@ function drawArrow(
   context.lineJoin = 'round';
   context.fill();
   context.stroke();
+  context.restore();
+}
+
+/** The way along the roads to where the player is going. */
+function drawWay(
+  context: CanvasRenderingContext2D,
+  line: readonly MapSpot[],
+  to: { toX: (x: number) => number; toY: (z: number) => number },
+  width: number,
+) {
+  context.save();
+  context.lineJoin = context.lineCap = 'round';
+  for (const [color, wide] of [
+    ['rgb(30 10 60 / 0.75)', width + 3],
+    ['#c14dff', width],
+  ] as const) {
+    context.beginPath();
+    line.forEach(({ x, z }, i) => context[i ? 'lineTo' : 'moveTo'](to.toX(x), to.toY(z)));
+    context.strokeStyle = color;
+    context.lineWidth = wide;
+    context.stroke();
+  }
   context.restore();
 }
 
@@ -295,9 +324,44 @@ export function Minimap({
 }) {
   const corner = useRef<HTMLCanvasElement>(null);
   const full = useRef<HTMLCanvasElement>(null);
+  const distance = useRef<HTMLSpanElement>(null);
   /** What the open map shows, and drawing it again after a change. */
   const view = useRef<MapViewState | null>(null);
   const redraw = useRef(() => {});
+  const [way] = useState(() => new Way((from, to) => game().map?.route?.(from, to) ?? null));
+  /** Where the player has put a marker of their own, which comes before anything else. */
+  const [marker, setMarker] = useState<MapSpot | null>(null);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => {
+    const saved = loadHidden();
+    const { filters = [] } = game().map!;
+    return new Set(
+      Array.isArray(saved)
+        ? saved.filter((id) => filters.some((each) => each.id === id))
+        : filters.filter(({ off }) => off).map(({ id }) => id),
+    );
+  });
+  const filter = (id: string) => {
+    const next = new Set(hidden);
+    if (!next.delete(id)) next.add(id);
+    setHidden(next);
+    saveHidden([...next]);
+  };
+  const pad = useUsingPad();
+  const goals = useMemo<readonly MapPin[]>(
+    () => [
+      ...(marker ? [{ ...marker, icon: '📌', name: 'Your marker', target: true }] : []),
+      ...(pins ?? []),
+    ],
+    [marker, pins],
+  );
+  // Got there: the marker has done its work.
+  useEffect(() => {
+    if (!marker) return;
+    return store.subscribe(() => {
+      const at = store.position;
+      if (at && Math.hypot(at.x - marker.x, at.z - marker.z) < ARRIVED) setMarker(null);
+    });
+  }, [marker, store]);
   // The picture takes a moment to draw, so it waits for the first quiet moment.
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -343,10 +407,17 @@ export function Minimap({
       context.scale(-1, 1);
       context.drawImage(image, 0, 0, geometry.width * step * scale, geometry.height * step * scale);
       context.restore();
+      const target = goals.find((each) => each.target);
+      const line = way.update(position, target && !target.direct ? target : null);
+      if (line) drawWay(context, line, { toX, toY }, open ? 5 : 4);
+      if (distance.current)
+        distance.current.textContent = line ? `${Math.round(lengthOf(line) / 10) * 10} studs` : '';
       const pin = open ? 24 : 15;
       const labels = new Labels();
       const near = open && scale > wholeScale(bounds, size) * 1.6;
-      const all: MapPin[] = [...(pins ?? []), ...geometry.landmarks];
+      const all: MapPin[] = [...goals, ...geometry.landmarks].filter(
+        ({ kind, target: wanted }: MapPin) => wanted || !kind || !hidden.has(kind),
+      );
       // Where to go first, so that nothing hides it or takes the room of its name.
       all.sort((a, b) => Number(b.target ?? false) - Number(a.target ?? false));
       const drawn: (() => void)[] = [];
@@ -389,7 +460,7 @@ export function Minimap({
     redraw.current = draw;
     draw();
     return store.subscribe(draw);
-  }, [ready, open, seed, store, pins]);
+  }, [ready, open, seed, store, goals, hidden, way]);
 
   const move = useCallback((change: (view: MapViewState, size: Size) => MapViewState) => {
     const canvas = full.current;
@@ -430,6 +501,37 @@ export function Minimap({
     [move, store],
   );
 
+  /** Puts the marker at a point of the map, on whatever pin is there; on the marker itself, takes it off. */
+  const mark = useCallback(
+    (at: { x: number; y: number }) => {
+      const canvas = full.current;
+      const now = view.current;
+      if (!canvas || !now) return;
+      const spot = {
+        x: now.x - (at.x - canvas.clientWidth / 2) / now.scale,
+        z: now.z + (at.y - canvas.clientHeight / 2) / now.scale,
+      };
+      const near = ({ x, z }: MapSpot) => Math.hypot(x - spot.x, z - spot.z) * now.scale;
+      const { landmarks } = mapGeometry();
+      setMarker((was) => {
+        if (was && near(was) < 20) return null;
+        const all = [...(pins ?? []), ...landmarks].filter(
+          ({ kind }: MapPin) => !kind || !hidden.has(kind),
+        );
+        const pick = all.reduce<MapSpot | null>(
+          (best, each) => (near(each) < (best ? near(best) : 20) ? each : best),
+          null,
+        );
+        return pick ? { x: pick.x, z: pick.z } : spot;
+      });
+    },
+    [pins, hidden],
+  );
+  const markRef = useRef(mark);
+  useEffect(() => {
+    markRef.current = mark;
+  });
+
   // The wheel, a drag and two fingers, on the open map. The mouse is let go of for it, and taken
   // back when it closes.
   useEffect(() => {
@@ -439,6 +541,8 @@ export function Minimap({
     const locked = document.pointerLockElement;
     if (locked) document.exitPointerLock();
     const fingers = new Map<number, { x: number; y: number }>();
+    /** Where a press began, as long as it may still be a click. */
+    let press: { x: number; y: number } | null = null;
     const spot = (event: { clientX: number; clientY: number }) => {
       const box = canvas.getBoundingClientRect();
       return { x: event.clientX - box.left, y: event.clientY - box.top };
@@ -452,11 +556,13 @@ export function Minimap({
     const down = (event: PointerEvent) => {
       canvas.setPointerCapture(event.pointerId);
       fingers.set(event.pointerId, spot(event));
+      press = fingers.size === 1 && event.button === 0 ? spot(event) : null;
     };
     const drag = (event: PointerEvent) => {
       const was = fingers.get(event.pointerId);
       if (!was) return;
       const now = spot(event);
+      if (press && Math.hypot(now.x - press.x, now.y - press.y) > 6) press = null;
       const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
       fingers.set(event.pointerId, now);
       if (!other) return pan(now.x - was.x, now.y - was.y);
@@ -467,7 +573,11 @@ export function Minimap({
         y: (now.y + other.y) / 2,
       });
     };
-    const up = (event: PointerEvent) => void fingers.delete(event.pointerId);
+    const up = (event: PointerEvent) => {
+      fingers.delete(event.pointerId);
+      if (press && event.type === 'pointerup') markRef.current(press);
+      press = null;
+    };
     canvas.addEventListener('wheel', wheel, { passive: false });
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('pointermove', drag);
@@ -499,6 +609,7 @@ export function Minimap({
     };
     const keyup = (event: KeyboardEvent) => void held.delete(event.code);
     let last = performance.now();
+    let marked = true;
     let frame = requestAnimationFrame(function tick(now) {
       frame = requestAnimationFrame(tick);
       const seconds = Math.min(0.1, (now - last) / 1000);
@@ -512,6 +623,12 @@ export function Minimap({
         const most = push > -pull ? push : pull;
         return Math.abs(most) > 0.2 ? most : 0;
       };
+      // A marks the middle of the map, where the cross is.
+      const a = buttons?.has('a') ?? false;
+      const canvas = full.current;
+      if (a && !marked && canvas)
+        markRef.current({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 });
+      marked = a;
       const right = on('ArrowRight', 'KeyD') - on('ArrowLeft', 'KeyA') + stick(0) + stick(2);
       const below = on('ArrowDown', 'KeyS') - on('ArrowUp', 'KeyW') + stick(1) + stick(3);
       const closer =
@@ -546,7 +663,8 @@ export function Minimap({
 
   return (
     <>
-      {!open && <Compass store={store} pins={pins} />}
+      {!open && <Compass store={store} pins={goals} />}
+      {!open && <span ref={distance} className="minimap-distance" aria-hidden />}
       <canvas
         ref={corner}
         className="minimap"
@@ -560,6 +678,7 @@ export function Minimap({
             <h2>{game().title}</h2>
             <div className="world-map-frame">
               <canvas ref={full} className="world-map-canvas" />
+              {pad && <i className="world-map-cross" aria-hidden />}
               <div className="world-map-tools">
                 <button type="button" aria-label="Closer" onClick={() => zoom(1.5)}>
                   +
@@ -575,9 +694,24 @@ export function Minimap({
                 </button>
               </div>
             </div>
+            {(game().map!.filters ?? []).length > 0 && (
+              <div className="world-map-filters" role="group" aria-label="What the map shows">
+                {game().map!.filters!.map(({ id, name, icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={!hidden.has(id)}
+                    onClick={() => filter(id)}
+                  >
+                    <span aria-hidden>{icon}</span> {name}
+                  </button>
+                ))}
+              </div>
+            )}
             <p>
-              <Key k="Wheel" pad="LT RT" /> zoom · <Key k="Drag" pad="Stick" /> move ·{' '}
-              <Key k="N" pad="D-pad ↓" /> or <Key k="Esc" pad="B" /> close
+              <Key k="Click" pad="A" /> marker · <Key k="Wheel" pad="LT RT" /> zoom ·{' '}
+              <Key k="Drag" pad="Stick" /> move · <Key k="N" pad="D-pad ↓" /> or{' '}
+              <Key k="Esc" pad="B" /> close
             </p>
           </div>
         </div>

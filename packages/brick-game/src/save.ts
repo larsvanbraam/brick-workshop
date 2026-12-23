@@ -151,6 +151,10 @@ export const saveTime = (time: number) => write('time', time);
 export const loadDistance = () => read<string>('distance');
 export const saveDistance = (name: string) => write('distance', name);
 
+/** The kinds of pin hidden from the map, by the game's own IDs. */
+export const loadHidden = () => read<unknown>('map-hidden');
+export const saveHidden = (ids: readonly string[]) => write('map-hidden', ids);
+
 /** How loud the music plays, by the name picked in the settings. */
 export const loadMusic = () => read<string>('music');
 export const saveMusic = (name: string) => write('music', name);

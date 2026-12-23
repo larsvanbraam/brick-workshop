@@ -96,6 +96,14 @@
     "./world/terrain.ts": {
       "types": "./src/world/terrain.ts",
       "import": "./src/world/terrain.ts"
+    },
+    "./feel.ts": {
+      "types": "./src/feel.ts",
+      "import": "./src/feel.ts"
+    },
+    "./map-route.ts": {
+      "types": "./src/map-route.ts",
+      "import": "./src/map-route.ts"
     }
   },
   "scripts": {

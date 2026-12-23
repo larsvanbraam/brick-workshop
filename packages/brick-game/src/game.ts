@@ -38,6 +38,22 @@ export interface Landmark {
   x: number;
   z: number;
   icon: string;
+  /** Which of the map's filters shows it, by ID; always shown without one. */
+  kind?: string;
+}
+
+/** A kind of pin the player can hide from the map. */
+export interface MapFilter {
+  id: string;
+  name: string;
+  icon: string;
+  /** Hidden until asked for. */
+  off?: boolean;
+}
+
+export interface MapSpot {
+  x: number;
+  z: number;
 }
 
 /** A game's map: its picture, drawn from above, and the places worth finding on it. */
@@ -51,6 +67,13 @@ export interface GameMap {
   /** Where on the map somebody is shown, for a world with places that are not on it. */
   locate?: (x: number, z: number) => { x: number; z: number };
   landmarks: readonly Landmark[];
+  /** The kinds of pin that can be hidden. */
+  filters?: readonly MapFilter[];
+  /**
+   * The way from one spot to another, for the line on the map: the corners it goes round, both ends
+   * included. Null where there is none.
+   */
+  route?: (from: MapSpot, to: MapSpot) => readonly MapSpot[] | null;
 }
 
 /** A key the game adds to the controls page. */

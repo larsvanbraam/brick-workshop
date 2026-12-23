@@ -801,9 +801,61 @@ kbd {
   cursor: pointer;
 }
 
+.world-map-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.world-map-filters button {
+  padding: 5px 11px;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.world-map-filters button[aria-pressed='false'] {
+  background: none;
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+/* Where a controller's A puts the marker. */
+.world-map-cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  background:
+    linear-gradient(#fff, #fff) center / 2px 100% no-repeat,
+    linear-gradient(#fff, #fff) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 0 2px #000);
+  pointer-events: none;
+}
+
+.minimap-distance {
+  position: fixed;
+  right: var(--map-edge);
+  bottom: calc(var(--map-edge) - 26px);
+  width: calc(var(--map) + 6px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+}
+
 .world-map-canvas {
   width: 100%;
-  height: min(720px, calc(100vh - 150px));
+  height: min(720px, calc(100vh - 190px));
   cursor: grab;
   touch-action: none;
   border-radius: 10px;

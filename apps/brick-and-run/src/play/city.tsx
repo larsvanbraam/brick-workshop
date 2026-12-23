@@ -765,24 +765,28 @@ export function useCity({ host, pilots, positions, saved, earn, report, show, se
   const pins = useMemo<MapPin[]>(() => {
     const { corners } = state;
     return [
-      ...RACES.map(({ start, icon, name }) => ({ ...start, icon, name })),
+      ...RACES.map(({ start, icon, name }) => ({ ...start, icon, name, kind: 'races' })),
       ...TURFS.map(({ x, z, gang, name, id }) => ({
         x,
         z,
+        kind: 'gangs',
         icon: corners.held.has(id) ? '🚩' : GANGS[gang].icon,
         name: corners.held.has(id) ? `${name} (yours)` : `${name}: ${GANGS[gang].name}`,
       })),
       ...RAMPS.filter(({ id }) => !kept.jumps[id]).map(({ x, z, name }) => ({
         x,
         z,
+        kind: 'jumps',
         icon: '📐',
         name,
       })),
-      ...(goal ? [{ x: goal.x, z: goal.z, icon: '🏁', target: true }] : []),
+      ...(goal
+        ? [{ x: goal.x, z: goal.z, icon: '🏁', target: true, direct: racing?.by !== 'wheels' }]
+        : []),
     ];
     // `revision` stands for what is in `state` and `kept`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, kept, goal, revision]);
+  }, [state, kept, goal, racing, revision]);
 
   return {
     revision,

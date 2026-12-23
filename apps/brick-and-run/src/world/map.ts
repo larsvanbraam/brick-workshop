@@ -7,7 +7,7 @@
  * in brick layers (the sea's surface is layer 3).
  */
 
-import type { Landmark, VehicleSpawn } from '@brick-workshop/game/game.ts';
+import type { Landmark, MapFilter, VehicleSpawn } from '@brick-workshop/game/game.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import { BOATS, JETTIES } from './boats.ts';
 import { CASTLE_MIDDLE } from './castle.ts';
@@ -439,7 +439,7 @@ export const nearestSquare = (squares: readonly Square[], at: Spot): Square =>
 /** Where a new game starts: on Grand Stud Avenue, by the marina, with a long straight ahead. */
 export const START = { x: HUB.x + 117, z: HUB.z - 9 } as const;
 
-export const LANDMARKS: readonly Landmark[] = [
+const PLACES: readonly Landmark[] = [
   { name: 'Snapped-On Marina', ...polar(20, 180), icon: '⚓' },
   { name: 'Hull of a Deal (boats)', x: JETTIES[0].x + 10, z: JETTIES[0].z + 3, icon: '🚤' },
   { name: 'Brickell Heights', ...polar(330, 175), icon: '🏙️' },
@@ -485,6 +485,30 @@ export const LANDMARKS: readonly Landmark[] = [
     icon: '🚇',
   })),
   ...PAINT_SHOPS.map((shop) => ({ name: shop.name, ...middleOf(shop.square), icon: '🎨' })),
+];
+
+/** What a pin on the map is for, by its icon: everything else is a sight. */
+const KINDS: Readonly<Record<string, string>> = {
+  '🚇': 'metro',
+  '🚓': 'help',
+  '🏥': 'help',
+  '🎨': 'shops',
+};
+export const LANDMARKS: readonly Landmark[] = PLACES.map((place) => ({
+  ...place,
+  kind: KINDS[place.icon] ?? 'sights',
+}));
+
+/** What can be hidden from the map. */
+export const MAP_FILTERS: readonly MapFilter[] = [
+  { id: 'jobs', name: 'Jobs', icon: '⭐' },
+  { id: 'races', name: 'Races', icon: '🏁' },
+  { id: 'jumps', name: 'Jumps', icon: '📐' },
+  { id: 'gangs', name: 'Gangs', icon: '🧩' },
+  { id: 'shops', name: 'Shops and homes', icon: '🔨' },
+  { id: 'metro', name: 'Metro', icon: '🚇' },
+  { id: 'help', name: 'Hospitals and stations', icon: '🏥' },
+  { id: 'sights', name: 'Sights', icon: '🏙️' },
 ];
 
 /** Where the one-off buildings go, as near as there is room (see `icons.ts`), by their ID. */
