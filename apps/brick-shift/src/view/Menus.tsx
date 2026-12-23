@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { EffectComposer, N8AO, ToneMapping, Vignette, Bloom } from '@react-three/postprocessing';
+import { EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import type { Group } from 'three';
 import { AMBIENT_OCCLUSION } from '@brick-workshop/render/cinematic-look';
+import { Finish, ScaledBloom } from '@brick-workshop/render/finish-view';
+import { scaledRenderPass } from '@brick-workshop/render/resolution';
 import { Logo, logoLetters } from '@brick-workshop/game/Logo.tsx';
 import { MenuPage } from '@brick-workshop/game/MenuPage.tsx';
 import { Key } from '@brick-workshop/game/input-hint.tsx';
@@ -436,9 +438,9 @@ export function Backdrop({ models }: { models: Record<string, Group> }) {
       <directionalLight position={[8, 20, 12]} intensity={0.95} />
       <Pieces pieces={BACKDROP.pieces} models={models} />
       <Lights boxes={BACKDROP.lights} />
-      <EffectComposer multisampling={0}>
-        <N8AO {...AMBIENT_OCCLUSION} quality="low" halfRes />
-        <Bloom intensity={0.4} luminanceThreshold={1} luminanceSmoothing={0.2} mipmapBlur />
+      <EffectComposer multisampling={0} renderPass={scaledRenderPass}>
+        <Finish occlusion={AMBIENT_OCCLUSION} />
+        <ScaledBloom intensity={0.4} luminanceThreshold={1} luminanceSmoothing={0.2} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <Vignette offset={0.3} darkness={0.5} />
       </EffectComposer>

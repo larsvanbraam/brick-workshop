@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Bloom, EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import {
   AdditiveBlending,
@@ -23,6 +23,8 @@ import type { Group as ThreeGroup, PerspectiveCamera } from 'three';
 import { COLORS } from '@brick-workshop/engine';
 import { AMBIENT_OCCLUSION, createStudioEnvironment } from '@brick-workshop/render/cinematic-look';
 import { paceOf } from '@brick-workshop/walk/frame-rate';
+import { Finish, ScaledBloom } from '@brick-workshop/render/finish-view';
+import { scaledRenderPass } from '@brick-workshop/render/resolution';
 import { assembleMinifig, poseMinifig } from '@brick-workshop/walk/minifig';
 import { WalkSounds } from '@brick-workshop/walk/walk-sounds';
 import { boxCenter, boxOf } from '../core/body.ts';
@@ -623,9 +625,9 @@ export function Stage({ game, input, models, camera, onEvent, paused }: StagePro
       {figure && (
         <FigureBits game={game} rig={figure} sink={sink} paused={paused} shown={figureShown} />
       )}
-      <EffectComposer multisampling={0}>
-        <N8AO {...AMBIENT_OCCLUSION} quality="medium" halfRes />
-        <Bloom intensity={0.4} luminanceThreshold={1} luminanceSmoothing={0.2} mipmapBlur />
+      <EffectComposer multisampling={0} renderPass={scaledRenderPass}>
+        <Finish occlusion={AMBIENT_OCCLUSION} />
+        <ScaledBloom intensity={0.4} luminanceThreshold={1} luminanceSmoothing={0.2} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <Vignette offset={0.3} darkness={0.45} />
       </EffectComposer>
