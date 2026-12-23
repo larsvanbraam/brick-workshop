@@ -11,6 +11,8 @@ import { DECK, RAILS, TUNNEL } from './under.ts';
 
 const [RED, DARK, STONE, WHITE, ROCK] = [4, 72, 71, 15, 72];
 const FLOOR = DECK * 3;
+/** Half the width of a tunnel, over its lining. */
+export const BORE = 6;
 /** Studs to a section, and half the deck's width. */
 export const SECTION = 16;
 const HALF = 7;
@@ -146,8 +148,8 @@ export function tunnelMouth(): Part[] {
             if (y >= top)
               addRun(add, 'brick', course === rows - 1 ? DARK : STONE, 'z', x, y, a, b - a);
             else
-              for (const from of [a, z + 7])
-                addRun(add, 'brick', course % 4 === 3 ? DARK : STONE, 'z', x, y, from, 5);
+              for (const from of [a, z + BORE])
+                addRun(add, 'brick', course % 4 === 3 ? DARK : STONE, 'z', x, y, from, 12 - BORE);
           }
         }
       },
@@ -162,6 +164,20 @@ export function tunnelMouth(): Part[] {
       block: true,
       draw: (add) => {
         for (let at = x; at + 2 <= end; at += 2) add(WIDE[14]!, ROCK, at, top, z - HALF);
+      },
+    });
+    // Lined up to the lid: beside the line the slope is not as high as that yet.
+    out.push({
+      id: `rail-lining${x}`,
+      box: { x0: x, z0: z - BORE, x1: end, z1: z + BORE, bottom: FLOOR, top },
+      color: STONE,
+      block: false,
+      draw: (add) => {
+        for (let course = 0; course < (top - FLOOR) / 3; course++)
+          for (const side of [z - BORE, z + BORE - 1]) {
+            const color = course % 4 === 3 ? DARK : STONE;
+            addRun(add, 'brick', color, 'x', x, FLOOR + course * 3, side, end - x);
+          }
       },
     });
   }
@@ -200,6 +216,21 @@ export function hall(): Part {
       });
       floor(add, box, top, DARK);
       addRing(add, 'brick', 19, x0, z0, w, d, top + 1, 0, (x, z) => (x + z) % 4 === 1);
+      // Another tunnel's mouth at the back, where the line goes down again.
+      for (let y = foot; y < TUNNEL.roof * 3; y += 3)
+        for (const side of y < FLOOR || y >= TUNNEL.roof * 3 - 3
+          ? [null]
+          : [z0 + 1, RAILS.z + BORE - 1])
+          addRun(
+            add,
+            'brick',
+            y % 12 ? STONE : DARK,
+            'z',
+            RAILS.to - 1,
+            y,
+            side ?? z0 + 1,
+            side === null ? d - 2 : z1 - RAILS.z - BORE,
+          );
       // What the train runs onto, on its own posts.
       for (let x = x0 + 14; x < x1; x += 2) add(WIDE[14]!, DARK, x, FLOOR - 1, RAILS.z - HALF);
       for (const x of [x0 + 14, x1 - 4])

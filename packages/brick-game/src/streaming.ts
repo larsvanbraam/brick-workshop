@@ -67,7 +67,9 @@ export function chunksAround(cx: number, cz: number, radius: number): string[] {
  * of far looks past them: `farRequest` wants the plain ground look for every chunk of the rings
  * that has no look yet (it is quick to build, so the rings fill fast), and `bricksRequest` wants
  * the look with every piece for the chunks in the inner ring that do not have it yet. A chunk
- * keeps the look with its pieces until it is dropped, however far out it goes.
+ * keeps the look with its pieces until it is dropped, however far out it goes. Whoever walks has looks
+ * all round them by the time they get anywhere; whoever is put down somewhere else has none, so
+ * `gapRequest` wants the quick one for what is close by too, but for what is built in full at once.
  *
  * A full chunk past the margin is only dropped once a look as good as its ring calls for is there
  * to take its place (or it is past the far ring too), so a quick flight never leaves a hole, or a
@@ -85,6 +87,7 @@ export function plan(
   request: string[];
   unload: string[];
   farRequest: string[];
+  gapRequest: string[];
   bricksRequest: string[];
   farUnload: string[];
 } {
@@ -101,6 +104,9 @@ export function plan(
       return away > unloadRadius(distance) && (stands(key, away) || away > farDrop(distance));
     }),
     farRequest: chunksAround(cx, cz, distance.far).filter((key) => !near.has(key) && !far.has(key)),
+    gapRequest: nearby.filter(
+      (key) => !loaded.has(key) && !far.has(key) && chunkDistance(key, cx, cz) > START_RADIUS,
+    ),
     bricksRequest: chunksAround(cx, cz, distance.bricks).filter(
       (key) => !near.has(key) && far.get(key) !== 'bricks',
     ),
@@ -212,12 +218,21 @@ export class ChunkLoader {
 
   /**
    * The chunks to build in full and those to build only from afar, plain or with their pieces,
-   * each nearest first: replaces whatever was still waiting.
+   * each nearest first: replaces whatever was still waiting. Those with nothing at all to show yet, in
+   * `gaps`, come right after the chunks round the walker's feet.
    */
-  want(keys: readonly string[], far: readonly string[] = [], bricks: readonly string[] = []) {
+  want(
+    keys: readonly string[],
+    far: readonly string[] = [],
+    bricks: readonly string[] = [],
+    gaps: readonly string[] = [],
+  ) {
+    const feet = gaps.length ? (START_RADIUS * 2 + 1) ** 2 : keys.length;
     const underway = new Set([...this.busy.values()].map((busy) => busy.job));
     this.queue = [
-      ...keys,
+      ...keys.slice(0, feet),
+      ...gaps.map((key) => `far:${key}`),
+      ...keys.slice(feet),
       ...far.map((key) => `far:${key}`),
       ...bricks.map((key) => `bricks:${key}`),
     ].filter((job) => !underway.has(job));

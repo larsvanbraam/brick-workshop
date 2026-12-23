@@ -114,7 +114,7 @@ export function useMetro(run: Run, report: Report) {
         setDark(true);
       } else if (change) {
         const ahead = Math.sign(change.speed) || 1;
-        // What is nearest, and on both sides of the line.
+        // What is nearest, and on both sides of the line: the rest has its far look by then.
         const loaded = [0, 26].every((studs) => {
           const rail = path.pointAt(change.distance + ahead * studs);
           const { x, z } = toWorld(rail, frame);

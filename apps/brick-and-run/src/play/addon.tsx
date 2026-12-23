@@ -20,6 +20,7 @@ import { Skyline } from './scene/Skyline.tsx';
 import { StreetLights } from './scene/StreetLights.tsx';
 import { Toppled } from './wrecks/Toppled.tsx';
 import { TrafficLights } from './traffic/TrafficLights.tsx';
+import { Tunnels } from './scene/Tunnels.tsx';
 import { Windmill } from './scene/Windmill.tsx';
 import { useCity } from './city/city.tsx';
 import { mend } from './fights/health.ts';
@@ -239,6 +240,7 @@ export function useRunAddon(host: AddonHost): Addon {
         <Debris rubble={rubble} />
         <Apron frame={frame} probe={probe} vehicles={vehicles} walk={walk} />
         <Toppled fallen={fallenOver} frame={frame} />
+        <Tunnels frame={frame} isDrawn={host.isDrawn} />
         <Loosened parts={strays} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
         {playing && !director.cutscene && <Markers marks={marks} />}

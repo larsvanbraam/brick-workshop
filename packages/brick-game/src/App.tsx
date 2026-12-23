@@ -537,7 +537,7 @@ function Game({
     const changed = distanceRef.current !== distance;
     distanceRef.current = distance;
     const [cx, cz] = centre;
-    const { request, unload, farRequest, bricksRequest, farUnload } = plan(
+    const { request, unload, farRequest, gapRequest, bricksRequest, farUnload } = plan(
       cx,
       cz,
       new Set(chunksRef.current.keys()),
@@ -557,6 +557,7 @@ function Game({
       request.filter((key) => !waiting.has(key)),
       farRequest.filter((key) => !farArrived.has(key)),
       bricksRequest.filter((key) => farArrived.get(key)?.detail !== 'bricks'),
+      gapRequest.filter((key) => !farArrived.has(key)),
     );
   }, [centre, distance, dropChunk, farStore, farArrived]);
   const onChunk = useCallback((cx: number, cz: number) => setCentre([cx, cz]), []);

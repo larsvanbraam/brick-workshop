@@ -77,6 +77,14 @@ describe('far chunks', () => {
     }
   });
 
+  it('wants a quick look at what is close by where nothing is there yet', () => {
+    const { request, gapRequest } = plan(0, 0, new Set(['2,0']), new Map([['0,2', 'ground']]));
+    expect(gapRequest).toContain('-2,1');
+    // Not where the chunk or a look at it is there, nor right by the walker: that is built first.
+    for (const key of ['2,0', '0,2', '0,0', '1,1']) expect(gapRequest).not.toContain(key);
+    for (const key of gapRequest) expect(request).toContain(key);
+  });
+
   it('reaches as far as the render distance picked', () => {
     for (const distance of Object.values(DISTANCES)) {
       const { request, farRequest, bricksRequest } = plan(0, 0, new Set(), new Map(), distance);

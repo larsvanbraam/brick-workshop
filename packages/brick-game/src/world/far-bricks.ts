@@ -11,6 +11,9 @@ const UNDER_SHADE = 0.6;
 const GLASS = 0x4c5a68;
 /** A slope's low edge stands this many plates tall before the slope starts, as on the real part. */
 const LIP = 1;
+/** Track: how much of its height is bed, and how far out its rails lie, how wide and how dark. */
+const BED = 0.35;
+const RAIL = { out: 2.5, half: 0.3, shade: 0.45 } as const;
 /** Families that fill their cells, so a face against one is out of sight. */
 const HOLLOW = new Set<Part['family']>(['foliage', 'detail', 'door', 'window', 'cone', 'round']);
 
@@ -129,6 +132,44 @@ export function brickChunk(
   // Build-grid studs and plates to scene units: the frame is centred and z runs the other way.
   const at = (x: number, y: number, z: number): Point => [x - half, y * PLATE_HEIGHT, half - z];
 
+  /** Straight track: a low bed with two rails on it. As one box they would be a slab. */
+  const track = ({ minX, maxX, minY, maxY, minZ, maxZ }: Bounds, top: Point, side: Point) => {
+    const alongX = maxX - minX > maxZ - minZ;
+    const bed = minY + (maxY - minY) * BED;
+    const strip = (a: number, b: number, y0: number, y1: number, tint: Point) => {
+      const [x0, x1, z0, z1] = alongX ? [minX, maxX, a, b] : [a, b, minZ, maxZ];
+      mesh.quad(at(x0, y1, z0), at(x1, y1, z0), at(x1, y1, z1), at(x0, y1, z1), [0, 1, 0], tint);
+      for (const [edge, out] of [
+        [a, -1],
+        [b, 1],
+      ] as const)
+        if (alongX)
+          mesh.quad(
+            at(x0, y0, edge),
+            at(x1, y0, edge),
+            at(x1, y1, edge),
+            at(x0, y1, edge),
+            [0, 0, -out],
+            side,
+          );
+        else
+          mesh.quad(
+            at(edge, y0, z0),
+            at(edge, y0, z1),
+            at(edge, y1, z1),
+            at(edge, y1, z0),
+            [out, 0, 0],
+            side,
+          );
+    };
+    const [low, high] = alongX ? [minZ, maxZ] : [minX, maxX];
+    strip(low, high, minY, bed, top);
+    const middle = (low + high) / 2;
+    const dark: Point = [top[0] * RAIL.shade, top[1] * RAIL.shade, top[2] * RAIL.shade];
+    for (const off of [-RAIL.out, RAIL.out])
+      strip(middle + off - RAIL.half, middle + off + RAIL.half, bed, maxY, dark);
+  };
+
   bricks.forEach((brick, index) => {
     const part = parts[index];
     const { minX, maxX, minY, maxY, minZ, maxZ } = getWorldBounds(brick);
@@ -147,6 +188,11 @@ export function brickChunk(
     // A face of a piece on the grid is out of sight when the cells across it are all filled.
     const hidden = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) =>
       grid && covered(x0, x1, y0, y1, z0, z1);
+    if (part.trackEnds?.length === 2 && !brick.yaw && !brick.tilt && !brick.facing) {
+      const [w, d] = [maxX - minX, maxZ - minZ];
+      if (Math.max(w, d) === 16 && Math.min(w, d) === 8)
+        return track({ minX, maxX, minY, maxY, minZ, maxZ }, top, side);
+    }
     const slope =
       !brick.tilt &&
       !brick.facing &&
