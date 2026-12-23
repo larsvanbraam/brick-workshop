@@ -342,6 +342,11 @@ export function GameStage({
   }, [gl, rig, invalidate]);
 
   useEffect(() => {
+    gl.setOpaqueSort(nearestFirst);
+    return () => gl.setOpaqueSort(null);
+  }, [gl]);
+
+  useEffect(() => {
     const texture = createStudioEnvironment(gl, 'studio');
     scene.environment = texture;
     return () => {
@@ -464,6 +469,23 @@ export function GameStage({
       </EffectComposer>
     </>
   );
+}
+
+/** What three's list of things to draw tells of each, as far as `nearestFirst` goes by it. */
+interface Drawn {
+  id: number;
+  z: number;
+  groupOrder: number;
+  renderOrder: number;
+}
+
+/**
+ * Draws what is near before what is behind it, so that what is hidden is not lit first. Left to
+ * itself three sorts by material before distance, and every chunk has materials of its own: chunks
+ * were drawn in the order they were loaded in.
+ */
+function nearestFirst(a: Drawn, b: Drawn) {
+  return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
 }
 
 /** The part of N8AO's pass that is set here, which its types leave out. */
