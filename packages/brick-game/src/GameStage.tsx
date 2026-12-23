@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { EffectComposer, N8AO, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { EffectComposer, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
 import {
   BackSide,
@@ -28,10 +28,10 @@ import {
   VIGNETTE_OFFSET,
   createStudioEnvironment,
 } from '@brick-workshop/render/cinematic-look';
+import type { FinishEffect } from '@brick-workshop/render/finish';
+import { Finish } from '@brick-workshop/render/finish-view';
 import { GradeEffect } from '@brick-workshop/render/grade';
-import { MotionBlurEffect } from '@brick-workshop/render/motion-blur';
-import { TiltShiftEffect } from '@brick-workshop/render/tilt-shift';
-import type { TiltShiftMode } from '@brick-workshop/render/tilt-shift';
+import { scaledRenderPass } from '@brick-workshop/render/resolution';
 import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import type { TiltShiftSetting } from './tilt-shift.ts';
@@ -456,15 +456,13 @@ export function GameStage({
       <primitive object={rig.target} />
       <primitive object={rig.fill} />
       {volcanoes && <primitive object={glow} />}
-      {/* No MSAA: at 4 samples it cost about 40% of a frame's GPU time, and the occlusion pass softens edges anyway. */}
-      <EffectComposer multisampling={0}>
-        <N8AO {...AMBIENT_OCCLUSION} ref={plainOcclusion} quality="low" halfRes />
-        {/* Both blurred before tone mapping, while bright light still spreads as light. */}
-        {tiltShift !== 'off' && <TiltShift key={tiltShift} mode={tiltShift} probe={probe} />}
-        {motionBlur > 0 && <MotionBlur intensity={motionBlur} />}
+      {/* No MSAA: at 4 samples it cost about 40% of a frame's GPU time, and the occlusion softens edges anyway. */}
+      <EffectComposer multisampling={0} renderPass={scaledRenderPass}>
+        {/* Blurred before tone mapping, while bright light still spreads as light. */}
+        <SceneFinish tiltShift={tiltShift} motionBlur={motionBlur} probe={probe} />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         {game().grade && <Graded clock={clock} />}
-        {/* The studio's outdoor vignette; it shares the tone mapping's pass, so it costs next to nothing. */}
+        {/* The studio's outdoor vignette; all of it is one pass, from the scene straight to the screen. */}
         <Vignette offset={VIGNETTE_OFFSET} darkness={DAYLIGHT.vignette} />
       </EffectComposer>
     </>
@@ -488,24 +486,6 @@ function nearestFirst(a: Drawn, b: Drawn) {
   return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
 }
 
-/** The part of N8AO's pass that is set here, which its types leave out. */
-interface OcclusionPass {
-  autoDetectTransparency: boolean;
-  configuration: { transparencyAware: boolean };
-}
-
-/**
- * Left to itself the occlusion pass draws everything see-through twice more every frame, to shade what
- * stands behind it: in a street full of windows that was a third of the frame. It also keeps looking
- * for such materials, so that is switched off too.
- */
-function plainOcclusion(instance: unknown) {
-  const pass = instance as OcclusionPass | null;
-  if (!pass) return;
-  pass.autoDetectTransparency = false;
-  pass.configuration.transparencyAware = false;
-}
-
 /** The game's own colouring of the picture, for a game that has one. */
 function Graded({ clock }: { clock: DayClock }) {
   const effect = useMemo(() => {
@@ -517,27 +497,25 @@ function Graded({ clock }: { clock: DayClock }) {
   return <primitive object={effect} dispose={null} />;
 }
 
-/** Camera motion blur in the effect chain; the intensity changes without rebuilding the chain. */
-function MotionBlur({ intensity }: { intensity: number }) {
-  const camera = useThree((state) => state.camera);
-  const effect = useMemo(() => new MotionBlurEffect(camera), [camera]);
-  useEffect(() => () => effect.dispose(), [effect]);
-  effect.intensity = intensity;
-  return <primitive object={effect} dispose={null} />;
-}
-
 /** Closest the depth tilt-shift focuses, so in first person it is not all the world that blurs. */
 const NEAREST_FOCUS = 6;
 /** How quickly the focus follows when the camera pulls in or out: a share per second. */
 const FOCUS_EASE = 6;
 
-/** Tilt-shift in the effect chain; in depth mode the focus follows the minifigure. */
-function TiltShift({ mode, probe }: { mode: TiltShiftMode; probe: { current: WalkProbe | null } }) {
-  const effect = useMemo(() => new TiltShiftEffect(mode), [mode]);
-  useEffect(() => () => effect.dispose(), [effect]);
+/** What is read off the drawn scene; the depth tilt-shift's focus follows the minifigure. */
+function SceneFinish({
+  tiltShift,
+  motionBlur,
+  probe,
+}: {
+  tiltShift: TiltShiftSetting;
+  motionBlur: number;
+  probe: { current: WalkProbe | null };
+}) {
+  const effect = useRef<FinishEffect>(null);
   const eased = useRef(0);
   useFrame(({ camera }, delta) => {
-    if (mode !== 'depth') return;
+    if (tiltShift !== 'depth' || !effect.current) return;
     const walker = probe.current?.walker;
     // Through the middle of the figure (or of the vehicle it rides), not its feet.
     const target = walker
@@ -552,8 +530,15 @@ function TiltShift({ mode, probe }: { mode: TiltShiftMode; probe: { current: Wal
       eased.current === 0
         ? target
         : eased.current + (target - eased.current) * Math.min(1, delta * FOCUS_EASE);
-    effect.focus = eased.current;
+    effect.current.focus = eased.current;
   });
-  return <primitive object={effect} dispose={null} />;
+  return (
+    <Finish
+      ref={effect}
+      occlusion={AMBIENT_OCCLUSION}
+      tiltShift={tiltShift === 'off' ? undefined : tiltShift}
+      motion={motionBlur}
+    />
+  );
 }
 const focusPoint = new Vector3();

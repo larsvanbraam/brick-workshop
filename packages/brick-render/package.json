@@ -76,17 +76,25 @@
       "types": "./src/minifig-parts.ts",
       "import": "./src/minifig-parts.ts"
     },
+    "./finish": {
+      "types": "./src/finish.ts",
+      "import": "./src/finish.ts"
+    },
+    "./finish-view": {
+      "types": "./src/finish-view.tsx",
+      "import": "./src/finish-view.tsx"
+    },
     "./grade": {
       "types": "./src/grade.ts",
       "import": "./src/grade.ts"
     },
-    "./motion-blur": {
-      "types": "./src/motion-blur.ts",
-      "import": "./src/motion-blur.ts"
-    },
     "./part-thumbnails": {
       "types": "./src/part-thumbnails.ts",
       "import": "./src/part-thumbnails.ts"
+    },
+    "./resolution": {
+      "types": "./src/resolution.ts",
+      "import": "./src/resolution.ts"
     },
     "./scene-debug": {
       "types": "./src/scene-debug.tsx",
