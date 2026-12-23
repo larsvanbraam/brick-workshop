@@ -145,9 +145,11 @@ export function useWrecks(
         if (fault) cityRef.current.onHelp(vehicle.id);
         return;
       }
-      if (!fault || now < quiet) return;
+      // People here shrug a dent off. The Separators do not, nor on behalf of an ambulance.
+      const official = vehicle.beacon || vehicle.kind === 'ambulance';
+      if (!fault || !official || now < quiet) return;
       quiet = now + 1200;
-      trouble(vehicle.beacon ? 'bumpSeparator' : 'bump');
+      trouble('bumpSeparator');
     };
   }, [trouble, rubble, hurt, nearness, events, live, cityRef]);
 
@@ -220,7 +222,6 @@ export function useWrecks(
       const now = performance.now();
       if (now < quiet) return;
       quiet = now + 2500;
-      trouble('bump');
       if (fallen.length > 250) report('fall');
       if (fallen.length > 250)
         show({
@@ -233,7 +234,7 @@ export function useWrecks(
     return () => {
       for (const vehicle of vehicles) delete vehicle.onCrash;
     };
-  }, [vehicles, frame, smash, comeDown, hurt, show, trouble, report]);
+  }, [vehicles, frame, smash, comeDown, hurt, show, report]);
 
   /** Hurts the player: pieces fly, and with nothing left it is off to the nearest hospital. */
   const hurtPlayer = useCallback(

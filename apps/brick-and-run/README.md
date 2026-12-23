@@ -54,7 +54,8 @@ by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and
   some mornings (`src/play/weather/weather.ts`, drawn by `Rain.tsx`). Cars and lamps light up in the murk.
   In development, `brickAndRun.weather('storm')` holds one (`clear`, `cloudy`, `rain`, `storm`, `mist`),
   `brickAndRun.weather(null)` lets it go again.
-- **Heat** brings up to four patrol cars. Stay out of sight to cool down, or stop at a
+- **Heat** brings up to four patrol cars. A crash is nobody's business, unless it is into a patrol car or the
+  ambulance. Stay out of sight to cool down, or stop at a
   Spray It Don't Say It (100 studs) for a new colour. Stand still beside a Separator and you are
   separated: 10% of your studs, and you wake up at the nearest Separation Station.
 - **Health.** Hit someone and they hit back; it takes a few blows before they fall apart. Punches and blasts wear
