@@ -13,7 +13,10 @@ const MIN_GAP = 48;
  * Pushes dots that sit too close apart, each pair by half of what it lacks, a few rounds over.
  * It starts from where the camera puts them every frame, so it holds still while the camera does.
  */
-export function spreadApart(points: { x: number; y: number }[], gap = MIN_GAP) {
+export function spreadApart<Point extends { x: number; y: number }>(
+  points: Point[],
+  gap = MIN_GAP,
+) {
   for (let round = 0; round < 12; round++) {
     let moved = false;
     for (let a = 0; a < points.length; a++) {
