@@ -3,7 +3,7 @@ import type { PerspectiveCamera } from 'three';
 import type { Brick } from '@brick-workshop/engine';
 import type { VoiceTraits } from '@brick-workshop/audio/voice';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
-import type { Hazard, Scare, WandererSpec } from '@brick-workshop/npc/wanderers';
+import type { Hazard, Loss, Scare, WandererSpec } from '@brick-workshop/npc/wanderers';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
@@ -119,6 +119,9 @@ export interface Addon {
     onScared?: (id: string, at: { x: number; y: number; z: number }) => void;
     onKnocked?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
     onHurt?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
+    /** Somebody loses their hat or their head, and later finds it. */
+    onLost?: (id: string, at: { x: number; y: number; z: number }, what: Loss, by: Hazard) => void;
+    onFound?: (id: string, at: { x: number; y: number; z: number }, what: Loss) => void;
     onPunch?: (id: string, at: { x: number; y: number; z: number }) => void;
   };
   /**

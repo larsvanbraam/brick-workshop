@@ -1,3 +1,4 @@
+import { Sight } from './Sight.tsx';
 import { Key, useUsingPad } from '@brick-workshop/game/input-hint.tsx';
 import { BLUEPRINTS } from '../building/build.ts';
 import type { City } from '../city/city.tsx';
@@ -130,7 +131,7 @@ export function Hud({
       )}
       {driving === null && !venue && drawing === null && (
         <>
-          {weapon.kind !== 'swing' && <div className="sight" aria-hidden />}
+          {weapon.kind !== 'swing' && <Sight />}
           <div
             // Anew for each weapon, so that it is introduced again.
             key={weapon.id}
@@ -146,7 +147,12 @@ export function Hud({
               {weapon === FISTS
                 ? 'punch'
                 : { swing: 'swing', shoot: 'fire', throw: 'throw' }[weapon.kind]}{' '}
-              · <Key k="B" pad="LT" /> build
+              {weapon.kind !== 'swing' && (
+                <>
+                  · <Key k="right click" pad="LT" /> aim{' '}
+                </>
+              )}
+              · <Key k="B" pad="D-pad ◂" /> build
               {carried.size > 0 && (
                 <>
                   {' '}

@@ -39,6 +39,9 @@ by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and
 - **Weapons** lie about the city: fifteen, from your own fists to The Great Separator. The better it is,
   the fewer there are and the further out of the way. A click or `G` uses one, `Q` or the wheel changes.
   Dynamite and rockets go off like a car does.
+- **Take aim** with the right mouse button (LT): the camera comes in over the shoulder and shots go where they are meant to.
+  The sight opens up as you fire or run and says what it is on. A shot at the head takes the hat off first, and then the
+  head; whoever it was goes looking for it.
 - **Slide.** The handbrake in a turn breaks the back away and leaves marks on the road; let it go and the tyres bite again.
 - **The way there** is drawn along the roads on both maps (`src/world/roads/route.ts`). `N` opens the big one: click for a marker of
   your own, on it again to take it off, and hide the kinds of pin you do not need.

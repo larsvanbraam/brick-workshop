@@ -59,6 +59,8 @@ export interface MinifigRig {
   rightArm: Group | null;
   /** The head, which turns to look round; absent on the stand-in figure. */
   head?: Group | null;
+  /** What is on the head, if anything. */
+  hat?: Object3D | null;
 }
 
 /** An LDraw transform line's position and matrix (`x y z a b c d e f g h i`). */
@@ -118,7 +120,8 @@ export function buildMinifig(
   neck.position.set(0, -24, 0);
   neck.add(part(models[outfit.head] ? outfit.head : CLASSIC_OUTFIT.head, outfit.skin));
   const { headgear } = outfit;
-  if (headgear && models[headgear.part]) neck.add(part(headgear.part, headgear.color));
+  const hat = headgear && models[headgear.part] ? part(headgear.part, headgear.color) : null;
+  if (hat) neck.add(hat);
   body.add(neck);
   body.add(placed(part('3815', outfit.hips), new Matrix4().makeTranslation(0, 32, 0)));
   const leg = (id: string) => {
@@ -147,6 +150,7 @@ export function buildMinifig(
   return {
     body,
     head: neck,
+    hat,
     rightLeg: leg('3816'),
     leftLeg: leg('3817'),
     rightArm,

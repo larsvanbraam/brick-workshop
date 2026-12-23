@@ -929,6 +929,8 @@ function People({
       scares={people?.scares}
       onScared={people?.onScared}
       onHurt={people?.onHurt}
+      onLost={people?.onLost}
+      onFound={people?.onFound}
       onPunch={people?.onPunch}
     />
   );

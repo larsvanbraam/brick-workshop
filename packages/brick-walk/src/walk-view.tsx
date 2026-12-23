@@ -33,6 +33,12 @@ export interface WalkProbe {
    * something; it swings along with the walk when left out.
    */
   arm?: number | null;
+  /** Whether it takes careful aim: the camera comes in over the shoulder and the view turns finer. */
+  aim?: boolean;
+  /** Whether it has something to aim with: the camera hangs aside, so the figure is not in the way of it. */
+  armed?: boolean;
+  /** How far the camera has come in for that, 0 to 1. */
+  zoom?: number;
 }
 
 /**
@@ -63,6 +69,8 @@ const SHOW_FIGURE = 1.9;
 /** How fast the follow camera eases back out once a wall is out of the way, per second. */
 const FOLLOW_EASE_OUT = 5;
 const WALK_FOV = 70;
+/** Taking aim: how much narrower the view gets, in degrees, how much nearer, how far aside, and how fast. */
+const AIM = { narrower: 25, nearer: 3.7, aside: 2.5, armed: 1.9, ease: 11, finer: 0.5 } as const;
 
 const KEYS = {
   forward: ['KeyW', 'ArrowUp'],
@@ -218,6 +226,10 @@ export function WalkMode({
     sounds.setEnabled(sound);
   }, [sounds, sound]);
   useEffect(() => () => sounds.dispose(), [sounds]);
+  /** How far in the camera is for careful aim, 0 to 1. */
+  const zoom = useRef(0);
+  /** How far aside it hangs, in studs. */
+  const shoulder = useRef(0);
   const figure = useRef<MinifigRig>({
     forward: 1,
     root: null,
@@ -393,9 +405,10 @@ export function WalkMode({
     const move = (event: MouseEvent) => {
       if (ridingRef.current || !activeRef.current) return;
       if (document.pointerLockElement !== element && !dragging) return;
-      look.current.yaw -= event.movementX * LOOK_SPEED;
+      const speed = LOOK_SPEED * (1 - AIM.finer * zoom.current);
+      look.current.yaw -= event.movementX * speed;
       if (pad.current.simple) return;
-      look.current.pitch = clampPitch(look.current.pitch - event.movementY * LOOK_SPEED);
+      look.current.pitch = clampPitch(look.current.pitch - event.movementY * speed);
     };
     // Capture: runs before the camera rig's listeners on the window.
     window.addEventListener('keydown', keydown, true);
@@ -421,7 +434,22 @@ export function WalkMode({
   const behind = useMemo(() => new Vector3(), []);
   /** The follow camera's distance last frame, and whether the figure is hidden for being too close. */
   const follow = useRef({ distance: FOLLOW_DISTANCE, hideFigure: false });
+  const aside = useMemo(() => new Vector3(), []);
   useFrame(({ clock }, delta) => {
+    // In for careful aim, and out again.
+    const zoomed = zoom.current;
+    const aiming = Boolean(probe?.current?.aim) && !ridingRef.current;
+    const step = Math.min(1, delta * AIM.ease);
+    zoom.current += ((aiming ? 1 : 0) - zoom.current) * step;
+    if (Math.abs((aiming ? 1 : 0) - zoom.current) < 0.004) zoom.current = aiming ? 1 : 0;
+    if (ridingRef.current) zoom.current = 0;
+    const beside = aiming ? AIM.aside : probe?.current?.armed ? AIM.armed : 0;
+    shoulder.current += (beside - shoulder.current) * step;
+    if (probe?.current) probe.current.zoom = zoom.current;
+    if (zoom.current !== zoomed && camera instanceof PerspectiveCamera) {
+      camera.fov = WALK_FOV - AIM.narrower * zoom.current;
+      camera.updateProjectionMatrix();
+    }
     if (ridingRef.current) {
       if (figure.current.root) figure.current.root.visible = false;
       // Still read, so a button held while getting out is not taken as a press.
@@ -439,6 +467,7 @@ export function WalkMode({
     let strafe = (pressed(KEYS.right) ? 1 : 0) - (pressed(KEYS.left) ? 1 : 0);
     let rise = (pressed(KEYS.jump) ? 1 : 0) - (pressed(KEYS.sink) ? 1 : 0);
     let run = fly.current.sprint || (!airborne && pressed(KEYS.run));
+    const finer = 1 - AIM.finer * zoom.current;
     const simple = pad.current.simple;
     // Simple controls: sideways turns instead of strafing.
     let turn = 0;
@@ -466,9 +495,9 @@ export function WalkMode({
       if (pad.current.sprint || (!airborne && gamepad.run)) run = true;
       // Cubed, so small pushes aim finely and a full push turns fast.
       if (!simple) {
-        look.current.yaw -= gamepad.lookX ** 3 * LOOK_RATE.yaw * delta;
+        look.current.yaw -= gamepad.lookX ** 3 * LOOK_RATE.yaw * finer * delta;
         look.current.pitch = clampPitch(
-          look.current.pitch + gamepad.lookY ** 3 * LOOK_RATE.pitch * delta,
+          look.current.pitch + gamepad.lookY ** 3 * LOOK_RATE.pitch * finer * delta,
         );
       }
       if (gamepad.pressed.a) {
@@ -487,6 +516,8 @@ export function WalkMode({
       look.current.pitch += (SIMPLE_PITCH - look.current.pitch) * Math.min(1, delta * 4);
     }
 
+    // Nobody runs and aims.
+    if (aiming) run = false;
     const wasGrounded = current.grounded;
     // The speed it was falling at, before the ground stops it.
     const fallSpeed = current.velocityY - MINIFIG.gravity * Math.min(delta, 1 / 20);
@@ -544,7 +575,13 @@ export function WalkMode({
         -Math.sin(pitch),
         Math.cos(yaw) * Math.cos(pitch),
       );
-      const room = followDistance(world, target, behind, FOLLOW_DISTANCE);
+      if (shoulder.current > 0.01) {
+        // Aside, so that the figure is not in front of what it aims at, as far as there is room.
+        aside.set(Math.cos(yaw), 0, -Math.sin(yaw));
+        target.addScaledVector(aside, followDistance(world, target, aside, shoulder.current));
+      }
+      const far = FOLLOW_DISTANCE - AIM.nearer * zoom.current;
+      const room = followDistance(world, target, behind, far);
       const state = follow.current;
       state.distance =
         room < state.distance

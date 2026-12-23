@@ -60,3 +60,33 @@ describe('somebody hit', () => {
     expect(landed).toBe(true);
   });
 });
+
+describe('somebody without a head', () => {
+  it('stumbles about, finds it, and pays no heed to anybody', () => {
+    const [world, npc] = [floor(), someone()];
+    npc.angry = 16;
+    npc.quest = { x: 6, z: -5, dazed: 2, blind: true };
+    let punches = 0;
+    const gap = () => Math.hypot(npc.walker.x - 6, npc.walker.z + 5);
+    let left = Infinity;
+    for (let t = 0; t < 9 && left > 1; t += 1 / 60) {
+      stepWanderer(world, npc, rules, { x: 0.5, y: 1, z: 0.5 }, 1 / 60);
+      if (npc.landed) punches++;
+      expect(npc.mode).toBe('seek');
+      left = gap();
+    }
+    expect(left).toBeLessThan(1);
+    expect(punches).toBe(0);
+    npc.quest = null;
+    stepWanderer(world, npc, rules, null, 1 / 60);
+    expect(npc.mode).toBe('idle');
+  });
+
+  it('has a fight first when it is only a hat', () => {
+    const [world, npc] = [floor(), someone()];
+    npc.angry = 16;
+    npc.quest = { x: 6, z: -5, dazed: 0, blind: false };
+    stepWanderer(world, npc, rules, { x: 3, y: 1, z: 0 }, 1 / 60);
+    expect(npc.mode).toBe('fight');
+  });
+});

@@ -9,7 +9,7 @@ export interface Vec {
 }
 
 export type Struck =
-  | { kind: 'person'; at: Vec }
+  | { kind: 'person'; at: Vec; /** By the head. */ high?: boolean }
   | { kind: 'vehicle'; id: string }
   /** A wall, or the ground. */
   | { kind: 'solid' };
@@ -46,11 +46,11 @@ export class Shots {
     this.dice = dice;
   }
 
-  /** Lets fly from a hand toward a spot: every pellet of it, straying as it does. */
-  fire(weapon: Weapon, from: Vec, toward: Vec) {
+  /** Lets fly from a hand toward a spot: every pellet of it, straying `most` radians at the most. */
+  fire(weapon: Weapon, from: Vec, toward: Vec, most = weapon.stray ?? 0) {
     const way = unit({ x: toward.x - from.x, y: toward.y - from.y, z: toward.z - from.z });
     const speed = weapon.speed ?? 60;
-    const stray = () => (this.dice() - 0.5) * 2 * (weapon.stray ?? 0);
+    const stray = () => (this.dice() - 0.5) * 2 * most;
     for (let i = 0; i < (weapon.pellets ?? 1); i++) {
       const aim = unit({ x: way.x + stray(), y: way.y + stray(), z: way.z + stray() });
       // Thrown things go in an arc.

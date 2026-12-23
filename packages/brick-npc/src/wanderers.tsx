@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { atRest } from '@brick-workshop/render/at-rest';
 import { EdgeLod } from '@brick-workshop/render/edge-lod';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Group, Vector3 } from 'three';
+import { Box3, Group, Quaternion, Vector3 } from 'three';
+import type { Object3D } from 'three';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { ANIMAL_PARTS } from '@brick-workshop/render/animal-parts';
 import { MINIFIG_BODY, MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
@@ -79,6 +80,11 @@ export interface Hazard {
    * and fall apart only once nothing is left. Without it they fall apart at once.
    */
   harm?: number;
+  /**
+   * It comes in at the head: a hat takes the worst of it and is gone, and without one the head comes off
+   * long before the rest of them would.
+   */
+  high?: boolean;
 }
 
 /** Something to run from, in scene units: a shot, a bang, a car up on the pavement. */
@@ -97,6 +103,80 @@ const REBUILD = 3.5;
 const GRUDGE = 16;
 /** How near the player has to come to somebody hostile, in studs. */
 const ON_SIGHT = 24;
+
+/** How much of a blow to the head a hat leaves, and how much more one does without. */
+const [HATTED, BARE] = [0.4, 2.5];
+/** The longest somebody goes without a head, in seconds: they are never far. */
+const HEADLESS = 11;
+
+/** What somebody can lose and go looking for. */
+export type Loss = 'hat' | 'head';
+
+/** A hat or a head that came off: on its own now, and where it belongs. */
+interface Stray {
+  holder: Group;
+  thing: Object3D;
+  parent: Object3D;
+  position: Vector3;
+  quaternion: Quaternion;
+  scale: Vector3;
+  velocity: Vector3;
+  spin: Vector3;
+  /** The height it comes to rest at. */
+  floor: number;
+  age: number;
+}
+
+/** Takes something off somebody and sends it on its way, in the scene `group` is in. */
+function comesOff(thing: Object3D, group: Group, feet: number, push: { x: number; z: number }) {
+  const parent = thing.parent!;
+  const holder = new Group();
+  parent.updateWorldMatrix(true, true);
+  new Box3().setFromObject(thing).getCenter(holder.position);
+  group.worldToLocal(holder.position);
+  group.add(holder);
+  const stray: Stray = {
+    holder,
+    thing,
+    parent,
+    position: thing.position.clone(),
+    quaternion: thing.quaternion.clone(),
+    scale: thing.scale.clone(),
+    velocity: new Vector3(push.x * 0.5, 9 + Math.random() * 3, push.z * 0.5),
+    spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(
+      16,
+    ),
+    floor: feet + 0.55,
+    age: 0,
+  };
+  holder.attach(thing);
+  return stray;
+}
+
+function putBack({ holder, thing, parent, position, quaternion, scale }: Stray) {
+  parent.add(thing);
+  thing.position.copy(position);
+  thing.quaternion.copy(quaternion);
+  thing.scale.copy(scale);
+  thing.updateMatrix();
+  holder.removeFromParent();
+}
+
+/** Lets it fly, bounce and roll to a stop. */
+function tumble({ holder, velocity, spin, floor }: Stray, delta: number) {
+  velocity.y -= 30 * delta;
+  holder.position.addScaledVector(velocity, delta);
+  if (holder.position.y < floor) {
+    holder.position.y = floor;
+    velocity.y = velocity.y < -3 ? velocity.y * -0.45 : 0;
+    velocity.x *= 0.8;
+    velocity.z *= 0.8;
+    spin.multiplyScalar(0.82);
+  }
+  holder.rotation.x += spin.x * delta;
+  holder.rotation.y += spin.y * delta;
+  holder.rotation.z += spin.z * delta;
+}
 
 /** Further than this from the player, in studs, they stand still and are not drawn. */
 const ACTIVE_RANGE = 90;
@@ -120,6 +200,9 @@ interface Person {
   /** How much of them still holds, of 1, and the blows they have already felt. */
   left: number;
   felt: WeakSet<Hazard>;
+  /** What they have lost and not found yet, and the head while it is off. */
+  lost: Map<Loss, Stray>;
+  head: MinifigRig['head'];
 }
 
 /** How long someone keeps facing the player after a line, in seconds. */
@@ -156,6 +239,8 @@ export function Wanderers({
   onKnocked,
   onHurt,
   onPunch,
+  onLost,
+  onFound,
 }: {
   world: WalkWorld;
   specs: readonly WandererSpec[];
@@ -175,6 +260,9 @@ export function Wanderers({
   onKnocked?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
   /** Somebody takes a blow and stays on their feet. */
   onHurt?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
+  /** Somebody loses their hat, or their head. Whoever loses that has had enough, but is not in pieces. */
+  onLost?: (id: string, at: { x: number; y: number; z: number }, what: Loss, by: Hazard) => void;
+  onFound?: (id: string, at: { x: number; y: number; z: number }, what: Loss) => void;
   /** Someone angry lands a punch on the player. */
   onPunch?: (id: string, at: { x: number; y: number; z: number }) => void;
 }) {
@@ -208,6 +296,7 @@ export function Wanderers({
     for (const [id, person] of people)
       if (!wanted.has(id)) {
         group.remove(person.rig.rig.root);
+        for (const { holder } of person.lost.values()) group.remove(holder);
         people.delete(id);
         positions?.delete(id);
         talk?.pets.delete(id);
@@ -255,6 +344,8 @@ export function Wanderers({
         apart: 0,
         left: 1,
         felt: new WeakSet(),
+        lost: new Map(),
+        head: null,
       });
       if (spec.pet !== undefined) talk?.pets.set(spec.id, spec.pet);
     }
@@ -291,14 +382,39 @@ export function Wanderers({
         if (!root.visible) continue;
       }
       let broken: Hazard | null = null;
+      const rejoin = (what: Loss) => {
+        const stray = person.lost.get(what);
+        if (!stray || person.rig.kind !== 'minifig') return;
+        putBack(stray);
+        person.lost.delete(what);
+        if (what === 'head') person.rig.rig.head = person.head;
+      };
+      const lose = (what: Loss, thing: Object3D, by: Hazard) => {
+        const push = { x: by.velocityX, z: by.velocityZ };
+        person.lost.set(what, comesOff(thing, group, walker.y, push));
+        onLost?.(id, { x: walker.x, y: walker.y, z: walker.z }, what, by);
+      };
       if (person.rig.kind === 'minifig')
         for (const danger of dangers) {
           if (broken || person.felt.has(danger)) continue;
           if (Math.hypot(danger.x - walker.x, danger.z - walker.z) >= danger.radius) continue;
           if (Math.abs(danger.y - walker.y) >= MINIFIG.height) continue;
           person.felt.add(danger);
-          person.left -= danger.harm ?? 1;
-          if (person.left <= 0.001) broken = danger;
+          const { rig } = person.rig;
+          const high = danger.high === true && Boolean(rig.head);
+          const hatted = high && Boolean(rig.hat) && !person.lost.has('hat');
+          if (hatted) lose('hat', rig.hat!, danger);
+          person.left -= (danger.harm ?? 1) * (hatted ? HATTED : high ? BARE : 1);
+          if (person.left <= 0.001 && high && !hatted) {
+            // Off it comes, and the rest of them goes looking for it.
+            const { head } = rig;
+            person.head = head;
+            rig.head = null;
+            person.left = 1;
+            reel(npc, { x: danger.velocityX * 0.55, z: danger.velocityZ * 0.55 });
+            npc.quest = { x: walker.x, z: walker.z, dazed: 2.6, blind: true };
+            lose('head', head!, danger);
+          } else if (person.left <= 0.001) broken = danger;
           else {
             npc.angry = GRUDGE;
             reel(npc, { x: danger.velocityX * 0.55, z: danger.velocityZ * 0.55 });
@@ -307,6 +423,9 @@ export function Wanderers({
         }
       if (broken) {
         // That settles it: back together, there are no hard feelings.
+        rejoin('head');
+        rejoin('hat');
+        npc.quest = null;
         person.apart = REBUILD;
         person.left = 1;
         npc.angry = 0;
@@ -324,6 +443,28 @@ export function Wanderers({
           )
             onScared?.(id, { x: walker.x, y: walker.y, z: walker.z });
       if (at && distance < person.bolts) frighten(npc, at, 0.6);
+      for (const stray of person.lost.values()) {
+        stray.age += delta;
+        tumble(stray, delta);
+      }
+      // The head first: without it there is nothing to put a hat on.
+      const missing: Loss | null = person.lost.has('head')
+        ? 'head'
+        : person.lost.has('hat') && npc.angry <= 0
+          ? 'hat'
+          : null;
+      if (missing) {
+        const stray = person.lost.get(missing)!;
+        const { x, z } = stray.holder.position;
+        const blind = missing === 'head';
+        npc.quest = { x, z, dazed: npc.quest?.dazed ?? 0.4, blind };
+        const there = Math.hypot(x - walker.x, z - walker.z) < 1 && npc.quest.dazed <= 0;
+        if (there || stray.age > (blind ? HEADLESS : HEADLESS * 4)) {
+          rejoin(missing);
+          npc.quest = null;
+          onFound?.(id, { x: walker.x, y: walker.y, z: walker.z }, missing);
+        }
+      } else npc.quest = null;
       // Left alone, they pull themselves together again.
       if (npc.angry <= 0) person.left = Math.min(1, person.left + delta * 0.1);
       const speaker = talk?.speaker === id;
@@ -377,6 +518,13 @@ export function Wanderers({
           const wave = Math.sin(clock.elapsedTime * 14) * 0.25;
           rig.rightArm?.rotation.set((2.7 + wave) * rig.forward, 0, 0);
           rig.leftArm?.rotation.set((2.7 - wave) * rig.forward, 0, 0);
+        }
+        // Feeling about for it.
+        if (person.lost.has('head')) {
+          const { rig } = person.rig;
+          const feel = Math.sin(clock.elapsedTime * 7) * 0.3;
+          rig.rightArm?.rotation.set((1.45 + feel) * rig.forward, 0, 0);
+          rig.leftArm?.rotation.set((1.45 - feel) * rig.forward, 0, 0);
         }
         // Fists up, and the right one out when it swings.
         if (npc.mode === 'fight') {

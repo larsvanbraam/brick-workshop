@@ -9,6 +9,9 @@ import {
   MeshBasicMaterial,
   TorusGeometry,
   Vector3,
+  OctahedronGeometry,
+  PerspectiveCamera,
+  Quaternion,
 } from 'three';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
@@ -24,6 +27,7 @@ import { CITY_LAYER } from '../../world/map/map.ts';
 import { LEAN, SHOT, SWING as REACH, lean, pickTarget } from './aim.ts';
 import { STASH } from './stash.ts';
 import type { Stashed } from './stash.ts';
+import { Bloom, sight } from './sight.ts';
 import { Shots } from './shots.ts';
 import type { Shot, Struck, Vec } from './shots.ts';
 import type { Rarity, Weapon } from './weapons.ts';
@@ -70,6 +74,9 @@ export interface ArsenalProps {
   /** Walked over one. Says whether it was any use. */
   onFind: (weapon: Weapon) => boolean;
 }
+
+/** Seconds a muzzle flashes. */
+const FLASH = 0.055;
 
 /** How high over its stone's foot the grip of a sword stuck in one is. */
 const STUCK = 6;
@@ -118,12 +125,21 @@ export function Arsenal(props: ArsenalProps) {
     padFire: 'up' as 'up' | 'firing' | 'spent',
     padStep: false,
     padBuild: false,
+    /** The right button, held to take careful aim. */
+    aim: false,
+    /** How far the last shots have kicked the view up and aside, in radians, and what is left of the flash. */
+    kick: { up: 0, aside: 0 },
+    flash: 0,
+    /** Seconds until the sight looks again at what is in it, and what is said about the last shot. */
+    look: 0,
+    from: { x: 0, z: 0 },
+    pace: 0,
     /** Whether a controller was the last thing used, and so gets help aiming. */
     assist: false,
   });
   const { active } = props;
   useEffect(() => {
-    if (!active) state.current.down = state.current.pressed = false;
+    if (!active) state.current.down = state.current.pressed = state.current.aim = false;
   }, [active]);
 
   useEffect(() => {
@@ -141,7 +157,19 @@ export function Arsenal(props: ArsenalProps) {
     };
     const mousedown = (event: MouseEvent) => {
       // The click that takes hold of the mouse is not a shot.
+      if (event.button === 2) state.current.aim = live.current.active;
       if (event.button === 0 && document.pointerLockElement === element) press();
+    };
+    const mouseup = (event: MouseEvent) => {
+      if (event.button === 0) release();
+      if (event.button === 2) state.current.aim = false;
+    };
+    const blur = () => {
+      release();
+      state.current.aim = false;
+    };
+    const contextmenu = (event: MouseEvent) => {
+      if (live.current.active) event.preventDefault();
     };
     const keydown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return;
@@ -161,23 +189,26 @@ export function Arsenal(props: ArsenalProps) {
     };
     element.addEventListener('mousedown', mousedown);
     document.addEventListener('mousemove', mousemove);
-    window.addEventListener('mouseup', release);
+    window.addEventListener('mouseup', mouseup);
+    element.addEventListener('contextmenu', contextmenu);
     window.addEventListener('keydown', keydown);
     window.addEventListener('keyup', keyup);
-    window.addEventListener('blur', release);
+    window.addEventListener('blur', blur);
     element.addEventListener('wheel', wheel, { passive: true });
     return () => {
       element.removeEventListener('mousedown', mousedown);
       document.removeEventListener('mousemove', mousemove);
-      window.removeEventListener('mouseup', release);
+      window.removeEventListener('mouseup', mouseup);
+      element.removeEventListener('contextmenu', contextmenu);
       window.removeEventListener('keydown', keydown);
       window.removeEventListener('keyup', keyup);
-      window.removeEventListener('blur', release);
+      window.removeEventListener('blur', blur);
       element.removeEventListener('wheel', wheel);
     };
   }, [gl]);
 
   const [shots] = useState(() => new Shots());
+  const [bloom] = useState(() => new Bloom());
   // Kept for as long as the page is open, like the street lights.
   const rig = useMemo(() => {
     const root = new Group();
@@ -197,10 +228,19 @@ export function Arsenal(props: ArsenalProps) {
     first.scale.setScalar(0);
     first.frustumCulled = false;
     first.raycast = () => {};
-    root.add(studs, inView, first);
+    // The flash at the end of a barrel: always there, and too small to see but for a moment.
+    const flash = new Mesh(
+      new OctahedronGeometry(1, 0),
+      new MeshBasicMaterial({ color: '#ffe9a0', fog: false }),
+    );
+    flash.scale.setScalar(0);
+    flash.frustumCulled = false;
+    flash.raycast = () => {};
+    root.add(studs, inView, first, flash);
     return {
       root,
       studs,
+      flash,
       /** The weapon in the player's own view. */
       inView,
       shown: null as string | null,
@@ -215,8 +255,8 @@ export function Arsenal(props: ArsenalProps) {
     };
   }, []);
 
-  /** Where the player is aiming: whatever the middle of the view first meets. */
-  const aim = (eye: Vec, strikes: (at: Vec) => Struck | null) => {
+  /** Where the player is aiming: whatever the middle of the view first meets, and what that is. */
+  const aim = (eye: Vec, strikes: (at: Vec) => Struck | null): Vec & { on: Struck | null } => {
     const { ahead } = rig;
     camera.getWorldDirection(ahead);
     // From beside the figure on, so nothing between it and the camera is in the way.
@@ -227,21 +267,24 @@ export function Arsenal(props: ArsenalProps) {
         y: camera.position.y + ahead.y * far,
         z: camera.position.z + ahead.z * far,
       };
-      if (far > start + 2 && strikes(at)) return at;
+      const on = far > start + 2 ? strikes(at) : null;
+      if (on) return { ...at, on };
     }
     return {
       x: camera.position.x + ahead.x * 90,
       y: camera.position.y + ahead.y * 90,
       z: camera.position.z + ahead.z * 90,
+      on: null,
     };
   };
 
   useFrame(({ clock }, frameTime) => {
     const delta = Math.min(frameTime, 0.05);
     const now = clock.elapsedTime;
-    const { weapon, strikes, frame, probe, active: ready } = live.current;
+    const { weapon, strikes, frame, probe, counter, active: ready } = live.current;
     const walker = probe.current?.walker;
     if (!walker || !probe.current) return;
+    const { look } = probe.current;
     const mind = state.current;
     const eye = { x: walker.x, y: walker.y + MINIFIG.eye, z: walker.z };
 
@@ -260,9 +303,27 @@ export function Arsenal(props: ArsenalProps) {
     const step = pad?.has('rb') ? 1 : pad?.has('lb') ? -1 : 0;
     if (ready && step && !mind.padStep) live.current.onPick({ by: step });
     mind.padStep = step !== 0;
-    const build = pad?.has('lt') ?? false;
+    const build = pad?.has('left') ?? false;
     if (ready && build && !mind.padBuild) live.current.onBuild();
     mind.padBuild = build;
+
+    const aimed =
+      ready && !counter && weapon.kind !== 'swing' && (mind.aim || (pad?.has('lt') ?? false));
+    probe.current.aim = aimed;
+    probe.current.armed = ready && weapon.kind !== 'swing';
+    const zoom = probe.current.zoom ?? 0;
+    // How fast they go, evened out a little.
+    const gone =
+      Math.hypot(walker.x - mind.from.x, walker.z - mind.from.z) / Math.max(delta, 0.004);
+    mind.pace += (Math.min(16, gone) - mind.pace) * Math.min(1, delta * 9);
+    mind.from = { x: walker.x, z: walker.z };
+    bloom.step(delta);
+    // A handful of pellets goes wide whatever the care taken.
+    const base = weapon.kind === 'shoot' ? (weapon.stray ?? 0) : 0;
+    const stray = Math.max(
+      bloom.stray(base, mind.pace, weapon.kind === 'shoot' ? zoom : 1),
+      weapon.pellets ? base * 0.75 : 0,
+    );
 
     /** In plain sight: nothing solid between the eye and them. */
     const sees = ({ x, y, z }: Vec) => {
@@ -286,7 +347,6 @@ export function Arsenal(props: ArsenalProps) {
     if (ready && mind.assist && steering) {
       const target = seek(weapon.kind === 'swing' ? { ...REACH, cone: 0.4 } : LEAN);
       if (target) {
-        const { look } = probe.current;
         const turn = lean(camera.position, look, target, delta);
         look.yaw += turn.yaw;
         look.pitch += turn.pitch;
@@ -297,13 +357,21 @@ export function Arsenal(props: ArsenalProps) {
     // A blow that lands stops the arm for a moment, which is what makes it land.
     mind.held -= delta;
     if (mind.held <= 0) mind.swing += delta;
-    const { yaw, pitch } = probe.current.look;
+    // The view comes down again after a kick, but for what the player has made up for themselves.
+    const settle = Math.min(1, delta * 8);
+    look.pitch -= mind.kick.up * settle;
+    look.yaw -= mind.kick.aside * settle * 0.5;
+    mind.kick.up -= mind.kick.up * settle;
+    mind.kick.aside -= mind.kick.aside * settle;
+    mind.flash = Math.max(0, mind.flash - delta);
+    const lit = (mind.flash / FLASH) * ((rig.flash.userData.size as number | undefined) ?? 0);
+    rig.flash.scale.set(lit * 0.7, lit * 0.7, lit * 1.7);
+    const { yaw, pitch } = look;
     const way = {
       x: -Math.sin(yaw) * Math.cos(pitch),
       y: Math.sin(pitch),
       z: -Math.cos(yaw) * Math.cos(pitch),
     };
-    const { counter } = live.current;
     if (ready && counter) {
       if (mind.pressed) counter();
       // The button has to come up again before it fires anything.
@@ -322,8 +390,35 @@ export function Arsenal(props: ArsenalProps) {
           z: walker.z - Math.sin(yaw) * 0.8 + way.z * 1.4,
         };
         const helped = mind.assist && !weapon.blast ? seek(SHOT) : null;
-        shots.fire(weapon, hand, helped ?? aim(eye, strikes));
+        shots.fire(weapon, hand, helped ?? aim(eye, strikes), stray);
+        if (weapon.kind === 'shoot') {
+          bloom.shot(weapon.every);
+          const heavy = weapon.blast || weapon.pellets ? 0.04 : weapon.auto ? 0.009 : 0.021;
+          const kick = heavy * (1 - 0.45 * zoom);
+          mind.kick.up += kick;
+          mind.kick.aside += (Math.random() - 0.5) * kick * 0.7;
+          look.pitch += kick;
+          mind.flash = FLASH;
+          rig.flash.position.set(
+            hand.x + way.x * 1.5,
+            hand.y + way.y * 1.5 + 0.1,
+            hand.z + way.z * 1.5,
+          );
+          rig.flash.rotation.set(pitch, yaw, Math.random() * 3, 'YXZ');
+          rig.flash.userData.size = weapon.blast || weapon.pellets ? 0.9 : 0.5;
+        }
         live.current.onUse(weapon);
+      }
+    }
+    if (weapon.kind !== 'swing') {
+      sight.zoom = zoom;
+      sight.stray = stray;
+      if (camera instanceof PerspectiveCamera) sight.view = (camera.fov * Math.PI) / 180;
+      mind.look -= delta;
+      if (mind.look <= 0) {
+        mind.look = 0.07;
+        const { on } = aim(eye, strikes);
+        sight.on = ready && on ? (on.kind === 'person' && on.high ? 'head' : on.kind) : null;
       }
     }
     mind.pressed = false;
@@ -427,6 +522,15 @@ export function Arsenal(props: ArsenalProps) {
   return <primitive object={rig.root} />;
 }
 
+/** For drawing shots, so that a hail of them makes no garbage. */
+const streak = {
+  up: new Vector3(0, 1, 0),
+  along: new Vector3(),
+  turn: new Quaternion(),
+  at: new Vector3(),
+  size: new Vector3(0.8, 7, 0.8),
+};
+
 /** Studs as instances of one little disc; anything bigger as its own model, tumbling. */
 function drawShots(
   flying: readonly Shot[],
@@ -439,8 +543,14 @@ function drawShots(
   for (const shot of flying) {
     const { at, velocity, weapon, id } = shot;
     if (weapon.kind === 'shoot' && !weapon.blast) {
-      if (studs < MOST_STUDS)
-        rig.studs.setMatrixAt(studs++, rig.matrix.makeTranslation(at.x, at.y, at.z));
+      if (studs < MOST_STUDS) {
+        // Drawn out along its way, or at this speed there would be nothing to see of it.
+        const speed = Math.hypot(velocity.x, velocity.y, velocity.z) || 1;
+        streak.along.set(velocity.x / speed, velocity.y / speed, velocity.z / speed);
+        streak.turn.setFromUnitVectors(streak.up, streak.along);
+        streak.at.set(at.x, at.y, at.z);
+        rig.studs.setMatrixAt(studs++, rig.matrix.compose(streak.at, streak.turn, streak.size));
+      }
       continue;
     }
     about.add(id);

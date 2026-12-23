@@ -1,12 +1,14 @@
 import { useCallback, useRef, useState } from 'react';
 import { jolt } from '@brick-workshop/game/feel.ts';
 import { LAYER } from '@brick-workshop/game/frame.ts';
-import type { Hazard } from '@brick-workshop/npc/wanderers';
+import type { Hazard, Loss } from '@brick-workshop/npc/wanderers';
 import { VEHICLES, distanceTo, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import { CITY_LAYER } from '../../world/map/map.ts';
 import type { City } from '../city/city.tsx';
 import { PUNCH } from './health.ts';
-import { crunch, thwack } from './impact.ts';
+import { crunch, thwack, pop, tick } from './impact.ts';
+import { mark } from './sight.ts';
+import type { Mark } from './sight.ts';
 import type { Struck, Vec } from './shots.ts';
 import type { Weapon } from './weapons.ts';
 import { GUARD, OFFICER } from '../jobs/people.ts';
@@ -29,6 +31,17 @@ const CROSS = [
   '“Right. Hold my hat.”',
   '“I have fists too, you know! C-shaped ones!”',
 ] as const;
+
+/** Said by a head on the ground, or by whoever is without one. */
+const HEADLESS = [
+  '“Has anybody seen a head? Round, yellow, looks like me.”',
+  '“Warmer… warmer… no, that is a lamppost.”',
+  '“I can see my house from here! And my back.”',
+  '“Do not move! …I meant me.”',
+] as const;
+
+/** How tall somebody is with a hat on, and how high their head starts, in studs. */
+const [TALL, NECK] = [5.4, 3.65];
 
 /** Blows and shots, whoever gives them: what they meet, and what that does. */
 export function useFights(
@@ -63,8 +76,12 @@ export function useFights(
       )
         return { kind: 'vehicle', id: each.id };
     for (const { x, y, z } of positions.values())
-      if (at.y > y && at.y < y + 4.6 && Math.hypot(x - at.x, z - at.z) < 0.95)
-        return { kind: 'person', at: { x, y, z } };
+      if (at.y > y && at.y < y + TALL && Math.hypot(x - at.x, z - at.z) < 0.95) {
+        // Between the shoulders and the head there is little else.
+        const high = at.y > y + NECK;
+        if (!high || Math.hypot(x - at.x, z - at.z) < 0.85)
+          return { kind: 'person', at: { x, y, z }, high };
+      }
     const r = 0.08;
     const solid = walk.query({
       minX: at.x - r,
@@ -94,7 +111,12 @@ export function useFights(
       trouble('bump');
     };
     const push = { x: way.x * used.push, z: way.z * used.push };
+    /** Lets whoever fired know what became of it. */
+    const told = (kind: Mark) => {
+      if (used.kind !== 'swing' && mark(kind)) tick(kind);
+    };
     if (struck.kind === 'person') {
+      told('hit');
       cityRef.current.frighten(struck.at, 12);
       blasts.push({
         hazard: {
@@ -103,6 +125,7 @@ export function useFights(
           velocityX: way.x * (6 + used.push),
           velocityZ: way.z * (6 + used.push),
           harm: used.harm,
+          ...(struck.high ? { high: true } : {}),
         },
         until: performance.now() + 120,
       });
@@ -115,6 +138,7 @@ export function useFights(
       pilots.strike(hit.id, at, push);
       rubble.burst({ ...at, y: at.y - 2 }, [hit.paint ?? 71, 71], { x: 0, z: 0 }, 0.4);
       crunch(0.12 + used.hurt);
+      told('metal');
       return offence();
     }
     // Walls take a while to give; nothing happens to the ground.
@@ -187,7 +211,11 @@ export function useFights(
       const push = { x: by.velocityX * 0.7, z: by.velocityZ * 0.7 };
       rubble.burst(at, [14, 14, 14, 4, 4, 1, 1, 70], push);
       thwack(1);
-      if (by.harm !== undefined) jolt(0.4);
+      if (by.harm !== undefined) {
+        jolt(0.4);
+        if (mark('down')) tick('down');
+      }
+      // Run over, that is, not shot.
       else if (by.velocityX || by.velocityZ) jolt(0.22);
       if (id.startsWith(OFFICER)) {
         setOfficers((now) => now.filter((each) => each.id !== id));
@@ -207,6 +235,42 @@ export function useFights(
     },
     [rubble, trouble, show, positions, live, setOfficers, setBeaten, cityRef],
   );
+
+  /** Off goes a hat, or a head. */
+  const onLost = useCallback(
+    (id: string, at: { x: number; y: number; z: number }, what: Loss, by: Hazard) => {
+      pop(false);
+      if (what === 'hat') {
+        if (mark('high')) tick('high');
+        return;
+      }
+      if (mark('down')) tick('down');
+      jolt(0.25);
+      rubble.burst(
+        { ...at, y: at.y + 1 },
+        [14, 14],
+        { x: by.velocityX * 0.3, z: by.velocityZ * 0.3 },
+        0.25,
+      );
+      // That is the end of it for an officer, and for whoever a job is about.
+      if (id.startsWith(OFFICER)) {
+        positions.delete(id);
+        setOfficers((now) => now.filter((each) => each.id !== id));
+        return trouble('bumpSeparator');
+      }
+      if (cityRef.current.onBlow(id, true)) return;
+      if (id.startsWith(GUARD)) {
+        live.current.beaten = new Set(live.current.beaten).add(id);
+        setBeaten(live.current.beaten);
+        return;
+      }
+      trouble('bump');
+      const line = HEADLESS[Math.floor(Math.random() * HEADLESS.length)]!;
+      show({ title: 'Lost their head', text: line, tone: 'bad' });
+    },
+    [rubble, positions, setOfficers, trouble, cityRef, live, setBeaten, show],
+  );
+  const onFound = useCallback(() => pop(true), []);
 
   const crossUntil = useRef(0);
   /** Somebody takes a blow, and minds. */
@@ -241,6 +305,6 @@ export function useFights(
     [probe, vehicles, hurt, hurtPlayer],
   );
 
-  return { strikes, targets, land, swingAt, hazards, onKnocked, onHurt, onPunch };
+  return { strikes, targets, land, swingAt, hazards, onKnocked, onHurt, onLost, onFound, onPunch };
 }
 export type Fights = ReturnType<typeof useFights>;

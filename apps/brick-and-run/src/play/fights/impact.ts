@@ -57,6 +57,36 @@ export function whoosh() {
   if (on) burst(on, { from: 500, to: 1700, level: 0.07, length: 0.16 });
 }
 
+/** A shot lands, for whoever fired it: a dry tick, brighter for a hat or a head and lower for the last of somebody. */
+export function tick(mark: 'hit' | 'high' | 'down' | 'metal') {
+  const on = benchOn('effects');
+  if (!on) return;
+  const [from, level, length] = {
+    metal: [2500, 0.07, 0.03],
+    hit: [1750, 0.16, 0.045],
+    high: [2700, 0.2, 0.07],
+    down: [900, 0.24, 0.12],
+  }[mark] as [number, number, number];
+  tone(on, { wave: 'triangle', from, to: from * 0.8, level, length });
+  if (mark === 'high' || mark === 'down')
+    tone(on, {
+      wave: 'triangle',
+      from: from * 1.5,
+      to: from * 1.45,
+      level: level * 0.7,
+      length,
+      after: 0.05,
+    });
+}
+
+/** A head comes off its neck, or goes back on: the sound of one stud. */
+export function pop(on: boolean) {
+  const bench = benchOn('effects');
+  if (!bench) return;
+  tone(bench, { from: on ? 260 : 520, to: on ? 640 : 190, level: 0.42, length: 0.09, slide: 0.07 });
+  burst(bench, { type: 'highpass', from: 3600, to: 2600, level: 0.14, length: 0.025 });
+}
+
 /** A shot: a plastic one, but a shot. */
 export function crack(heavy: boolean) {
   const on = benchOn('effects');

@@ -178,7 +178,7 @@ export function useRunAddon(host: AddonHost): Addon {
   const onFrame = useCallback((delta: number) => stepRef.current(delta), [stepRef]);
 
   const { doing, goal, marks, pins } = jobs;
-  const { hazards, onKnocked, onHurt, onPunch } = fights;
+  const { hazards, onKnocked, onHurt, onLost, onFound, onPunch } = fights;
   const people = useMemo(
     () => ({
       positions,
@@ -193,6 +193,8 @@ export function useRunAddon(host: AddonHost): Addon {
       onScared: (id: string) => cityRef.current.onScared(id),
       onKnocked,
       onHurt,
+      onLost,
+      onFound,
       onPunch,
     }),
     [
@@ -200,6 +202,8 @@ export function useRunAddon(host: AddonHost): Addon {
       hazards,
       onKnocked,
       onHurt,
+      onLost,
+      onFound,
       onPunch,
       done,
       active,

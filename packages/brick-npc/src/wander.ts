@@ -29,7 +29,7 @@ export interface Wanderer {
   /** Which way it faces (the walker's yaw: 0 looks toward -z), and which way it means to go. */
   yaw: number;
   heading: number;
-  mode: 'walk' | 'idle' | 'greet' | 'flee' | 'fight';
+  mode: 'walk' | 'idle' | 'greet' | 'flee' | 'fight' | 'seek';
   temper: Temper;
   pace: number;
   /** Seconds left in this stroll or rest. */
@@ -60,6 +60,11 @@ export interface Wanderer {
   /** Seconds since its last punch began, and whether one lands this step. */
   punch: number;
   landed: boolean;
+  /**
+   * Something of its own it is after, and how long it stumbles about first, in seconds. `blind`, it lets
+   * everything else be, a fight included: it has just lost its head.
+   */
+  quest: { x: number; z: number; dazed: number; blind: boolean } | null;
   /** A seeded 0 to 1 generator: its choices are its own. */
   next: () => number;
 }
@@ -126,6 +131,7 @@ export function createWanderer(
     knocked: { x: 0, z: 0 },
     punch: Infinity,
     landed: false,
+    quest: null,
     next,
   };
 }
@@ -211,6 +217,7 @@ export function stepWanderer(
   npc.landed = false;
   const gap = player ? Math.hypot(player.x - walker.x, player.z - walker.z) : Infinity;
   if (gap > GIVES_UP) npc.angry = 0;
+  if (npc.quest?.blind) npc.angry = npc.startled = npc.talking = 0;
   const fighting = npc.angry > 0 && player !== null;
   // Nobody chats in the middle of a fight, or running from one.
   if (fighting || (npc.startled > 0 && npc.scare)) npc.talking = 0;
@@ -224,7 +231,9 @@ export function stepWanderer(
   const reaction = npc.temper === 'friendly' ? 'greet' : npc.temper === 'shy' ? 'flee' : null;
   if (fighting) {
     npc.mode = 'fight';
-  } else if (npc.mode === 'fight') {
+  } else if (npc.quest && !startled && !talking) {
+    npc.mode = 'seek';
+  } else if (npc.mode === 'fight' || npc.mode === 'seek') {
     npc.mode = 'idle';
     npc.timer = 1 + npc.next() * 2;
   } else if (startled) {
@@ -276,6 +285,14 @@ export function stepWanderer(
     if (gap < PUNCH_REACH && level && npc.punch > PUNCH_EVERY) npc.punch = 0;
     npc.landed =
       before < PUNCH_LANDS && npc.punch >= PUNCH_LANDS && gap < PUNCH_REACH + 0.6 && level;
+  } else if (npc.mode === 'seek') {
+    const quest = npc.quest!;
+    quest.dazed -= delta;
+    // Round and about at first, and then straight for it.
+    if (quest.dazed > 0) npc.heading += Math.sin(quest.dazed * 5) * 3.4 * delta;
+    else npc.heading = yawToward(walker, quest);
+    forward = quest.dazed > 0 ? 0.35 : 0.6;
+    jump = npc.stuck > 0.35;
   } else if (npc.mode === 'greet') {
     npc.heading = yawToward(walker, player!);
     npc.greeting += delta;
