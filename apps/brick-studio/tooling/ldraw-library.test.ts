@@ -169,6 +169,34 @@ describe('local LDraw assets', () => {
     expect(colorize).toHaveBeenCalledTimes(2);
     third.dispose();
   });
+  it('puts what a cache has no room left for in small buffers of its own, and leaves the rest', () => {
+    const geometry = new BoxGeometry(20, 24, 20).translate(0, 12, 0);
+    const model = new Group().add(new Mesh(geometry, new MeshStandardMaterial()));
+    // Room for one box of 24 corners.
+    const cache = new LookCache({ faces: { vertices: 30, indices: 40 } });
+    const brick = { id: 'a', partId: '3005', color: 4, x: 2, y: 0, z: 2, rotation: 0 as const };
+    const batch = new LDrawBatch((part) => part, { cache, cullEach: false });
+    batch.update([{ brick, model }], 16);
+    const [first] = batch.meshes;
+    const { array } = first.geometry.getAttribute('position');
+    const other = { ...brick, id: 'b', color: 1, x: 9 };
+    batch.update(
+      [brick, other].map((each) => ({ brick: each, model })),
+      16,
+    );
+    expect(batch.meshes).toHaveLength(2);
+    expect(first.geometry.getAttribute('position').array).toBe(array);
+    expect(batch.meshes[1].geometry).not.toBe(first.geometry);
+    expect(batch.stats().layers.map(({ instances }) => instances)).toEqual([1, 1]);
+    batch.object.updateMatrixWorld(true);
+    for (const { x, id } of [brick, other]) {
+      const ray = new Raycaster(new Vector3(x + 0.5 - 8, 4, 5.5), new Vector3(0, -1, 0));
+      const [hit] = ray.intersectObject(batch.object);
+      expect(hit.object.userData.brickIds[hit.batchId!]).toBe(id);
+    }
+    batch.dispose();
+    geometry.dispose();
+  });
   it('keeps a hollow underside whole at the middle stud levels', () => {
     // A slope keeps its underside, which is no stud and has no centre to snap to.
     const body = new BoxGeometry(20, 24, 20).translate(0, 12, 0);

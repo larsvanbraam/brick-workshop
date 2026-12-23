@@ -418,10 +418,15 @@ function queueBuild<T>(job: () => Promise<T>): Promise<T> {
 }
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 const BUILD_SLICES = { budget: 4, pause: nextFrame };
-/** Room for a typical chunk, about a thousand pieces and 110,000 vertices, so it seldom grows. */
-const CHUNK_RESERVE = { instances: 2048, vertices: 131_072, indices: 262_144 };
 /** Parts baked once for every chunk: the same few dozen parts and colors fill them all. */
-const CHUNK_LOOKS = new LookCache();
+const CHUNK_LOOKS = new LookCache({
+  // Room for all that a world at the normal distance was seen to need and a third more, some 100 MB.
+  // What a longer distance needs besides goes in small buffers of its own.
+  faces: { vertices: 1_048_576, indices: 2_621_440 },
+  glass: { vertices: 16_384, indices: 32_768 },
+  edges: { vertices: 393_216, indices: 786_432 },
+  conditional: { vertices: 524_288, indices: 0 },
+});
 
 /**
  * Levels of detail by studs from the camera. A full chunk is about 85,000 triangles and 160,000
@@ -561,7 +566,6 @@ const ChunkView = memo(function ChunkView({
         solidGround: true,
         plainGlass: true,
         cullEach: false,
-        reserve: CHUNK_RESERVE,
         cache: CHUNK_LOOKS,
       }),
   );

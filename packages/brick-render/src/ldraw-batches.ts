@@ -14,7 +14,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import type { Color, Frustum, Intersection, Material, Raycaster } from 'three';
+import type { Color, DataTexture, Frustum, Intersection, Material, Raycaster } from 'three';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { LDrawConditionalLineMaterial } from 'three/addons/materials/LDrawConditionalLineMaterial.js';
 import {
@@ -48,10 +48,11 @@ export function canBatchLDrawModel(model: Group): boolean {
 
 /** All of a part's faces in one finish, in part space, with colors baked into the vertices. */
 type Surface = {
-  key: string;
   finish: string;
   material: MeshStandardMaterial;
   geometry: BufferGeometry;
+  /** Where the cache keeps it on the GPU. */
+  at: Stored;
 };
 /** Opaque and see-through edges are drawn apart, and conditional edges need their own shader. */
 const LINE_KINDS = ['edge', 'conditional', 'glassEdge', 'glassConditional'] as const;
@@ -68,20 +69,21 @@ type Look = {
   baked: Baked;
   surfaces: Surface[];
   lines: Record<LineKind, BufferGeometry | null>;
+  linesAt: Record<LineKind, Stored>;
   holders: number;
 };
-/** Faces that share a finish share one batched mesh, and so one draw call. */
+/** A geometry's place on the GPU: its number in one of the cache's stores (see `GeometryStore`). */
+type Stored = { store: GeometryStore; id: number };
+/** Faces that share a finish and a store share one batched mesh, and so one draw call. */
 type Layer = {
-  mesh: BatchedMesh;
-  geometries: Map<string, number>;
-  /** The standalone geometry behind each geometry id, carrying the BVH that raycasts use. */
-  sources: BufferGeometry[];
+  mesh: StoredMesh;
+  store: GeometryStore;
   free: number[];
   brickIds: (string | undefined)[];
   /** One past the highest instance id handed out. */
   size: number;
-  /** Vertices of deleted geometries still taking up buffer space, until `optimize` packs it. */
-  dead: number;
+  /** Whether a brick was taken off since the bounds were last worked out: they may be too wide. */
+  shrunk: boolean;
 };
 type Placement = { key: string; look: Look; slots: { layer: Layer; id: number }[] };
 
@@ -256,7 +258,12 @@ type Chunks = Map<string, Float32Array[]>;
  * A part's primitives sorted into its body and the regions that can be left out: each stud,
  * keyed `x:z` in part space, and the hollow underside, keyed `UNDERSIDE`.
  */
-type Split = { body: Chunks; studs: Map<string, Chunks> };
+type Split = {
+  body: Chunks;
+  studs: Map<string, Chunks>;
+  /** Regions already simplified for a far look, by level and region: every look cut shares them. */
+  simple: Map<string, Chunks>;
+};
 /** The region key of a part's hollow underside: its inner walls, ceiling and tubes. */
 const UNDERSIDE = 'under';
 /** Marks a look whose studs are drawn as eight-sided prisms without edges, for chunks at a middle distance. */
@@ -285,7 +292,7 @@ type PartShape = {
   /** Whether any faces sit inside the shell, so leaving the underside out saves something. */
   underside: boolean;
 };
-const emptySplit = (): Split => ({ body: new Map(), studs: new Map() });
+const emptySplit = (): Split => ({ body: new Map(), studs: new Map(), simple: new Map() });
 
 /**
  * A stud stands on the part's top (LDraw y = 0, up is -y), 4 LDU tall (a logo adds a little)
@@ -555,9 +562,16 @@ function lidOf(underside: Chunks): Chunks {
  */
 function gather(split: Split, covered: ReadonlySet<string>, kind?: 'faces' | 'lines') {
   const sides = covered.has(TINY_STUDS) ? 6 : covered.has(LOW_STUDS) ? 8 : 0;
+  // Merging triangles is the dearest part of a far look, and the same whatever studs it covers.
+  const simple = (region: string, make: () => Chunks) => {
+    const key = `${sides}:${region}`;
+    let chunks = split.simple.get(key);
+    if (!chunks) split.simple.set(key, (chunks = make()));
+    return chunks;
+  };
   const body =
     kind === 'faces' && (sides || covered.has(NO_STUDS))
-      ? simplifyBody(split.body, covered.has(LOW_STUDS))
+      ? simple('', () => simplifyBody(split.body, covered.has(LOW_STUDS)))
       : split.body;
   const parts = [body];
   for (const [stud, chunks] of split.studs) {
@@ -571,9 +585,11 @@ function gather(split: Split, covered: ReadonlySet<string>, kind?: 'faces' | 'li
     else if (kind === 'faces')
       // A plain stud is 48 triangles; more means the "stud" is really part of a leaf or a lamp.
       parts.push(
-        triangleCount(chunks) > 64
-          ? simplifyBody(chunks, covered.has(LOW_STUDS), 0)
-          : simplifyStud(chunks, stud, sides),
+        simple(stud, () =>
+          triangleCount(chunks) > 64
+            ? simplifyBody(chunks, covered.has(LOW_STUDS), 0)
+            : simplifyStud(chunks, stud, sides),
+        ),
       );
   }
   const out = new Map<string, Float32Array>();
@@ -708,68 +724,422 @@ function bakePart(
   };
 }
 
-/** The part with the `covered` studs left out, ready to place. */
-function bakeLook(baked: Baked, covered: ReadonlySet<string>, key: string): Look {
+/**
+ * The part with the `covered` studs left out, ready to place: in steps, as a big part's faces and
+ * edges together are more than a frame can spare.
+ */
+function* bakeLook(baked: Baked, covered: ReadonlySet<string>, key: string): Generator<void, Look> {
   const surfaces: Surface[] = [];
   for (const { finish, material, split } of baked.faces) {
     const attributes = gather(split, covered, 'faces');
     if (!attributes.get('position')?.length) continue;
     // Indexed, also for the BVH: `indirect` leaves the welded index as it is.
     const geometry = weld(attributes);
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-    geometry.boundsTree = new MeshBVH(geometry, BVH_OPTIONS);
-    surfaces.push({ key: `${key}:${finish}`, finish, material, geometry });
+    surfaces.push({ finish, material, geometry, at: NOWHERE });
+    yield;
   }
   const lineGeometry = (kind: LineKind) => {
     const attributes = gather(baked.lines[kind], covered, 'lines');
     if (!attributes.get('position')?.length) return null;
     // Plain edges share their ends; conditional ones carry per-segment controls, so can't.
     if (INDEXED_LINES.has(kind)) {
-      const geometry = weld(attributes);
-      geometry.computeBoundingSphere();
-      return geometry;
+      return weld(attributes);
     }
     const geometry = new BufferGeometry();
     for (const [name, data] of attributes)
       geometry.setAttribute(name, new BufferAttribute(data, itemSize(name)));
-    geometry.computeBoundingSphere();
     return geometry;
   };
-  return {
-    key,
-    baked,
-    surfaces,
-    lines: Object.fromEntries(LINE_KINDS.map((kind) => [kind, lineGeometry(kind)])) as Record<
-      LineKind,
-      BufferGeometry | null
-    >,
-    holders: 0,
-  };
+  const lines = {} as Look['lines'];
+  for (const kind of LINE_KINDS) {
+    lines[kind] = lineGeometry(kind);
+    if (lines[kind]) yield;
+  }
+  return { key, baked, surfaces, lines, linesAt: {} as Look['linesAt'], holders: 0 };
 }
+
+/** What three keeps of a geometry in a batched mesh: where it is in the buffers, and its bounds. */
+type GeometryInfo = {
+  vertexStart: number;
+  vertexCount: number;
+  reservedVertexCount: number;
+  indexStart: number;
+  indexCount: number;
+  reservedIndexCount: number;
+  start: number;
+  count: number;
+  boundingBox: Box3;
+  boundingSphere: Sphere;
+  active: boolean;
+};
+
+/** The free stretches of a buffer, in order, with no two of them touching. */
+class Gaps {
+  private readonly gaps: { start: number; count: number }[] = [];
+  size = 0;
+
+  constructor(size: number) {
+    this.grow(size);
+  }
+
+  /** The start of a stretch of `count` now taken, or -1 when there is none that long. */
+  take(count: number) {
+    if (!count) return 0;
+    const at = this.gaps.findIndex((gap) => gap.count >= count);
+    if (at < 0) return -1;
+    const gap = this.gaps[at];
+    const { start } = gap;
+    gap.start += count;
+    gap.count -= count;
+    if (!gap.count) this.gaps.splice(at, 1);
+    return start;
+  }
+
+  fits(count: number) {
+    return !count || this.gaps.some((gap) => gap.count >= count);
+  }
+
+  give(start: number, count: number) {
+    if (!count) return;
+    let at = this.gaps.findIndex((gap) => gap.start > start);
+    if (at < 0) at = this.gaps.length;
+    const before = this.gaps[at - 1];
+    const after = this.gaps[at];
+    const joinsAfter = after?.start === start + count;
+    if (before && before.start + before.count === start) {
+      before.count += count + (joinsAfter ? after.count : 0);
+      if (joinsAfter) this.gaps.splice(at, 1);
+    } else if (joinsAfter) {
+      after.start = start;
+      after.count += count;
+    } else this.gaps.splice(at, 0, { start, count });
+  }
+
+  grow(size: number) {
+    this.give(this.size, size - this.size);
+    this.size = size;
+  }
+
+  /** How much is taken. */
+  get used() {
+    return this.gaps.reduce((left, gap) => left - gap.count, this.size);
+  }
+}
+
+/** Room for geometry: vertices, and indices for the kinds that have them. */
+export type GeometryRoom = { vertices: number; indices: number };
+const SMALL_ROOM: GeometryRoom = { vertices: 8192, indices: 8192 };
+
+/**
+ * The geometry of many looks in one set of buffers, which every batch that shares a cache draws
+ * from: a look goes to the GPU once, however many batches place it, and a chunk of a world that
+ * arrives with parts seen before sends nothing but where they stand. A geometry never moves while
+ * it is in use, and only what is added is uploaded. Past the room it was given a store doubles, which
+ * sends all of it again; a cache that was told how much room it needs adds small stores instead.
+ */
+class GeometryStore {
+  readonly geometry = new BufferGeometry();
+  /** By geometry id, shared with every mesh that draws from here. */
+  readonly infos: GeometryInfo[] = [];
+  /** The standalone geometry behind each id, for raycasts. */
+  readonly sources: BufferGeometry[] = [];
+  private readonly spare: number[] = [];
+  private readonly vertices: Gaps;
+  private readonly indices: Gaps;
+
+  constructor(room: GeometryRoom) {
+    this.vertices = new Gaps(room.vertices);
+    this.indices = new Gaps(room.indices);
+  }
+
+  get stats() {
+    return {
+      vertices: this.vertices.used,
+      maxVertices: this.vertices.size,
+      indices: this.indices.used,
+      maxIndices: this.indices.size,
+    };
+  }
+
+  /** Whether a geometry fits without growing. */
+  fits(source: BufferGeometry) {
+    return (
+      this.vertices.fits(source.getAttribute('position').count) &&
+      this.indices.fits(source.index?.count ?? 0)
+    );
+  }
+
+  add(source: BufferGeometry): number {
+    const vertexCount = source.getAttribute('position').count;
+    const indexCount = source.index?.count ?? 0;
+    this.prepare(source);
+    let vertexStart = this.vertices.take(vertexCount);
+    let indexStart = this.indices.take(indexCount);
+    if (vertexStart < 0 || indexStart < 0) {
+      this.grow(vertexStart < 0 ? vertexCount : 0, indexStart < 0 ? indexCount : 0);
+      if (vertexStart < 0) vertexStart = this.vertices.take(vertexCount);
+      if (indexStart < 0) indexStart = this.indices.take(indexCount);
+    }
+    for (const [name, attribute] of Object.entries(this.geometry.attributes)) {
+      const { array, itemSize } = attribute as BufferAttribute;
+      array.set(source.getAttribute(name).array, vertexStart * itemSize);
+      this.changed(attribute as BufferAttribute, vertexStart * itemSize, vertexCount * itemSize);
+    }
+    if (source.index) {
+      const index = this.geometry.index!;
+      const from = source.index.array;
+      for (let i = 0; i < indexCount; i++) index.array[indexStart + i] = vertexStart + from[i];
+      this.changed(index, indexStart, indexCount);
+    }
+    source.computeBoundingBox();
+    source.computeBoundingSphere();
+    const id = this.spare.pop() ?? this.infos.length;
+    this.infos[id] = {
+      vertexStart,
+      vertexCount,
+      reservedVertexCount: vertexCount,
+      indexStart,
+      indexCount,
+      reservedIndexCount: indexCount,
+      start: source.index ? indexStart : vertexStart,
+      count: source.index ? indexCount : vertexCount,
+      boundingBox: source.boundingBox!,
+      boundingSphere: source.boundingSphere!,
+      active: true,
+    };
+    this.sources[id] = source;
+    return id;
+  }
+
+  /** Lets go of a geometry no visible instance draws any more. */
+  remove(id: number) {
+    const info = this.infos[id];
+    this.vertices.give(info.vertexStart, info.vertexCount);
+    this.indices.give(info.indexStart, info.indexCount);
+    info.active = false;
+    delete this.sources[id];
+    this.spare.push(id);
+    // The last one out: the buffers go too, and are made again if anything comes back.
+    if (this.spare.length === this.infos.length) this.geometry.dispose();
+  }
+
+  /** Room in the buffers for the attributes geometries here have, which the first one tells. */
+  private prepare(like: BufferGeometry) {
+    if (this.geometry.getAttribute('position')) return;
+    for (const [name, attribute] of Object.entries(like.attributes)) {
+      const { itemSize } = attribute as BufferAttribute;
+      const array = new Float32Array(this.vertices.size * itemSize);
+      this.geometry.setAttribute(name, fresh(array, itemSize));
+    }
+    if (like.index) this.geometry.setIndex(fresh(new Uint32Array(this.indices.size), 1));
+  }
+
+  private grow(vertices: number, indices: number) {
+    // Forgets the old buffers on the GPU; the geometry itself stays, as every mesh here has it.
+    this.geometry.dispose();
+    if (vertices) {
+      this.vertices.grow(Math.max(this.vertices.size * 2, this.vertices.size + vertices));
+      for (const [name, attribute] of Object.entries(this.geometry.attributes)) {
+        const { array: old, itemSize } = attribute as BufferAttribute;
+        const array = new Float32Array(this.vertices.size * itemSize);
+        array.set(old);
+        this.geometry.setAttribute(name, fresh(array, itemSize));
+      }
+    }
+    if (indices) {
+      this.indices.grow(Math.max(this.indices.size * 2, this.indices.size + indices));
+      const array = new Uint32Array(this.indices.size);
+      array.set(this.geometry.index!.array);
+      this.geometry.setIndex(fresh(array, 1));
+    }
+  }
+
+  private changed(attribute: BufferAttribute, start: number, count: number) {
+    attribute.addUpdateRange(start, count);
+    attribute.needsUpdate = true;
+  }
+}
+
+/** A store's attribute. The first upload sends all of it, so the ranges gathered until then go. */
+function fresh(array: Float32Array | Uint32Array, itemSize: number) {
+  const attribute = new BufferAttribute(array, itemSize);
+  attribute.onUpload(() => attribute.clearUpdateRanges());
+  return attribute;
+}
+
+/** The parts of three's batched mesh this file works with directly. */
+type BatchInternals = {
+  geometry: BufferGeometry;
+  _geometryInfo: GeometryInfo[];
+  _geometryCount: number;
+  _instanceInfo: { visible: boolean; active: boolean; geometryIndex: number }[];
+  _matricesTexture: DataTexture;
+  _visibilityChanged: boolean;
+};
+
+/** A batched mesh of its own instances, whose geometries are a store's. */
+class StoredMesh extends BatchedMesh {
+  // three types it against its own class, which would keep a subclass from passing for one.
+  declare customSort: BatchedMesh['customSort'];
+
+  constructor(store: GeometryStore, material: Material) {
+    super(64, 0, 0, material);
+    Object.assign(this as unknown as BatchInternals, {
+      geometry: store.geometry,
+      _geometryInfo: store.infos,
+      // Only guards against ids three did not hand out itself, which here is all of them.
+      _geometryCount: Infinity,
+    });
+  }
+
+  /** Places an instance; returns whether its matrix is another than the one it had. */
+  put(id: number, geometryId: number, matrix: Matrix4) {
+    const own = this as unknown as BatchInternals;
+    const instance = own._instanceInfo[id];
+    instance.geometryIndex = geometryId;
+    instance.visible = true;
+    own._visibilityChanged = true;
+    const array = own._matricesTexture.image.data as Float32Array;
+    const { elements } = matrix;
+    const at = id * 16;
+    // A look that changes where a brick stands still sends nothing: the matrix is there already.
+    let moved = false;
+    for (let i = 0; i < 16; i++)
+      if (array[at + i] !== Math.fround(elements[i])) {
+        array[at + i] = elements[i];
+        moved = true;
+      }
+    if (moved) own._matricesTexture.needsUpdate = true;
+    this.boundingBox ??= new Box3();
+    reach(this.boundingBox, own._geometryInfo[geometryId].boundingBox, array, at);
+  }
+
+  /** Bounds round what has been placed; with `shrunk`, worked out afresh from what is on show. */
+  fitBounds(shrunk: boolean) {
+    this.boundingBox ??= new Box3();
+    if (shrunk) {
+      const own = this as unknown as BatchInternals;
+      const array = own._matricesTexture.image.data as Float32Array;
+      this.boundingBox.makeEmpty();
+      for (const [id, { visible, active, geometryIndex }] of own._instanceInfo.entries())
+        if (visible && active)
+          reach(this.boundingBox, own._geometryInfo[geometryIndex].boundingBox, array, id * 16);
+    }
+    this.boundingBox.getBoundingSphere((this.boundingSphere ??= new Sphere()));
+  }
+
+  override dispose() {
+    // three would free the geometry with the mesh, and it is not this mesh's own.
+    this.geometry = new BufferGeometry();
+    return super.dispose();
+  }
+}
+
+/** Widens `box` to take in `part` under the matrix at `at`: from its middle and half its size. */
+function reach(box: Box3, part: Box3, matrices: Float32Array, at: number) {
+  const { min, max } = part;
+  const [cx, cy, cz] = [(min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2];
+  const [hx, hy, hz] = [(max.x - min.x) / 2, (max.y - min.y) / 2, (max.z - min.z) / 2];
+  for (const [row, axis] of AXES.entries()) {
+    const a = matrices[at + row];
+    const b = matrices[at + row + 4];
+    const c = matrices[at + row + 8];
+    const middle = a * cx + b * cy + c * cz + matrices[at + row + 12];
+    const half = Math.abs(a) * hx + Math.abs(b) * hy + Math.abs(c) * hz;
+    if (middle - half < box.min[axis]) box.min[axis] = middle - half;
+    if (middle + half > box.max[axis]) box.max[axis] = middle + half;
+  }
+}
+const AXES = ['x', 'y', 'z'] as const;
+
+const NOWHERE: Stored = { store: new GeometryStore({ vertices: 0, indices: 0 }), id: -1 };
+
+/** Which looks' geometries lie together: those whose vertices carry the same attributes. */
+const STORE_KINDS = ['faces', 'glass', 'edges', 'conditional'] as const;
+type StoreKind = (typeof STORE_KINDS)[number];
+const lineStore = (kind: LineKind): StoreKind =>
+  INDEXED_LINES.has(kind) ? 'edges' : 'conditional';
+const isGlass = (finish: string) => finish.endsWith(':glass');
+const surfaceStore = (finish: string): StoreKind => (isGlass(finish) ? 'glass' : 'faces');
 
 /**
  * Parts baked in a color and the looks cut from them, which several batches can share: a world
- * drawn in chunks, each its own batch, then bakes a part once rather than once a chunk. Share one
- * only between batches that color parts the same way (the same `colorize`); a look goes once no
- * batch holds it.
+ * drawn in chunks, each its own batch, then bakes a part once rather than once a chunk, and sends it
+ * to the GPU once (see `GeometryStore`). Share one only between batches that color parts the same
+ * way (the same `colorize`) and are drawn by the same renderer; a look goes once no batch holds it.
+ *
+ * `room` sizes the buffers up front, for a world that would otherwise outgrow them time and again.
+ * Should it need more all the same, that goes in small buffers next to them, a sixteenth of the size:
+ * a few more draw calls, where sending it all again to bigger ones would hold up a frame.
  */
 export class LookCache {
   private readonly baked = new Map<string, Baked>();
   private readonly looks = new Map<string, Look>();
+  private readonly stores: Readonly<Record<StoreKind, GeometryStore[]>>;
+  private readonly room: Partial<Record<StoreKind, GeometryRoom>>;
 
-  /** The look for `key`, made with `bake` and `cut` if no batch holds it yet, now held once more. */
-  take(key: string, partKey: string, bake: () => Baked, cut: (baked: Baked) => Look): Look {
+  constructor(room: Partial<Record<StoreKind, GeometryRoom>> = {}) {
+    this.room = room;
+    this.stores = Object.fromEntries(
+      STORE_KINDS.map((kind) => [kind, [new GeometryStore(room[kind] ?? SMALL_ROOM)]]),
+    ) as Record<StoreKind, GeometryStore[]>;
+  }
+
+  /** The store that is there from the start. */
+  mainStore(kind: StoreKind) {
+    return this.stores[kind][0];
+  }
+
+  /** Puts a geometry in the first store with room for it. */
+  private keep(kind: StoreKind, geometry: BufferGeometry): Stored {
+    const stores = this.stores[kind];
+    const room = this.room[kind];
+    let store = stores.find((each) => each.fits(geometry));
+    if (!store && room) {
+      const sixteenth = (size: number, least = 0) => Math.max(Math.ceil(size / 16), least);
+      store = new GeometryStore({
+        vertices: sixteenth(room.vertices, geometry.getAttribute('position').count),
+        indices: sixteenth(room.indices, geometry.index?.count),
+      });
+      stores.push(store);
+    }
+    store ??= stores[0];
+    return { store, id: store.add(geometry) };
+  }
+
+  /**
+   * The look for `key`, made in steps with `bake` and `cut` if there is none yet, now held once
+   * more.
+   */
+  *take(
+    key: string,
+    partKey: string,
+    bake: () => Baked,
+    cut: (baked: Baked) => Generator<void, Look>,
+  ): Generator<void, Look> {
     let look = this.looks.get(key);
     if (!look) {
       let baked = this.baked.get(partKey);
       if (!baked) {
         baked = bake();
         this.baked.set(partKey, baked);
+        yield;
       }
-      look = cut(baked);
-      baked.looks++;
-      this.looks.set(key, look);
+      const made = yield* cut(baked);
+      // Another batch may have made it, or let go of the part, between two steps.
+      look = this.looks.get(key);
+      if (!look) {
+        look = made;
+        this.baked.set(partKey, baked);
+        baked.looks++;
+        this.looks.set(key, look);
+        for (const surface of look.surfaces)
+          surface.at = this.keep(surfaceStore(surface.finish), surface.geometry);
+        for (const kind of LINE_KINDS) {
+          const geometry = look.lines[kind];
+          look.linesAt[kind] = geometry ? this.keep(lineStore(kind), geometry) : NOWHERE;
+        }
+      }
     }
     look.holders++;
     return look;
@@ -778,8 +1148,16 @@ export class LookCache {
   /** A batch lets go of a look; the last one to let go frees it, and its part with its last look. */
   release(look: Look) {
     if (--look.holders > 0) return;
-    for (const surface of look.surfaces) surface.geometry.dispose();
-    for (const geometry of Object.values(look.lines)) geometry?.dispose();
+    for (const surface of look.surfaces) {
+      surface.at.store.remove(surface.at.id);
+      surface.geometry.dispose();
+    }
+    for (const kind of LINE_KINDS) {
+      const geometry = look.lines[kind];
+      if (!geometry) continue;
+      look.linesAt[kind].store.remove(look.linesAt[kind].id);
+      geometry.dispose();
+    }
     this.looks.delete(look.key);
     if (--look.baked.looks === 0) this.baked.delete(look.baked.key);
   }
@@ -868,8 +1246,16 @@ const closedSides = (partId: string) => getPart(partId).shape === undefined;
 
 /** Opaque colors hide what they cover; studs under see-through bricks stay. */
 const OPAQUE_COLORS = new Set(COLORS.filter((color) => color.alpha >= 255).map(({ id }) => id));
-const half = (value: number) => Math.round(value * 2) / 2 + 0;
-const siteKey = (x: number, y: number, z: number) => `${half(x)}:${half(y)}:${half(z)}`;
+/** A number's low bits, taken round so that it is never negative. */
+const wrap = (value: number, size: number) => ((value % size) + size) % size;
+/**
+ * A stud's or receiver's place as one number, to half a stud and half a plate: a chunk has thousands,
+ * and a string for each was most of the cost of tracking what covers what. The number repeats only
+ * after half a million studs along and four thousand plates up, more than any build.
+ */
+const siteKey = (x: number, y: number, z: number) =>
+  (wrap(Math.round(x * 2), 2 ** 20) * 2 ** 20 + wrap(Math.round(z * 2), 2 ** 20)) * 2 ** 13 +
+  wrap(Math.round(y * 2), 2 ** 13);
 
 /**
  * Door leaves that close flush with their frame's face: the 1 x 3 x 4 leaf covers the frame's
@@ -939,32 +1325,31 @@ const PLACEMENT_KEYS = [
   'yaw',
 ] as const;
 
-/** Everything a brick's placement depends on; the same key means nothing to redo. */
-function placementKey(
-  brick: Brick,
-  model: Group,
-  buildArea: number,
-  explode: boolean,
-  covered = '',
-) {
+/**
+ * Everything a brick's placement depends on but what covers it, which comes after a `|`; the same key
+ * means nothing to redo.
+ */
+function placementKey(brick: Brick, model: Group, buildArea: number, explode: boolean) {
   return `${PLACEMENT_KEYS.map((name) => {
     const value = brick[name];
     return typeof value === 'object' ? JSON.stringify(value) : String(value ?? '');
-  }).join(':')}:${model.uuid}:${buildArea}:${explode}|${covered}`;
+  }).join(':')}:${model.uuid}:${buildArea}:${explode}|`;
 }
 /** What the batch knows of a brick since the last update. */
 type Tracked = {
   brick: Brick;
   model: Group;
   /** Where its model's studs are, as site keys in `shape.studs` order; only for opaque bricks. */
-  studSites: readonly string[];
+  studSites: readonly number[];
   /** Its receivers and studs as site keys, when it is opaque and so covers or closes them off. */
-  receivers: readonly string[];
-  studs: readonly string[];
+  receivers: readonly number[];
+  studs: readonly number[];
   /** Whether its underside is left out once every receiver sits on an opaque stud. */
   closable: boolean;
   covered: string;
+  /** Its placement key, and that without what covers it, which outlives a change of stud level. */
   key: string;
+  base: string;
   /** Tracked as cover only, never placed (`BatchEntry.hidden`). */
   hidden: boolean;
 };
@@ -977,16 +1362,16 @@ const samePlacement = (first: Brick, second: Brick) =>
  * several do. Most sites have a single owner, and a set for each is most of the cost of indexing
  * a chunk (allocation, then collection).
  */
-type Owners = Map<string, string | Set<string>>;
+type Owners = Map<number, string | Set<string>>;
 
-function addTo(map: Owners, key: string, id: string) {
+function addTo(map: Owners, key: number, id: string) {
   const ids = map.get(key);
   if (ids === undefined) map.set(key, id);
   else if (typeof ids === 'string') {
     if (ids !== id) map.set(key, new Set([ids, id]));
   } else ids.add(id);
 }
-function removeFrom(map: Owners, key: string, id: string) {
+function removeFrom(map: Owners, key: number, id: string) {
   const ids = map.get(key);
   if (ids === undefined) return;
   if (typeof ids === 'string') {
@@ -998,7 +1383,7 @@ function removeFrom(map: Owners, key: string, id: string) {
   else if (!ids.size) map.delete(key);
 }
 /** The ids at a site, if any. */
-function ownersOf(map: Owners, key: string): Iterable<string> {
+function ownersOf(map: Owners, key: number): Iterable<string> {
   const ids = map.get(key);
   return ids === undefined ? [] : typeof ids === 'string' ? [ids] : ids;
 }
@@ -1018,10 +1403,12 @@ function raycastLayer(layer: Layer, raycaster: Raycaster, intersects: Intersecti
   const hits: Intersection[] = [];
   for (let id = 0; id < layer.size; id++) {
     if (layer.brickIds[id] === undefined) continue;
-    const geometry = layer.sources[mesh.getGeometryIdAt(id)];
+    const geometry = layer.store.sources[mesh.getGeometryIdAt(id)];
     mesh.getMatrixAt(id, probe.matrixWorld).premultiply(mesh.matrixWorld);
     probeSphere.copy(geometry.boundingSphere!).applyMatrix4(probe.matrixWorld);
     if (!raycaster.ray.intersectsSphere(probeSphere)) continue;
+    // Made for the parts a ray comes near: most of a world is never pointed at.
+    geometry.boundsTree ??= new MeshBVH(geometry, BVH_OPTIONS);
     probe.geometry = geometry;
     probe.raycast(raycaster, hits);
     for (const hit of hits) intersects.push({ ...hit, object: mesh, batchId: id });
@@ -1034,13 +1421,12 @@ function raycastLayer(layer: Layer, raycaster: Raycaster, intersects: Intersecti
  * multi-draw path from `isBatchedMesh`, so every brick's edges are one draw, each placed by its
  * own matrix on the GPU: a part's edges are stored once rather than copied for every brick.
  */
-class BatchedLines extends BatchedMesh {
+class BatchedLines extends StoredMesh {
   readonly isLine = true;
   readonly isLineSegments = true;
 
-  /** `indexed` lines share vertices between segments, which needs room for an index. */
-  constructor(material: Material, indexed: boolean) {
-    super(64, 8192, indexed ? 8192 : 0, material);
+  constructor(store: GeometryStore, material: Material) {
+    super(store, material);
     (this as unknown as { isMesh: boolean }).isMesh = false;
     this.castShadow = false;
     this.receiveShadow = false;
@@ -1145,7 +1531,8 @@ const drawingBuffer = new Vector2();
  */
 export class LDrawBatch {
   readonly object = new Group();
-  private readonly layers = new Map<string, Layer>();
+  /** By finish, one for each store its parts are in. */
+  private readonly layers = new Map<string, Layer[]>();
   private readonly cache: LookCache;
   /** The looks this batch holds, and how many of its placements draw each. */
   private readonly looks = new Map<string, Look>();
@@ -1156,13 +1543,14 @@ export class LDrawBatch {
   private readonly tracked = new Map<string, Tracked>();
   private trackedFor?: { entries: readonly BatchEntry[]; buildArea: number; explode: boolean };
   /** Opaque bricks' receivers and studs by site key, with the bricks that have one there. */
-  private readonly receiverSites = new Map<string, string | Set<string>>();
-  private readonly studSites = new Map<string, string | Set<string>>();
+  private readonly receiverSites: Owners = new Map();
+  private readonly studSites: Owners = new Map();
   /** Bricks by the sites of their model studs, and by their receivers when closable. */
-  private readonly studOwners = new Map<string, string | Set<string>>();
-  private readonly underOwners = new Map<string, string | Set<string>>();
+  private readonly studOwners: Owners = new Map();
+  private readonly underOwners: Owners = new Map();
   private readonly placements = new Map<string, Placement>();
-  private readonly lineLayers: Record<LineKind, Layer>;
+  /** The first of each is always there, in the cache's main store. */
+  private readonly lineLayers: Record<LineKind, Layer[]>;
 
   private readonly colorize: Colorize;
   private readonly hideCovered: boolean;
@@ -1175,7 +1563,6 @@ export class LDrawBatch {
   private readonly viewport = { value: 1 };
   private studLevel: StudLevel = 'full';
   private edgeLevel: 'all' | 'plain' | 'none' = 'all';
-  private readonly reserve: { instances: number; vertices: number; indices: number } | undefined;
 
   /**
    * `fadeEdges` fades edges out as the camera pulls back, for the interactive view; renders at
@@ -1190,8 +1577,6 @@ export class LDrawBatch {
    * culling and sorting each brick on the CPU every frame and culls the batch as a whole: much
    * cheaper for many small batches with many bricks each (a world in chunks), where most of a
    * batch is in view anyway. See-through faces are still sorted, so they blend right.
-   * `reserve` sizes each opaque layer up front: a batch that grows from small re-creates and
-   * re-uploads its buffers each time it doubles, which shows as a hitch while it fills.
    * `cache` shares baked parts with other batches (see `LookCache`).
    */
   constructor(
@@ -1203,7 +1588,6 @@ export class LDrawBatch {
       plainGlass = false,
       gap = 0,
       cullEach = true,
-      reserve,
       cache = new LookCache(),
     }: {
       fadeEdges?: boolean;
@@ -1212,13 +1596,11 @@ export class LDrawBatch {
       plainGlass?: boolean;
       gap?: number;
       cullEach?: boolean;
-      reserve?: { instances: number; vertices: number; indices: number };
       cache?: LookCache;
     } = {},
   ) {
     this.cache = cache;
     this.cullEach = cullEach;
-    this.reserve = reserve;
     this.colorize = colorize;
     this.hideCovered = hideCovered;
     this.solidGround = solidGround;
@@ -1248,32 +1630,31 @@ export class LDrawBatch {
       return material;
     };
     this.lineLayers = Object.fromEntries(
-      LINE_KINDS.map((kind): [LineKind, Layer] => {
-        // three types `customSort` against its own class, so the subclass needs widening.
-        const mesh = new BatchedLines(
-          lineMaterial(kind),
-          INDEXED_LINES.has(kind),
-        ) as unknown as BatchedMesh;
-        mesh.visible = false;
-        mesh.perObjectFrustumCulled = cullEach || this.partial;
-        if (fadeEdges) {
-          // Faded edges blend, so they join the transparent queue: ahead of glass, which draws
-          // over them, as the opaque edges they are.
-          if ((mesh.material as Material).depthWrite) {
-            mesh.renderOrder = -1;
-            // Ambient occlusion (N8AO) redraws transparent objects in two passes of their own
-            // every frame; these write depth like opaque ones, so they can skip that.
-            mesh.userData.treatAsOpaque = true;
-          }
-          this.fadeOut(mesh);
-        }
-        this.put(mesh);
-        return [
-          kind,
-          { mesh, geometries: new Map(), sources: [], free: [], brickIds: [], size: 0, dead: 0 },
-        ];
-      }),
-    ) as Record<LineKind, Layer>;
+      LINE_KINDS.map((kind) => [
+        kind,
+        [this.lineLayer(cache.mainStore(lineStore(kind)), lineMaterial(kind))],
+      ]),
+    ) as Record<LineKind, Layer[]>;
+  }
+
+  /** An empty layer of edges, hidden until there are any. */
+  private lineLayer(store: GeometryStore, material: Material): Layer {
+    const mesh = new BatchedLines(store, material);
+    mesh.visible = false;
+    mesh.perObjectFrustumCulled = this.cullEach || this.partial;
+    if (this.fadeEdges) {
+      // Faded edges blend, so they join the transparent queue: ahead of glass, which draws
+      // over them, as the opaque edges they are.
+      if (material.depthWrite) {
+        mesh.renderOrder = -1;
+        // Ambient occlusion (N8AO) redraws transparent objects in two passes of their own
+        // every frame; these write depth like opaque ones, so they can skip that.
+        mesh.userData.treatAsOpaque = true;
+      }
+      this.fadeOut(mesh);
+    }
+    this.put(mesh);
+    return { mesh, store, free: [], brickIds: [], size: 0, shrunk: false };
   }
 
   /** Adds a layer, which lies in the batch as it is and never moves on its own. */
@@ -1294,12 +1675,16 @@ export class LDrawBatch {
 
   /** The edge objects, for callers that move them onto their own render layer. */
   get lines(): readonly BatchedMesh[] {
-    return LINE_KINDS.map((kind) => this.lineLayers[kind].mesh);
+    return LINE_KINDS.flatMap((kind) => this.lineLayers[kind].map(({ mesh }) => mesh));
   }
 
-  /** The face meshes, one per finish in use. */
+  /** The face meshes, one per finish in use (and store, for a cache that ran out of room). */
   get meshes(): readonly BatchedMesh[] {
-    return [...this.layers.values()].map((layer) => layer.mesh);
+    return this.faceLayers().map((layer) => layer.mesh);
+  }
+
+  private faceLayers() {
+    return [...this.layers.values()].flat();
   }
 
   /** Brings the batch in line with `entries` in one go: right for edits, which touch a few. */
@@ -1343,7 +1728,7 @@ export class LDrawBatch {
         if (performance.now() - start >= budget) break;
       }
       // Bricks placed so far may sit outside the old bounds, which would cull them.
-      this.refreshBounds();
+      this.refreshBounds(false);
       onProgress?.(progress.done, progress.total);
       await pause();
       if (run !== this.run) return false;
@@ -1357,7 +1742,13 @@ export class LDrawBatch {
    */
   likelyChanges(entries: readonly BatchEntry[], buildArea: number, explode = false) {
     const last = this.trackedFor;
-    if (!last || last.buildArea !== buildArea || last.explode !== explode || this.trackBroken)
+    if (
+      !last ||
+      last.buildArea !== buildArea ||
+      last.explode !== explode ||
+      this.trackBroken ||
+      this.releveled
+    )
       return Infinity;
     let added = 0;
     let count = 0;
@@ -1411,6 +1802,8 @@ export class LDrawBatch {
 
   /** Set while a sliced `trackSteps` is unfinished: what it left half done is worked out afresh. */
   private trackBroken = false;
+  /** Set when the stud level changed since: what every brick shows is worked out again. */
+  private releveled = false;
 
   /**
    * `track` in steps, yielding every few dozen bricks so a build in slices can stop between them:
@@ -1423,11 +1816,16 @@ export class LDrawBatch {
   ): Generator<void, Map<string, Tracked>> {
     const last = this.trackedFor;
     const tracked = this.tracked;
-    if (last?.entries === entries && last.buildArea === buildArea && last.explode === explode)
+    if (
+      last?.entries === entries &&
+      last.buildArea === buildArea &&
+      last.explode === explode &&
+      !this.releveled
+    )
       return tracked;
     // A new board size or exploding changes every key, and exploding every coverage.
     const rekey = !last || last.buildArea !== buildArea || last.explode !== explode;
-    const recover = !last || last.explode !== explode || this.trackBroken;
+    const recover = !last || last.explode !== explode || this.trackBroken || this.releveled;
     this.trackBroken = true;
     const changed: BatchEntry[] = [];
     const seen = new Set<string>();
@@ -1442,8 +1840,8 @@ export class LDrawBatch {
       else current.hidden = !!entry.hidden;
     }
     // Sites where an opaque receiver or stud came or went: what meets them may change.
-    const receiversMoved = new Set<string>();
-    const studsMoved = new Set<string>();
+    const receiversMoved = new Set<number>();
+    const studsMoved = new Set<number>();
     const forget = (id: string, current: Tracked) => {
       for (const key of current.receivers) {
         removeFrom(this.receiverSites, key, id);
@@ -1474,7 +1872,7 @@ export class LDrawBatch {
         opaque
           ? getConnectionSites(brick, surface).map((site) => siteKey(site.x, site.y, site.z))
           : [];
-      let studSites: string[] = [];
+      let studSites: number[] = [];
       let closable = false;
       // Side-mounted and upside-down parts point their studs and underside elsewhere, and
       // see-through ones show what is inside them.
@@ -1502,6 +1900,7 @@ export class LDrawBatch {
         closable,
         covered: '',
         key: '',
+        base: '',
         hidden: !!hidden,
       };
       for (const key of next.receivers) {
@@ -1568,17 +1967,13 @@ export class LDrawBatch {
     }
     for (const current of tracked.values()) {
       if (++work % 192 === 0) yield;
-      if (rekey || !current.key)
-        current.key = placementKey(
-          current.brick,
-          current.model,
-          buildArea,
-          explode,
-          current.covered || undefined,
-        );
+      if (rekey || !current.base)
+        current.base = placementKey(current.brick, current.model, buildArea, explode);
+      if (rekey || !current.key) current.key = current.base + current.covered;
     }
     this.trackedFor = { entries, buildArea, explode };
     this.trackBroken = false;
+    this.releveled = false;
     return tracked;
   }
 
@@ -1591,7 +1986,7 @@ export class LDrawBatch {
   setStudLevel(level: StudLevel) {
     if (this.studLevel === level) return;
     this.studLevel = level;
-    this.trackedFor = undefined;
+    this.releveled = true;
   }
 
   /**
@@ -1602,10 +1997,9 @@ export class LDrawBatch {
   setEdges(level: 'all' | 'plain' | 'none') {
     if (this.edgeLevel === level) return;
     this.edgeLevel = level;
-    for (const kind of LINE_KINDS) {
-      const layer = this.lineLayers[kind];
-      layer.mesh.visible = this.linesShown(kind) && layer.mesh.instanceCount > layer.free.length;
-    }
+    for (const kind of LINE_KINDS)
+      for (const { mesh, free } of this.lineLayers[kind])
+        mesh.visible = this.linesShown(kind) && mesh.instanceCount > free.length;
   }
 
   private linesShown(kind: LineKind) {
@@ -1613,6 +2007,26 @@ export class LDrawBatch {
   }
 
   private run = 0;
+
+  /**
+   * The update as steps for whoever has work of its own to fit them in with: each a fraction of a
+   * millisecond where it can be. Right for a batch that is not on show yet, as its bounds are only
+   * brought up to date by the last one. A newer update cancels it; the last step returns whether it
+   * ran to the end.
+   */
+  *updateSteps(
+    entries: readonly BatchEntry[],
+    buildArea: number,
+    explode = false,
+  ): Generator<void, boolean> {
+    const run = ++this.run;
+    const steps = this.steps(entries, buildArea, explode);
+    while (!steps.next().done) {
+      yield;
+      if (run !== this.run) return false;
+    }
+    return true;
+  }
 
   /** The update as steps: one per brick placed, then the lines and bounds as a last step. */
   private *steps(
@@ -1644,8 +2058,9 @@ export class LDrawBatch {
       const current = this.placements.get(brick.id);
       // A cancelled run may have placed this brick already.
       if (current?.key === key) continue;
+      const look = yield* this.look(brick, model, hidden);
       if (current) this.release(current);
-      this.placements.set(brick.id, this.place(brick, model, key, buildArea, explode, hidden));
+      this.placements.set(brick.id, this.place(brick, look, key, buildArea, explode));
       progress.done = index + 1;
       yield;
     }
@@ -1654,39 +2069,17 @@ export class LDrawBatch {
   }
 
   /**
-   * Frees the looks no placement uses any more, with their geometries in the batch, and parts
-   * no look is cut from. Waiting for the end of an update keeps a look that one brick lets go
-   * of and another picks up, as when a brick moves without changing what covers it.
+   * Lets go of the looks no placement uses any more. Waiting for the end of an update keeps a look
+   * that one brick lets go of and another picks up, as when a brick moves without changing what
+   * covers it.
    */
   private collect() {
-    if (!this.idle.size) return;
-    const gone = new Map<Layer, Set<number>>();
-    const drop = (layer: Layer, key: string) => {
-      const id = layer.geometries.get(key);
-      if (id === undefined) return;
-      layer.geometries.delete(key);
-      layer.dead += layer.sources[id].getAttribute('position').count;
-      delete layer.sources[id];
-      const ids = gone.get(layer) ?? new Set();
-      gone.set(layer, ids.add(id));
-    };
     for (const look of this.idle) {
-      for (const surface of look.surfaces) {
-        const layer = this.layers.get(surface.finish);
-        if (layer) drop(layer, surface.key);
-      }
-      for (const kind of LINE_KINDS) if (look.lines[kind]) drop(this.lineLayers[kind], look.key);
       this.looks.delete(look.key);
       this.users.delete(look);
       this.cache.release(look);
     }
     this.idle.clear();
-    for (const [layer, ids] of gone) {
-      // Deleting a geometry deletes the hidden slots still pointing at it, so they leave the
-      // free list; three hands their ids out again first.
-      layer.free = layer.free.filter((slot) => !ids.has(layer.mesh.getGeometryIdAt(slot)));
-      for (const id of ids) layer.mesh.deleteGeometry(id);
-    }
   }
 
   /** Whether bricks are culled one by one: while the batch is only partly in view. */
@@ -1703,7 +2096,7 @@ export class LDrawBatch {
   cullPartially(frustum: Frustum) {
     if (this.cullEach) return;
     const box = this.world.makeEmpty();
-    for (const { mesh } of this.layers.values()) {
+    for (const mesh of this.meshes) {
       if (!mesh.boundingBox) continue;
       box.union(this.layerBox.copy(mesh.boundingBox).applyMatrix4(mesh.matrixWorld));
     }
@@ -1719,43 +2112,37 @@ export class LDrawBatch {
     const partial = !inside;
     if (partial === this.partial) return;
     this.partial = partial;
-    const meshes = [
-      ...[...this.layers.values()].map((layer) => layer.mesh),
-      ...LINE_KINDS.map((kind) => this.lineLayers[kind].mesh),
-    ];
-    for (const mesh of meshes) mesh.perObjectFrustumCulled = partial;
+    for (const mesh of [...this.meshes, ...this.lines]) mesh.perObjectFrustumCulled = partial;
   }
 
-  private refreshBounds() {
-    for (const layer of this.layers.values()) {
-      layer.mesh.computeBoundingBox();
-      layer.mesh.computeBoundingSphere();
-    }
-    for (const kind of LINE_KINDS) {
-      const layer = this.lineLayers[kind];
-      // An empty batch still costs a draw call; a hidden one doesn't.
-      const filled = layer.mesh.instanceCount > layer.free.length;
-      layer.mesh.visible = this.linesShown(kind) && filled;
-      // Bounds stay current while edges are off, so turning them on again culls right.
-      if (!filled) continue;
-      layer.mesh.computeBoundingBox();
-      layer.mesh.computeBoundingSphere();
-    }
+  /** Bounds for all that is placed; while an update is under way they only ever get wider. */
+  private refreshBounds(done = true) {
+    const fit = (layer: Layer) => {
+      layer.mesh.fitBounds(done && layer.shrunk);
+      if (done) layer.shrunk = false;
+    };
+    for (const layer of this.faceLayers()) fit(layer);
+    for (const kind of LINE_KINDS)
+      for (const layer of this.lineLayers[kind]) {
+        // An empty batch still costs a draw call; a hidden one doesn't.
+        const filled = layer.mesh.instanceCount > layer.free.length;
+        layer.mesh.visible = this.linesShown(kind) && filled;
+        // Bounds stay current while edges are off, so turning them on again culls right.
+        if (filled) fit(layer);
+      }
   }
 
   /** A snapshot of how the batch is laid out, for the debug overlay. */
   stats(): BatchStats {
-    const next = (mesh: BatchedMesh) =>
-      mesh as unknown as { _nextVertexStart: number; _nextIndexStart: number };
     const segments = (kind: LineKind) => {
-      const { mesh, sources, brickIds, size } = this.lineLayers[kind];
       // Two indices a segment when indexed, two vertices when not.
       let ends = 0;
-      for (let id = 0; id < size; id++) {
-        if (brickIds[id] === undefined) continue;
-        const geometry = sources[mesh.getGeometryIdAt(id)];
-        ends += geometry.index?.count ?? geometry.getAttribute('position').count;
-      }
+      for (const { mesh, store, brickIds, size } of this.lineLayers[kind])
+        for (let id = 0; id < size; id++) {
+          if (brickIds[id] === undefined) continue;
+          const geometry = store.sources[mesh.getGeometryIdAt(id)];
+          ends += geometry.index?.count ?? geometry.getAttribute('position').count;
+        }
       return ends / 2;
     };
     const hidden = [...this.placements.values()].flatMap(({ key }) =>
@@ -1768,56 +2155,54 @@ export class LDrawBatch {
       closedUndersides: hidden.filter((region) => region === UNDERSIDE).length,
       edgeSegments: segments('edge') + segments('glassEdge'),
       conditionalSegments: segments('conditional') + segments('glassConditional'),
-      layers: [...this.layers.entries()].map(([finish, layer]) => ({
-        finish,
-        instances: layer.mesh.instanceCount - layer.free.length,
-        free: layer.size - layer.mesh.instanceCount + layer.free.length,
-        maxInstances: layer.mesh.maxInstanceCount,
-        geometries: layer.geometries.size,
-        vertices: next(layer.mesh)._nextVertexStart,
-        maxVertices: next(layer.mesh)._nextVertexStart + layer.mesh.unusedVertexCount,
-        indices: next(layer.mesh)._nextIndexStart,
-        maxIndices: next(layer.mesh)._nextIndexStart + layer.mesh.unusedIndexCount,
-      })),
+      layers: [...this.layers].flatMap(([finish, layers]) =>
+        layers.map((layer) => {
+          const { maxVertices, maxIndices } = layer.store.stats;
+          // The store holds other batches' geometries too: these are the ones placed here.
+          const surfaces = [...this.looks.values()].flatMap((look) =>
+            look.surfaces.filter(
+              (surface) => surface.finish === finish && surface.at.store === layer.store,
+            ),
+          );
+          const sum = (count: (geometry: BufferGeometry) => number) =>
+            surfaces.reduce((total, { geometry }) => total + count(geometry), 0);
+          return {
+            finish,
+            instances: layer.mesh.instanceCount - layer.free.length,
+            free: layer.free.length,
+            maxInstances: layer.mesh.maxInstanceCount,
+            geometries: surfaces.length,
+            vertices: sum((geometry) => geometry.getAttribute('position').count),
+            maxVertices,
+            indices: sum((geometry) => geometry.index!.count),
+            maxIndices,
+          };
+        }),
+      ),
     };
   }
 
   /** Frees GPU resources; the batch is left empty and can be filled again. */
   dispose() {
     this.run++;
-    for (const layer of this.layers.values()) {
+    for (const layer of this.faceLayers()) {
       this.object.remove(layer.mesh);
       layer.mesh.dispose();
       (layer.mesh.material as Material).dispose();
     }
     for (const kind of LINE_KINDS) {
-      const layer = this.lineLayers[kind];
-      layer.mesh.dispose();
-      (layer.mesh.material as Material).dispose();
+      const layers = this.lineLayers[kind];
+      const [{ store, mesh: first }] = layers;
+      const material = first.material as Material;
+      for (const { mesh } of layers) {
+        this.object.remove(mesh);
+        mesh.dispose();
+      }
+      material.dispose();
       // Left empty and hidden, ready to be filled again.
-      const mesh = new BatchedLines(
-        layer.mesh.material as Material,
-        INDEXED_LINES.has(kind),
-      ) as unknown as BatchedMesh;
-      Object.assign(mesh, {
-        renderOrder: layer.mesh.renderOrder,
-        perObjectFrustumCulled: layer.mesh.perObjectFrustumCulled,
-        userData: { ...layer.mesh.userData },
-      });
-      if (this.fadeEdges) this.fadeOut(mesh);
-      mesh.layers.mask = layer.mesh.layers.mask;
-      mesh.visible = false;
-      this.object.remove(layer.mesh);
-      this.put(mesh);
-      Object.assign(layer, {
-        mesh,
-        geometries: new Map(),
-        sources: [],
-        free: [],
-        brickIds: [],
-        size: 0,
-        dead: 0,
-      });
+      const empty = this.lineLayer(store, material);
+      empty.mesh.layers.mask = first.layers.mask;
+      this.lineLayers[kind] = [empty];
     }
     for (const look of this.looks.values()) this.cache.release(look);
     this.layers.clear();
@@ -1831,26 +2216,30 @@ export class LDrawBatch {
       sites.clear();
   }
 
-  private look(brick: Brick, model: Group, hidden: string) {
+  private *look(brick: Brick, model: Group, hidden: string): Generator<void, Look> {
     const partKey = `${model.uuid}:${brick.color}`;
     const key = `${partKey}|${hidden}`;
     let look = this.looks.get(key);
     if (!look) {
-      look = this.cache.take(
+      look = yield* this.cache.take(
         key,
         partKey,
         () => bakePart(model, brick.color, this.colorize, partKey, this.shapeOf(model)),
         (baked) => bakeLook(baked, new Set(hidden ? hidden.split(',') : []), key),
       );
       this.looks.set(key, look);
+      // Held, but not placed yet: an update cut short right here lets go of it.
+      this.idle.add(look);
     }
     return look;
   }
 
   private layer(surface: Surface) {
-    let layer = this.layers.get(surface.finish);
+    const { store } = surface.at;
+    const layers = this.layers.get(surface.finish) ?? [];
+    let layer = layers.find((each) => each.store === store);
     if (layer) return layer;
-    const glass = surface.finish.endsWith(':glass');
+    const glass = isGlass(surface.finish);
     const material = new MeshStandardMaterial({
       transparent: glass,
       depthWrite: !glass,
@@ -1861,10 +2250,7 @@ export class LDrawBatch {
       polygonOffset: true,
       polygonOffsetFactor: 1,
     });
-    const room = !glass && this.reserve;
-    const mesh = room
-      ? new BatchedMesh(room.instances, room.vertices, room.indices, material)
-      : new BatchedMesh(64, 8192, 8192, material);
+    const mesh = new StoredMesh(store, material);
     if (!this.cullEach) {
       mesh.perObjectFrustumCulled = this.partial;
       mesh.sortObjects = glass;
@@ -1874,52 +2260,31 @@ export class LDrawBatch {
     mesh.receiveShadow = true;
     layer = {
       mesh,
-      geometries: new Map(),
-      sources: [],
+      store,
       free: [],
       brickIds: [],
       size: 0,
-      dead: 0,
+      shrunk: false,
     };
     mesh.userData.brickIds = layer.brickIds;
     const owner = layer;
     mesh.raycast = (raycaster, intersects) => raycastLayer(owner, raycaster, intersects);
-    this.layers.set(surface.finish, layer);
+    layers.push(layer);
+    this.layers.set(surface.finish, layers);
     this.put(mesh);
     return layer;
   }
 
-  private geometryId(layer: Layer, key: string, geometry: BufferGeometry) {
-    const existing = layer.geometries.get(key);
-    if (existing !== undefined) return existing;
-    const mesh = layer.mesh;
-    const vertices = geometry.getAttribute('position').count;
-    const indices = geometry.index?.count ?? 0;
-    const short = () => mesh.unusedVertexCount < vertices || mesh.unusedIndexCount < indices;
-    // Before growing, free what this update already let go of (an update that moves many
-    // bricks would otherwise hold the old looks and the new at once), then pack the holes.
-    if (short()) this.collect();
-    if (short() && layer.dead) {
-      mesh.optimize();
-      layer.dead = 0;
+  private linesIn(kind: LineKind, store: GeometryStore) {
+    const layers = this.lineLayers[kind];
+    let layer = layers.find((each) => each.store === store);
+    if (!layer) {
+      const [{ mesh }] = layers;
+      layer = this.lineLayer(store, mesh.material as Material);
+      layer.mesh.layers.mask = mesh.layers.mask;
+      layers.push(layer);
     }
-    if (short()) {
-      const next = mesh as unknown as { _nextVertexStart: number; _nextIndexStart: number };
-      mesh.setGeometrySize(
-        Math.max(
-          (mesh.unusedVertexCount + next._nextVertexStart) * 2,
-          next._nextVertexStart + vertices,
-        ),
-        Math.max(
-          (mesh.unusedIndexCount + next._nextIndexStart) * 2,
-          next._nextIndexStart + indices,
-        ),
-      );
-    }
-    const id = mesh.addGeometry(geometry);
-    layer.sources[id] = geometry;
-    layer.geometries.set(key, id);
-    return id;
+    return layer;
   }
 
   /** Puts one instance of `geometryId` in `layer` for a brick, reusing a freed slot if any. */
@@ -1930,40 +2295,30 @@ export class LDrawBatch {
         layer.mesh.setInstanceCount(layer.mesh.maxInstanceCount * 2);
       id = layer.mesh.addInstance(geometryId);
       layer.size = Math.max(layer.size, id + 1);
-    } else {
-      layer.mesh.setGeometryIdAt(id, geometryId);
-      layer.mesh.setVisibleAt(id, true);
     }
-    layer.mesh.setMatrixAt(id, matrix);
+    layer.mesh.put(id, geometryId, matrix);
     layer.brickIds[id] = brickId;
     return { layer, id };
   }
 
   private place(
     brick: Brick,
-    model: Group,
+    look: Look,
     key: string,
     buildArea: number,
     explode: boolean,
-    hidden: string,
   ): Placement {
-    const look = this.look(brick, model, hidden);
     this.users.set(look, (this.users.get(look) ?? 0) + 1);
     this.idle.delete(look);
     const matrix = brickMatrix(brick, buildArea, explode, this.gap);
     const slots: Placement['slots'] = [];
-    for (const surface of look.surfaces) {
-      const layer = this.layer(surface);
-      slots.push(
-        this.slot(layer, this.geometryId(layer, surface.key, surface.geometry), matrix, brick.id),
-      );
-    }
-    for (const kind of LINE_KINDS) {
-      const geometry = look.lines[kind];
-      if (!geometry) continue;
-      const layer = this.lineLayers[kind];
-      slots.push(this.slot(layer, this.geometryId(layer, look.key, geometry), matrix, brick.id));
-    }
+    for (const surface of look.surfaces)
+      slots.push(this.slot(this.layer(surface), surface.at.id, matrix, brick.id));
+    for (const kind of LINE_KINDS)
+      if (look.lines[kind]) {
+        const { store, id } = look.linesAt[kind];
+        slots.push(this.slot(this.linesIn(kind, store), id, matrix, brick.id));
+      }
     return { key, look, slots };
   }
 
@@ -1976,6 +2331,7 @@ export class LDrawBatch {
       layer.mesh.setVisibleAt(id, false);
       layer.brickIds[id] = undefined;
       layer.free.push(id);
+      layer.shrunk = true;
     }
   }
 }
