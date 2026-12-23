@@ -103,7 +103,7 @@ water, awnings and diners on the shopping mile. Hotels and factories do too (`sr
 `src/play/addon.tsx` puts the game together: `run/useRun.ts` holds what all of its parts share, and each part is a hook
 beside it (`usePolice`, `useWrecks`, `useFights`, `useMetro`, `useTrade` and so on) that is stepped once a frame.
 What the city gets up to besides jobs (races, jumps, shifts, gangs, happenings) comes together in
-`src/play/city.tsx`; `brickAndRun.city()` in the console shows its state.
+`src/play/city.tsx`, with a hook for each in `src/play/city`; `brickAndRun.city()` in the console shows its state.
 
 `src/world` holds the map, ground, buildings and road network (what stands where in each part of the city is in
 `src/world/city`, put down in order by `structures.ts`); `src/play` the jobs, heat and the

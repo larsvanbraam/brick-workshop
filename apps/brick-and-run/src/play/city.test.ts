@@ -10,7 +10,7 @@ import { CITY_PARTS } from '../world/parts.ts';
 import { RAMPS, RAMP_SIZE, RUN, footprintOf, stuntRamp } from '../world/ramps.ts';
 import { JUNCTIONS, nearestJunction, nearestRoad, wayTo } from '../world/roads.ts';
 import { brickamiStructuresIn, structureTop } from '../world/structures.ts';
-import { readCity } from './city.tsx';
+import { readCity } from './city/useTown.ts';
 import { CREW, Corners, GANGS, PATIENCE, TURFS, memberId, standsOf } from './gangs.ts';
 import { advance, begin } from './jobs.ts';
 import { COUNTDOWN, RACES, RaceRun, clock, paceFor, raceAt } from './races.ts';
