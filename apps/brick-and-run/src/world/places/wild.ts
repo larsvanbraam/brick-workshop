@@ -1,6 +1,7 @@
 import { fbm } from '@brick-workshop/game/world/noise.ts';
 import type { Biome } from '@brick-workshop/game/world/terrain.ts';
 import { sketch, spot } from '../map/coast.ts';
+import { FACES } from './faces.ts';
 
 /**
  * The north of the mainland, where the city stops: Mount Brickmore, the Plastic Pines round its foot,
@@ -133,6 +134,10 @@ export function wildGround(
     height = Math.round(layer + (height - layer) * smoothstep(radius, radius + 12, away));
     if (away < radius) water = 0;
   }
+
+  // The mountain's faces stand on a ledge, against a cliff.
+  if (z >= FACES.z0 && z < FACES.z1 && x >= FACES.x0 && x < FACES.back)
+    height = x < FACES.x1 ? FACES.layer : Math.max(height, FACES.rim);
 
   if (water) return { height, water, biome: 'river' };
   const ragged = height + (fbm(seed + 89, x, z, 16, 2) - 0.5) * 9;

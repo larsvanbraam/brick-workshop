@@ -17,6 +17,7 @@ import { FARM, MILL } from '../places/farm.ts';
 import { METRO_TRAIN } from '@brick-workshop/vehicles/metro-model';
 import { RAILS, STOPS, metroLine } from '../metro/under.ts';
 import { FOREST_ROAD, SUMMIT, SUMMIT_ROAD } from '../places/wild.ts';
+import { WINKS } from '../places/winks.ts';
 import { BEACH_SIDE, shoresAt, sketch, spot } from './coast.ts';
 
 /** A point on a road, with the road's height there in brick layers. */
@@ -477,6 +478,7 @@ const PLACES: readonly Landmark[] = [
   { name: 'Loose Connection International', ...spot(1257, 1580), icon: '✈️' },
   { name: 'Stud Beach', ...spot(1520, 960), icon: '🏖️' },
   { name: 'Coconut Groove', ...spot(beachStreet(1.5, 900), 900), icon: '🌳' },
+  ...Object.values(WINKS).map(({ name, x, z, icon }) => ({ name, x, z, icon })),
   ...STATIONS.map((yard) => ({ name: 'Separation Station', ...middleOf(yard), icon: '🚓' })),
   ...HOSPITALS.map((yard) => ({ name: 'Reassembly General', ...middleOf(yard), icon: '🏥' })),
   ...METRO_STOPS.map((stop) => ({

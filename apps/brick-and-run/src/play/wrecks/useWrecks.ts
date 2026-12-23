@@ -31,7 +31,7 @@ const THROWN = 0.3;
 
 /** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
 export const BREAKABLE =
-  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane|showroom|flag|castle|apron|airfield)[\d-]*$/;
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane|showroom|flag|castle|apron|airfield|wink|ad)[\d-]*$/;
 
 /** Things that break: cars, walls and lampposts, and the player. */
 export function useWrecks(
@@ -166,7 +166,7 @@ export function useWrecks(
       const loose: Brick[] = [];
       for (const brick of fallen) {
         const id = brick.id.split('-', 1)[0]!;
-        if (/^(lamp|tower|light|signal)\d/.test(id)) broken.set(id, { x: brick.x, z: brick.z });
+        if (/^(lamp|tower|light|signal|ad)\d/.test(id)) broken.set(id, { x: brick.x, z: brick.z });
         if (TOPPLES.test(id)) whole.set(id, [...(whole.get(id) ?? []), brick]);
         else loose.push(brick);
       }

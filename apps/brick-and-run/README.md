@@ -54,6 +54,10 @@ by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and
   some mornings (`src/play/weather/weather.ts`, drawn by `Rain.tsx`). Cars and lamps light up in the murk.
   In development, `brickAndRun.weather('storm')` holds one (`clear`, `cloudy`, `rain`, `storm`, `mist`),
   `brickAndRun.weather(null)` lets it go again.
+- **Nonsense** stands all over town, with a pin on the map and something to be said about it: four foreheads in the side
+  of Mount Brickmore, a rubber duck the size of a ferry, Brickhenge and more (`src/world/builds/winks.ts` has their
+  shapes, `src/world/places/winks.ts` where they are). Sixteen billboards sell what nobody needs, front and back; what
+  is on them is in `src/play/scene/ads.ts`.
 - **Heat** brings up to four patrol cars. A crash is nobody's business, unless it is into a patrol car or the
   ambulance. Stay out of sight to cool down, or stop at a
   Spray It Don't Say It (100 studs) for a new colour. Stand still beside a Separator and you are

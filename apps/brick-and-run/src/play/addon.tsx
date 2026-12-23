@@ -6,6 +6,8 @@ import { signalTime } from '../world/roads/signals.ts';
 import { isUnder } from '../world/metro/under.ts';
 import { Apron } from './scene/Apron.tsx';
 import { Arsenal } from './fights/Arsenal.tsx';
+import { Billboards } from './scene/Billboards.tsx';
+import { useWinks } from './scene/useWinks.ts';
 import { Blasts } from './wrecks/Blasts.tsx';
 import { Loosened } from '@brick-workshop/vehicles/loose-parts';
 import { Debris } from '@brick-workshop/game/Debris.tsx';
@@ -123,6 +125,7 @@ export function useRunAddon(host: AddonHost): Addon {
   const metro = useMetro(run, passage, report);
   const trade = useTrade(run, hands, building, metro);
   const borrowing = useBorrowing(run, police);
+  const winks = useWinks(run);
   const jobs = useJobs(run, city, police, report);
   const { hud, step: display } = useHud(run);
   useConsole(run, hands, jobs, cityRef);
@@ -166,6 +169,7 @@ export function useRunAddon(host: AddonHost): Addon {
     passage.step(now);
     metro.step(now);
     borrowing.step(now);
+    winks.step(now);
     trade.spray(now, near);
     hands.tread(now);
     display(now, building.planned.current, jobs.follow());
@@ -241,6 +245,7 @@ export function useRunAddon(host: AddonHost): Addon {
         {director.scene}
         {city.scene}
         <Ghost plan={building.planned} frame={frame} />
+        <Billboards seed={seed} frame={frame} clock={host.clock} broken={broken} />
         <Debris rubble={rubble} />
         <Apron frame={frame} probe={probe} vehicles={vehicles} walk={walk} />
         <Toppled fallen={fallenOver} frame={frame} />

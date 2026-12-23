@@ -10,6 +10,7 @@ import { streetFronts } from './fronts.ts';
 import { containerYard, harbour, moorings } from './harbour.ts';
 import { stadium } from './stadium.ts';
 import { trafficLights, icons, lamps, bridgeTowers, palms } from './streets.ts';
+import { KEPT, billboards, winks } from './winks.ts';
 import { brickamiColumn } from '../map/column.ts';
 import { Lots, landmark } from './lots.ts';
 import { CITY_LAYER } from '../map/map.ts';
@@ -56,6 +57,8 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   airport(seed, lots);
   snapField(lots);
   icons(seed, lots);
+  winks(seed, lots);
+  billboards(seed, lots);
   streetFronts(seed, lots);
   harbour(seed, lots);
   containerYard(seed, lots);
@@ -70,7 +73,7 @@ export function brickamiStructures(seed: number): readonly Structure[] {
       }),
     );
   const reserved = new Set(bridge.map(({ id }) => id));
-  const built = lots.all.filter(({ id }) => !reserved.has(id));
+  const built = lots.all.filter(({ id }) => !reserved.has(id) && !id.startsWith(KEPT));
   const structures = built.map((lot): Structure => {
     const foot = lot.foot ?? CITY_LAYER * 3;
     let pieces: Brick[] | null = null;
