@@ -26,6 +26,16 @@ function isSolid(brick: Brick) {
  * out whatever the edit uncovered.
  */
 export function buriedPieces(pieces: readonly Brick[]): ReadonlySet<Brick> {
+  const steps = burySteps(pieces);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same in steps, a hundred or two pieces each, for a chunk whose turn comes between frames. */
+export function* burySteps(pieces: readonly Brick[]): Generator<void, ReadonlySet<Brick>> {
+  let work = 0;
   let minX = Infinity;
   let minZ = Infinity;
   let maxX = -Infinity;
@@ -34,6 +44,7 @@ export function buriedPieces(pieces: readonly Brick[]): ReadonlySet<Brick> {
   let maxY = -Infinity;
   const solid: { brick: Brick; width: number; depth: number; height: number }[] = [];
   for (const brick of pieces) {
+    if (++work % 256 === 0) yield;
     if (!isSolid(brick)) continue;
     const { width, depth, height } = footprint(brick);
     solid.push({ brick, width, depth, height });
@@ -54,12 +65,15 @@ export function buriedPieces(pieces: readonly Brick[]): ReadonlySet<Brick> {
   const filled = new Uint8Array(spanX * spanZ * spanY);
   const cell = (x: number, y: number, z: number) =>
     ((x - minX + 1) * spanZ + (z - minZ + 1)) * spanY + (y - minY + 1);
-  for (const { brick, width, depth, height } of solid)
+  for (const { brick, width, depth, height } of solid) {
+    if (++work % 128 === 0) yield;
     for (let x = brick.x; x < brick.x + width; x++)
       for (let z = brick.z; z < brick.z + depth; z++)
         for (let y = brick.y; y < brick.y + height; y++) filled[cell(x, y, z)] = 1;
+  }
 
   for (const { brick, width, depth, height } of solid) {
+    if (++work % 128 === 0) yield;
     const { x: x0, y: y0, z: z0 } = brick;
     const x1 = x0 + width;
     const z1 = z0 + depth;

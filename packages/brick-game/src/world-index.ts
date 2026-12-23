@@ -1,8 +1,19 @@
 import { getConnectionSites, getWorldBounds, validateAssembly } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 
-/** A stud or receiver's place, keyed the way the engine keys them: `${y}:${x}:${z}`. */
-const siteKey = (site: { x: number; y: number; z: number }) => `${site.y}:${site.x}:${site.z}`;
+/** A number's low bits, taken round so that it is never negative. */
+const wrap = (value: number, size: number) => ((value % size) + size) % size;
+/**
+ * A stud or receiver's place as one number, to a quarter of a stud and of a plate. A chunk has
+ * thousands, and a string for each was most of the cost of filing it. The number repeats some 260,000
+ * studs along and 2,000 plates up, far further than the world is ever loaded at once.
+ */
+const siteKey = (site: { x: number; y: number; z: number }) =>
+  (wrap(Math.round(site.x * 4), 2 ** 20) * 2 ** 20 + wrap(Math.round(site.z * 4), 2 ** 20)) *
+    2 ** 13 +
+  wrap(Math.round(site.y * 4), 2 ** 13);
+/** A stud column as one number, likewise. */
+const columnKey = (x: number, z: number) => ((x & 0x7fff) << 15) | (z & 0x7fff);
 
 type Bounds = ReturnType<typeof getWorldBounds>;
 
@@ -20,16 +31,16 @@ export type BreakResult = { ok: true; removed: string[] } | { ok: false; reason:
  * several do. Most sites have a single owner, and a set for each is most of the cost of indexing
  * a chunk (allocation, then collection).
  */
-type Owners = Map<string, string | Set<string>>;
+type Owners = Map<number, string | Set<string>>;
 
-function addTo(map: Owners, key: string, id: string) {
+function addTo(map: Owners, key: number, id: string) {
   const ids = map.get(key);
   if (ids === undefined) map.set(key, id);
   else if (typeof ids === 'string') {
     if (ids !== id) map.set(key, new Set([ids, id]));
   } else ids.add(id);
 }
-function removeFrom(map: Owners, key: string, id: string) {
+function removeFrom(map: Owners, key: number, id: string) {
   const ids = map.get(key);
   if (ids === undefined) return;
   if (typeof ids === 'string') {
@@ -56,7 +67,7 @@ const overlaps = (a: Bounds, b: Bounds) =>
   b.minZ < a.maxZ;
 
 /** The ids at a site, if any. */
-function ownersOf(map: Owners, key: string): Iterable<string> {
+function ownersOf(map: Owners, key: number): Iterable<string> {
   const ids = map.get(key);
   return ids === undefined ? [] : typeof ids === 'string' ? [ids] : ids;
 }
@@ -74,9 +85,9 @@ function ownersOf(map: Owners, key: string): Iterable<string> {
  */
 export class WorldIndex {
   readonly bricks = new Map<string, Brick>();
-  private readonly tops = new Map<string, string | Set<string>>();
-  private readonly bottoms = new Map<string, string | Set<string>>();
-  private readonly columns = new Map<string, string | Set<string>>();
+  private readonly tops: Owners = new Map();
+  private readonly bottoms: Owners = new Map();
+  private readonly columns: Owners = new Map();
   private readonly bounds = new Map<string, Bounds>();
   /** Studs of footing each structure stood on when it was first knocked (see `wreck`). */
   private readonly footings = new Map<string, number>();
@@ -86,7 +97,7 @@ export class WorldIndex {
    */
   private readonly filed = new Map<
     string,
-    { tops: string[]; bottoms: string[]; columns: string[] }
+    { tops: number[]; bottoms: number[]; columns: number[] }
   >();
   /** The board's size in studs: nothing may stand outside it. `Infinity` for no board. */
   readonly size: number;
@@ -126,7 +137,7 @@ export class WorldIndex {
 
   private *columnsOf(bounds: Bounds) {
     for (let x = Math.floor(bounds.minX); x < Math.ceil(bounds.maxX); x++)
-      for (let z = Math.floor(bounds.minZ); z < Math.ceil(bounds.maxZ); z++) yield `${x},${z}`;
+      for (let z = Math.floor(bounds.minZ); z < Math.ceil(bounds.maxZ); z++) yield columnKey(x, z);
   }
 
   /** The pieces whose bounds come within `margin` studs of these bounds, each once. */
