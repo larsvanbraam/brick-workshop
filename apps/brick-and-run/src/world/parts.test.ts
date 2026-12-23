@@ -3,7 +3,7 @@ import { Terrain } from '@brick-workshop/game/world/terrain.ts';
 import { generateChunk } from '@brick-workshop/game/world/generate.ts';
 import { CITY_PARTS } from './parts.ts';
 import { BRICKAMI_SOURCE } from './source.ts';
-import { brickamiStructures } from './structures.ts';
+import { brickamiStructures } from './city/structures.ts';
 
 it('knows every part the city is built from, so none loads halfway down a street', () => {
   const used = new Set<string>();

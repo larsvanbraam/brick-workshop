@@ -1,10 +1,10 @@
 import type { GameConfig } from '@brick-workshop/game/game.ts';
 import { useRunAddon } from './play/addon.tsx';
-import { PASTURES } from './world/farm.ts';
-import { LANDMARKS, MAP_FILTERS, VEHICLE_SPAWNS } from './world/map.ts';
-import { MAP_BOUNDS, MAP_STEP, drawBrickami, locate } from './world/minimap.ts';
+import { PASTURES } from './world/places/farm.ts';
+import { LANDMARKS, MAP_FILTERS, VEHICLE_SPAWNS } from './world/map/map.ts';
+import { MAP_BOUNDS, MAP_STEP, drawBrickami, locate } from './world/map/minimap.ts';
 import { CITY_PARTS } from './world/parts.ts';
-import { routeTo } from './world/route.ts';
+import { routeTo } from './world/roads/route.ts';
 import { BRICKAMI_SOURCE } from './world/source.ts';
 
 /**

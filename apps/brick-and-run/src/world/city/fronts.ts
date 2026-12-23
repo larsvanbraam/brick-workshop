@@ -1,15 +1,24 @@
 import { buildHouse, turnPieces } from '@brick-workshop/game/world/houses.ts';
 import { hash2, random } from '@brick-workshop/game/world/noise.ts';
-import { blockHeight, buildBlock, buildKiln } from '../buildings.ts';
-import type { BlockPlan, Rooftop } from '../buildings.ts';
-import { drawnCoast } from '../coast.ts';
-import { awning, bungalow, diner, pumps, stilts, townhouse, turret, villa } from '../homes.ts';
-import type { Coat, Design as Drawn } from '../homes.ts';
-import { buildGlass, glassHeight } from '../icons.ts';
-import { pick, Lots, fits } from '../lots.ts';
-import type { Placed } from '../lots.ts';
-import { PAVEMENT, ROADS, ROAD_WIDTH, districtOf, fanPlace } from '../map.ts';
-import type { District } from '../map.ts';
+import { blockHeight, buildBlock, buildKiln } from '../builds/buildings.ts';
+import type { BlockPlan, Rooftop } from '../builds/buildings.ts';
+import { drawnCoast } from '../map/coast.ts';
+import {
+  awning,
+  bungalow,
+  diner,
+  pumps,
+  stilts,
+  townhouse,
+  turret,
+  villa,
+} from '../builds/homes.ts';
+import type { Coat, Design as Drawn } from '../builds/homes.ts';
+import { buildGlass, glassHeight } from '../builds/icons.ts';
+import { pick, Lots, fits } from './lots.ts';
+import type { Placed } from './lots.ts';
+import { PAVEMENT, ROADS, ROAD_WIDTH, districtOf, fanPlace } from '../map/map.ts';
+import type { District } from '../map/map.ts';
 import {
   balconyHotel,
   courtHotel,
@@ -18,7 +27,7 @@ import {
   sawtooth,
   silo,
   tanks,
-} from '../works.ts';
+} from '../builds/works.ts';
 
 /** Buildings along both sides of every street, each district with its own kind. */
 

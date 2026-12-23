@@ -3,7 +3,7 @@ import { jolt } from '@brick-workshop/game/feel.ts';
 import { LAYER } from '@brick-workshop/game/frame.ts';
 import type { Hazard } from '@brick-workshop/npc/wanderers';
 import { VEHICLES, distanceTo, forwardOf } from '@brick-workshop/vehicles/vehicle';
-import { CITY_LAYER } from '../../world/map.ts';
+import { CITY_LAYER } from '../../world/map/map.ts';
 import type { City } from '../city/city.tsx';
 import { PUNCH } from './health.ts';
 import { crunch, thwack } from './impact.ts';

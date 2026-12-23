@@ -15,11 +15,11 @@ import {
   scoreboard,
   stand,
   turretTower,
-} from '../arena.ts';
-import type { Design as Drawn } from '../homes.ts';
-import { buildGoal } from '../landmarks.ts';
-import { Lots, landmark } from '../lots.ts';
-import { CITY_LAYER, STADIUM } from '../map.ts';
+} from '../builds/arena.ts';
+import type { Design as Drawn } from '../builds/homes.ts';
+import { buildGoal } from '../builds/landmarks.ts';
+import { Lots, landmark } from './lots.ts';
+import { CITY_LAYER, STADIUM } from '../map/map.ts';
 
 /** The Studium: the bowl round the pitch, what stands on its roof and what stands before its gates. */
 export function stadium(lots: Lots) {

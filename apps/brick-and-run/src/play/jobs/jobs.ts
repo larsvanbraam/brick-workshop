@@ -1,6 +1,6 @@
 import type { Spot } from '@brick-workshop/game/frame.ts';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
-import { spot } from '../../world/coast.ts';
+import { spot } from '../../world/map/coast.ts';
 import {
   CAB_PAINT,
   HUB,
@@ -11,8 +11,8 @@ import {
   northCross,
   polar,
   southCross,
-} from '../../world/map.ts';
-import { JUNCTIONS, laneSpot, roadLength } from '../../world/roads.ts';
+} from '../../world/map/map.ts';
+import { JUNCTIONS, laneSpot, roadLength } from '../../world/roads/roads.ts';
 
 /**
  * Brickami's jobs: who gives them, what they ask, and the steps to do. Every step is somewhere to

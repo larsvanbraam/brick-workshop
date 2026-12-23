@@ -1,6 +1,6 @@
 import { toWorld } from '@brick-workshop/game/frame.ts';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
-import { JUNCTIONS, nearestJunction, wayTo } from '../../world/roads.ts';
+import { JUNCTIONS, nearestJunction, wayTo } from '../../world/roads/roads.ts';
 import { Damage } from '../wrecks/damage.ts';
 import { TAIL } from './jobs.ts';
 import type { Lead, Outcome, Step } from './jobs.ts';

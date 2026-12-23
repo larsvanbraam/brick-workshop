@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
-import { brickamiColumn } from '../../world/column.ts';
-import { ACTOR_COUNT } from '../../world/map.ts';
+import { brickamiColumn } from '../../world/map/column.ts';
+import { ACTOR_COUNT } from '../../world/map/map.ts';
 import { FADE, LONGEST_WAIT, Screening } from './cutscene.ts';
 import type { Scene } from './cutscene.ts';
 import { INTRO, bow, ending } from './scenes.ts';

@@ -16,7 +16,7 @@ import {
 import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
 import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle, VehicleKind } from '@brick-workshop/vehicles/vehicle';
-import { lampLevel } from '../../world/lights.ts';
+import { lampLevel } from '../../world/city/lights.ts';
 import { gloom } from '../weather/weather.ts';
 
 /**

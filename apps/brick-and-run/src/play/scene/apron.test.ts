@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { brickamiColumn } from '../../world/column.ts';
-import { AIRPORT, VEHICLE_SPAWNS } from '../../world/map.ts';
-import { brickamiStructures } from '../../world/structures.ts';
+import { brickamiColumn } from '../../world/map/column.ts';
+import { AIRPORT, VEHICLE_SPAWNS } from '../../world/map/map.ts';
+import { brickamiStructures } from '../../world/city/structures.ts';
 import { CARS, COUPLING, Flight, baggageTrains } from './apron.ts';
 import type { Place } from './apron.ts';
 

@@ -16,7 +16,7 @@ import {
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { toWorld, topOf } from '@brick-workshop/game/frame.ts';
-import { brickamiColumn } from '../../world/column.ts';
+import { brickamiColumn } from '../../world/map/column.ts';
 import { RainSound } from './rain-sound.ts';
 import type { Climate } from './weather.ts';
 

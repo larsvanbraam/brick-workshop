@@ -4,9 +4,9 @@ import { Color, InstancedMesh, Matrix4, MeshBasicMaterial, SphereGeometry } from
 import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { toScene, toWorld } from '@brick-workshop/game/frame.ts';
-import { CITY_LAYER } from '../../world/map.ts';
-import { LAMP_PLATES, POSTS, lightAt } from '../../world/signals.ts';
-import type { Light, Post } from '../../world/signals.ts';
+import { CITY_LAYER } from '../../world/map/map.ts';
+import { LAMP_PLATES, POSTS, lightAt } from '../../world/roads/signals.ts';
+import type { Light, Post } from '../../world/roads/signals.ts';
 
 /** The lamps in the traffic lights: the one that is lit bright, the other two dark. */
 

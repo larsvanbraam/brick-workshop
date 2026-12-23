@@ -3,7 +3,7 @@ import type { PeopleContext } from '@brick-workshop/game/extension.ts';
 import { LAYER, toScene } from '@brick-workshop/game/frame.ts';
 import { wanderRules } from '@brick-workshop/game/npcs.ts';
 import type { WandererSpec } from '@brick-workshop/npc/wanderers';
-import { HENCHMAN, SEPARATOR } from '../../world/map.ts';
+import { HENCHMAN, SEPARATOR } from '../../world/map/map.ts';
 import type { Place } from '../wrecks/damage.ts';
 import { giverId } from './jobs.ts';
 import type { Job, Step } from './jobs.ts';

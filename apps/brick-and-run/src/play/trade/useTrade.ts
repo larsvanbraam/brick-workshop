@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { LAYER, toScene } from '@brick-workshop/game/frame.ts';
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
-import { CITY_LAYER, PAINT_SHOPS } from '../../world/map.ts';
+import { CITY_LAYER, PAINT_SHOPS } from '../../world/map/map.ts';
 import { BLUEPRINTS } from '../building/build.ts';
 import { PLATE } from '../fights/armor.ts';
 import { ARMOR, whole } from '../fights/health.ts';

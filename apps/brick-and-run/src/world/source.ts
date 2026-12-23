@@ -1,9 +1,9 @@
 import type { WorldSource } from '@brick-workshop/game/world/terrain.ts';
-import { brickamiColumn } from './column.ts';
-import { START } from './map.ts';
-import { crossingAt, signalTime } from './signals.ts';
-import { LAYERS } from './wild.ts';
-import { brickamiStructuresIn } from './structures.ts';
+import { brickamiColumn } from './map/column.ts';
+import { START } from './map/map.ts';
+import { crossingAt, signalTime } from './roads/signals.ts';
+import { LAYERS } from './places/wild.ts';
+import { brickamiStructuresIn } from './city/structures.ts';
 
 /** Brickami as a world: its drawn ground, and its buildings. */
 export const BRICKAMI_SOURCE: WorldSource = {

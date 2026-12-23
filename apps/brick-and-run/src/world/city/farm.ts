@@ -1,7 +1,7 @@
 import type { Piece } from '@brick-workshop/game/world/houses.ts';
-import { buildLamp } from '../buildings.ts';
-import { inland } from '../column.ts';
-import { FARM, MILL, cropAt } from '../farm.ts';
+import { buildLamp } from '../builds/buildings.ts';
+import { inland } from '../map/column.ts';
+import { FARM, MILL, cropAt } from '../places/farm.ts';
 import {
   bale,
   barn,
@@ -13,12 +13,12 @@ import {
   rails,
   scarecrow,
   tractorShed,
-} from '../farmyard.ts';
-import type { Design as Drawn } from '../homes.ts';
-import { Lots, landmark } from '../lots.ts';
-import type { Placed } from '../lots.ts';
-import { CITY_LAYER, ROAD_WIDTH, districtOf } from '../map.ts';
-import { nearestRoad } from '../roads.ts';
+} from '../builds/farmyard.ts';
+import type { Design as Drawn } from '../builds/homes.ts';
+import { Lots, landmark } from './lots.ts';
+import type { Placed } from './lots.ts';
+import { CITY_LAYER, ROAD_WIDTH, districtOf } from '../map/map.ts';
+import { nearestRoad } from '../roads/roads.ts';
 
 /** Rows of what does not grow tall, by colour, on a square of the farm's fields. */
 function cropRows(seed: number, x0: number, z0: number, size: number, taken: readonly Placed[]) {

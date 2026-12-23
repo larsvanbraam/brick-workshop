@@ -7,9 +7,9 @@ import { mergeModel } from '@brick-workshop/render/merge-model';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
 import { toScene } from '@brick-workshop/game/frame.ts';
-import { MILL } from '../../world/farm.ts';
-import { MILL_HUB } from '../../world/farmyard.ts';
-import { CITY_LAYER } from '../../world/map.ts';
+import { MILL } from '../../world/places/farm.ts';
+import { MILL_HUB } from '../../world/builds/farmyard.ts';
+import { CITY_LAYER } from '../../world/map/map.ts';
 
 /** The sails of the farm's mill, which go round while there is somebody near enough to see it. */
 

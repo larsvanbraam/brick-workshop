@@ -1,5 +1,5 @@
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
-import { CAB_PAINT, HENCHMAN, HUB, START } from '../../world/map.ts';
+import { CAB_PAINT, HENCHMAN, HUB, START } from '../../world/map/map.ts';
 import type { Job } from '../jobs/jobs.ts';
 import { STORY } from '../jobs/story.ts';
 import type { Point, Scene, Shot } from './cutscene.ts';

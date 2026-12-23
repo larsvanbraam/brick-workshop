@@ -1,11 +1,11 @@
-import { HOSPITAL, STATION, buildHospital, buildStation } from '../civic.ts';
-import { DEALER, FLAG, SHOWROOM, SHOWROOM_AT, buildFlag, buildShowroom } from '../dealer.ts';
-import { awning, bungalow, townhouse, villa } from '../homes.ts';
-import type { Coat, Design as Drawn } from '../homes.ts';
-import { Lots, landmark } from '../lots.ts';
-import { HOSPITALS, HOUSE_YARDS, METRO_STOPS, STAIRS, SHOP_YARDS, STATIONS } from '../map.ts';
-import type { Square } from '../map.ts';
-import { metroEntrance } from '../metro.ts';
+import { HOSPITAL, STATION, buildHospital, buildStation } from '../builds/civic.ts';
+import { DEALER, FLAG, SHOWROOM, SHOWROOM_AT, buildFlag, buildShowroom } from '../builds/dealer.ts';
+import { awning, bungalow, townhouse, villa } from '../builds/homes.ts';
+import type { Coat, Design as Drawn } from '../builds/homes.ts';
+import { Lots, landmark } from './lots.ts';
+import { HOSPITALS, HOUSE_YARDS, METRO_STOPS, STAIRS, SHOP_YARDS, STATIONS } from '../map/map.ts';
+import type { Square } from '../map/map.ts';
+import { metroEntrance } from '../metro/metro.ts';
 
 /** Stations, hospitals, shops, homes for sale and the car dealer: whatever has a square of its own. */
 

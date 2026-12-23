@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
 import { LAYER, toScene, toWorld } from '@brick-workshop/game/frame.ts';
-import { CITY_LAYER, METRO_STOPS } from '../../world/map.ts';
-import { PLATFORM, STOPS, isUnder } from '../../world/under.ts';
+import { CITY_LAYER, METRO_STOPS } from '../../world/map/map.ts';
+import { PLATFORM, STOPS, isUnder } from '../../world/metro/under.ts';
 import type { Place } from '../wrecks/damage.ts';
 import type { Spot } from '../jobs/jobs.ts';
 import {

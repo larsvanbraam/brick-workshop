@@ -1,14 +1,14 @@
 import { hash2 } from '@brick-workshop/game/world/noise.ts';
-import { JETTIES } from '../boats.ts';
-import { buildContainers } from '../buildings.ts';
-import { spot } from '../coast.ts';
-import { brickamiColumn } from '../column.ts';
-import { SHIP, buildCrane, buildShip } from '../landmarks.ts';
-import { Lots, fits, landmark, SEA_LAYER } from '../lots.ts';
-import type { Placed } from '../lots.ts';
-import { jetty } from '../manor.ts';
-import { districtOf } from '../map.ts';
-import { nearestRoad } from '../roads.ts';
+import { JETTIES } from '../places/boats.ts';
+import { buildContainers } from '../builds/buildings.ts';
+import { spot } from '../map/coast.ts';
+import { brickamiColumn } from '../map/column.ts';
+import { SHIP, buildCrane, buildShip } from '../builds/landmarks.ts';
+import { Lots, fits, landmark, SEA_LAYER } from './lots.ts';
+import type { Placed } from './lots.ts';
+import { jetty } from '../builds/manor.ts';
+import { districtOf } from '../map/map.ts';
+import { nearestRoad } from '../roads/roads.ts';
 
 /** The docks: containers in rows, a ship at the quay under its cranes, and jetties for small boats. */
 

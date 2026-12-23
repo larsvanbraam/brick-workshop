@@ -1,9 +1,9 @@
 import { random } from '@brick-workshop/game/world/noise.ts';
 import { buildAirliner } from '@brick-workshop/vehicles/airliner-model';
-import { AIRFIELD, STANDS, STAND_Z } from '../airside.ts';
-import { blockHeight, buildBlock } from '../buildings.ts';
-import type { BlockPlan } from '../buildings.ts';
-import { spot } from '../coast.ts';
+import { AIRFIELD, STANDS, STAND_Z } from '../places/airside.ts';
+import { blockHeight, buildBlock } from '../builds/buildings.ts';
+import type { BlockPlan } from '../builds/buildings.ts';
+import { spot } from '../map/coast.ts';
 import {
   chopper,
   cones,
@@ -20,11 +20,11 @@ import {
   trailer,
   tug,
   windsock,
-} from '../hangar.ts';
-import type { Design as Drawn } from '../homes.ts';
-import { buildTower } from '../landmarks.ts';
-import { Lots, landmark, fromRight } from '../lots.ts';
-import { AIRPORT } from '../map.ts';
+} from '../builds/hangar.ts';
+import type { Design as Drawn } from '../builds/homes.ts';
+import { buildTower } from '../builds/landmarks.ts';
+import { Lots, landmark, fromRight } from './lots.ts';
+import { AIRPORT } from '../map/map.ts';
 
 /** The airport, and the airstrip in the woods. */
 
@@ -78,7 +78,7 @@ export function airport(seed: number, lots: Lots) {
         { quarters: 3 },
       ),
     );
-  // The outer two of the row stay at their stands; those between can be flown (see `map.ts`).
+  // The outer two of the row stay at their stands; those between can be flown (see `map/map.ts`).
   let index = 0;
   const put = ({ color, build, ...size }: Drawn, x: number, z: number, quarters = 0) =>
     lots.add(landmark(`apron${index++}`, { x, z }, size, color, build, { quarters }));

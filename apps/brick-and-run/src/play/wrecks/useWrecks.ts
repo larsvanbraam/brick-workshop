@@ -5,7 +5,7 @@ import { jolt } from '@brick-workshop/game/feel.ts';
 import { LAYER, toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
-import { CITY_LAYER, HOSPITALS, forecourt, nearestSquare } from '../../world/map.ts';
+import { CITY_LAYER, HOSPITALS, forecourt, nearestSquare } from '../../world/map/map.ts';
 import { TOPPLES } from './Toppled.tsx';
 import { salvage } from '../building/build.ts';
 import type { City } from '../city/city.tsx';

@@ -1,9 +1,9 @@
 import { random } from '@brick-workshop/game/world/noise.ts';
-import { spot } from '../../world/coast.ts';
-import { CITY_LAYER, HUB, ROADS, STADIUM } from '../../world/map.ts';
-import { SWORD } from '../../world/castle.ts';
-import { SUMMIT, SUMMIT_LAYER } from '../../world/wild.ts';
-import { SIGNALS } from '../../world/signals.ts';
+import { spot } from '../../world/map/coast.ts';
+import { CITY_LAYER, HUB, ROADS, STADIUM } from '../../world/map/map.ts';
+import { SWORD } from '../../world/places/castle.ts';
+import { SUMMIT, SUMMIT_LAYER } from '../../world/places/wild.ts';
+import { SIGNALS } from '../../world/roads/signals.ts';
 import { LYING, PLATE } from './armor.ts';
 import { FISTS, WEAPONS } from './weapons.ts';
 import type { Rarity, Weapon } from './weapons.ts';

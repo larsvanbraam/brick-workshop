@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { toWorld } from '@brick-workshop/game/frame.ts';
-import { isFancy, onLot } from '../../world/dealer.ts';
+import { isFancy, onLot } from '../../world/builds/dealer.ts';
 import { isCab, nextFare } from './jobs.ts';
 import { stranger } from '../city/shifts.ts';
 import type { Police } from '../police/usePolice.ts';

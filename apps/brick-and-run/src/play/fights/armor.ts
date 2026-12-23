@@ -1,4 +1,4 @@
-import { CASTLE } from '../../world/castle.ts';
+import { CASTLE } from '../../world/places/castle.ts';
 import { TURFS } from '../city/gangs.ts';
 import { ARMOR } from './health.ts';
 import type { Weapon } from './weapons.ts';

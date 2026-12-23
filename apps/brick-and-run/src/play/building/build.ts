@@ -3,7 +3,7 @@ import type { Brick } from '@brick-workshop/engine';
 import { chunkOf } from '@brick-workshop/game/chunks.ts';
 import { turnPieces } from '@brick-workshop/game/world/houses.ts';
 import type { Piece } from '@brick-workshop/game/world/houses.ts';
-import { WIDE, floor, pile, walls } from '../../world/icons.ts';
+import { WIDE, floor, pile, walls } from '../../world/builds/icons.ts';
 
 /**
  * Building with what has been smashed: every wall knocked down leaves bricks in the player's pockets,

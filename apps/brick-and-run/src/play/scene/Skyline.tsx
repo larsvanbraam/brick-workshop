@@ -12,8 +12,8 @@ import {
 import { fogRange, overcast, skyAt } from '@brick-workshop/game/sky.ts';
 import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
 import { LAYER, toScene, topOf } from '@brick-workshop/game/frame.ts';
-import { brickamiColumn } from '../../world/column.ts';
-import { MOUNTAIN } from '../../world/wild.ts';
+import { brickamiColumn } from '../../world/map/column.ts';
+import { MOUNTAIN } from '../../world/places/wild.ts';
 
 /**
  * Mount Brickmore from afar. The world is only drawn as far as the fog, so without this the mountain

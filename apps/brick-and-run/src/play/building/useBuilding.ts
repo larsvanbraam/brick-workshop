@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { PLATE_HEIGHT, getWorldBounds } from '@brick-workshop/engine';
 import { chime } from '@brick-workshop/game/chime.ts';
-import { brickamiStructuresIn } from '../../world/structures.ts';
+import { brickamiStructuresIn } from '../../world/city/structures.ts';
 import type { Planned } from './Ghost.tsx';
 import { BLUEPRINTS, MOST_KEPT, lotFor } from './build.ts';
 import type { Run, Now } from '../core/useRun.ts';

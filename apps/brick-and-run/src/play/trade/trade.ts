@@ -1,9 +1,9 @@
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
-import { STOPS } from '../../world/under.ts';
+import { STOPS } from '../../world/metro/under.ts';
 import { TICKET, street } from '../metro/metro.ts';
-import { HOUSE_YARDS, METRO_STOPS, PAINT_SHOPS, SHOP_YARDS } from '../../world/map.ts';
-import { ESTATE } from '../../world/estate.ts';
-import type { Square } from '../../world/map.ts';
+import { HOUSE_YARDS, METRO_STOPS, PAINT_SHOPS, SHOP_YARDS } from '../../world/map/map.ts';
+import { ESTATE } from '../../world/places/estate.ts';
+import type { Square } from '../../world/map/map.ts';
 import { PLATE, armorPrice, needsArmor } from '../fights/armor.ts';
 import { FISTS, WEAPONS, pickUp } from '../fights/weapons.ts';
 import type { Carried, Weapon } from '../fights/weapons.ts';

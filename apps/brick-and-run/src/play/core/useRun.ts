@@ -4,7 +4,7 @@ import type { AddonHost } from '@brick-workshop/game/extension.ts';
 import type { Hazard } from '@brick-workshop/npc/wanderers';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import type { Walker } from '@brick-workshop/walk/walk';
-import { brickamiStructuresIn } from '../../world/structures.ts';
+import { brickamiStructuresIn } from '../../world/city/structures.ts';
 import { Fireworks } from '../wrecks/Blasts.tsx';
 import { Rubble } from '@brick-workshop/game/Debris.tsx';
 import { useDirector } from '../cutscenes/Director.tsx';

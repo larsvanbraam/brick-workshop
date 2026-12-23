@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { toWorld } from '@brick-workshop/game/frame.ts';
 import { distanceTo, isBoat } from '@brick-workshop/vehicles/vehicle';
-import { seaCurrent } from '../../world/boats.ts';
-import { brickamiColumn, inland } from '../../world/column.ts';
-import { HUB } from '../../world/map.ts';
+import { seaCurrent } from '../../world/places/boats.ts';
+import { brickamiColumn, inland } from '../../world/map/column.ts';
+import { HUB } from '../../world/map/map.ts';
 import type { Run } from '../core/useRun.ts';
 
 /** Hands swimmers back to the beach, and boats back to the city’s own waters. */

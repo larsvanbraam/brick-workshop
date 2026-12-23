@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
-import { METRO_STOPS } from '../../world/map.ts';
+import { METRO_STOPS } from '../../world/map/map.ts';
 import type { Planned } from '../building/Ghost.tsx';
 import { SEPARATE_SECONDS, heatLevel } from '../police/heat.ts';
 import type { Lead } from '../jobs/jobs.ts';

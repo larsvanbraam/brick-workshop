@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { TOOL_PARTS } from '@brick-workshop/render/tool-parts';
-import { brickamiColumn } from '../../world/column.ts';
-import { CITY_LAYER, START } from '../../world/map.ts';
-import { nearestRoad } from '../../world/roads.ts';
-import { brickamiStructures } from '../../world/structures.ts';
+import { brickamiColumn } from '../../world/map/column.ts';
+import { CITY_LAYER, START } from '../../world/map/map.ts';
+import { nearestRoad } from '../../world/roads/roads.ts';
+import { brickamiStructures } from '../../world/city/structures.ts';
 import { Shots } from './shots.ts';
 import type { Shot, Struck, Vec } from './shots.ts';
 import { COPIES, STASH } from './stash.ts';

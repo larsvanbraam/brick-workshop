@@ -1,5 +1,5 @@
-import { RAMPS, RAMP_SIZE } from '../../world/ramps.ts';
-import type { Ramp } from '../../world/ramps.ts';
+import { RAMPS, RAMP_SIZE } from '../../world/roads/ramps.ts';
+import type { Ramp } from '../../world/roads/ramps.ts';
 
 /** Stunt jumps: off which ramp the player went, how far they got, and whether it counts. */
 

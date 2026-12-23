@@ -1,7 +1,7 @@
 import { chime } from '@brick-workshop/game/chime.ts';
 import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
-import { LANDMARKS } from '../../world/map.ts';
-import { RAMPS } from '../../world/ramps.ts';
+import { LANDMARKS } from '../../world/map/map.ts';
+import { RAMPS } from '../../world/roads/ramps.ts';
 import type { Spot } from '../jobs/jobs.ts';
 import { ALL_STUNTS_PAY, STUNT_PAY } from './stunts.ts';
 import type { Moment, Town } from './useTown.ts';

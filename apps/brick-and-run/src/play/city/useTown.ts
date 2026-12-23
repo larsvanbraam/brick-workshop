@@ -4,7 +4,7 @@ import { topOf } from '@brick-workshop/game/frame.ts';
 import type { Scare } from '@brick-workshop/npc/wanderers';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
-import { brickamiColumn } from '../../world/column.ts';
+import { brickamiColumn } from '../../world/map/column.ts';
 import { Corners } from './gangs.ts';
 import type { Spot } from '../jobs/jobs.ts';
 import type { Pilots } from '../traffic/pilots.ts';

@@ -1,8 +1,8 @@
-import { buildPalm } from '../buildings.ts';
-import { brickamiColumn } from '../column.ts';
-import { ESTATE } from '../estate.ts';
-import type { Design as Drawn } from '../homes.ts';
-import { Lots, landmark, SEA_LAYER } from '../lots.ts';
+import { buildPalm } from '../builds/buildings.ts';
+import { brickamiColumn } from '../map/column.ts';
+import { ESTATE } from '../places/estate.ts';
+import type { Design as Drawn } from '../builds/homes.ts';
+import { Lots, landmark, SEA_LAYER } from './lots.ts';
 import {
   fountain,
   gardenHouse,
@@ -16,8 +16,8 @@ import {
   net,
   parasol,
   yacht,
-} from '../manor.ts';
-import { CITY_LAYER } from '../map.ts';
+} from '../builds/manor.ts';
+import { CITY_LAYER } from '../map/map.ts';
 
 /** Loop Key: Bricksby Manor, facing the road, and everything in its grounds. */
 export function estate(seed: number, lots: Lots) {

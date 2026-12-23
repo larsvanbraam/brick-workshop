@@ -1,5 +1,5 @@
-import { AIRPORT } from '../../world/map.ts';
-import { ROUNDS } from '../../world/airside.ts';
+import { AIRPORT } from '../../world/map/map.ts';
+import { ROUNDS } from '../../world/places/airside.ts';
 
 /**
  * What moves about the airport by itself: tugs pulling trailers round the apron, and an airliner that

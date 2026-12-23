@@ -15,8 +15,8 @@ import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { knock, massOf, spinFrom, touch } from './crash.ts';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
-import { SHOWPIECE, isFancy } from '../../world/dealer.ts';
-import { lightsAhead, signalTime } from '../../world/signals.ts';
+import { SHOWPIECE, isFancy } from '../../world/builds/dealer.ts';
+import { lightsAhead, signalTime } from '../../world/roads/signals.ts';
 import type { Terrain } from '@brick-workshop/game/world/terrain.ts';
 import {
   JUNCTIONS,
@@ -25,7 +25,7 @@ import {
   nearestRoad,
   roadLength,
   towards,
-} from '../../world/roads.ts';
+} from '../../world/roads/roads.ts';
 
 /**
  * Who drives Brickami's other cars. Traffic keeps to the right-hand lanes, turns where it likes at

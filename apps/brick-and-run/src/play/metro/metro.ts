@@ -2,9 +2,9 @@ import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { METRO_TRAIN } from '@brick-workshop/vehicles/metro-model';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { IDLE, stepVehicle } from '@brick-workshop/vehicles/vehicle';
-import { METRO_STOPS, STAIRS } from '../../world/map.ts';
-import type { Square } from '../../world/map.ts';
-import { BACK, HALF, STOPS, isUnder, metroLine, stopBeside } from '../../world/under.ts';
+import { METRO_STOPS, STAIRS } from '../../world/map/map.ts';
+import type { Square } from '../../world/map/map.ts';
+import { BACK, HALF, STOPS, isUnder, metroLine, stopBeside } from '../../world/metro/under.ts';
 import type { Spot } from '../jobs/jobs.ts';
 
 /** Running the Brickami Metro: calling the train, stopping it at a platform, and the stairs. */

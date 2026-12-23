@@ -1,6 +1,6 @@
-import { CASTLE, CORNER, GATE, KEEP_AT, MOAT } from '../castle.ts';
-import { cabin, lookout } from '../homes.ts';
-import type { Design as Drawn } from '../homes.ts';
+import { CASTLE, CORNER, GATE, KEEP_AT, MOAT } from '../places/castle.ts';
+import { cabin, lookout } from '../builds/homes.ts';
+import type { Design as Drawn } from '../builds/homes.ts';
 import {
   cornerTower,
   curtain,
@@ -10,9 +10,9 @@ import {
   keep,
   wallStairs,
   well,
-} from '../keep.ts';
-import { Lots, landmark } from '../lots.ts';
-import { CLEARINGS } from '../wild.ts';
+} from '../builds/keep.ts';
+import { Lots, landmark } from './lots.ts';
+import { CLEARINGS } from '../places/wild.ts';
 
 /** The castle, and what little else is built in the woods. */
 

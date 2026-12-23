@@ -1,6 +1,6 @@
-import { ESTATE } from '../../world/estate.ts';
-import { beachCross, northCross, southCross } from '../../world/map.ts';
-import { SUMMIT } from '../../world/wild.ts';
+import { ESTATE } from '../../world/places/estate.ts';
+import { beachCross, northCross, southCross } from '../../world/map/map.ts';
+import { SUMMIT } from '../../world/places/wild.ts';
 import { JOBS, corner, curb, road, wears } from './jobs.ts';
 import type { Job, Spot } from './jobs.ts';
 

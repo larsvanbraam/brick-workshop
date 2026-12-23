@@ -1,14 +1,21 @@
 import { hash2 } from '@brick-workshop/game/world/noise.ts';
-import { buildLamp, buildPalm, buildSignal } from '../buildings.ts';
-import { brickamiColumn } from '../column.ts';
-import { estateGround } from '../estate.ts';
-import { ICONS } from '../icons.ts';
-import { Lots, fits, landmark } from '../lots.ts';
-import type { Placed } from '../lots.ts';
-import { CITY_LAYER, ICON_SPOTS, ROADS, ROAD_WIDTH, VEHICLE_SPAWNS, districtOf } from '../map.ts';
-import { nearestRoad } from '../roads.ts';
-import { POSTS } from '../signals.ts';
-import { TOWERS } from '../towers.ts';
+import { buildLamp, buildPalm, buildSignal } from '../builds/buildings.ts';
+import { brickamiColumn } from '../map/column.ts';
+import { estateGround } from '../places/estate.ts';
+import { ICONS } from '../builds/icons.ts';
+import { Lots, fits, landmark } from './lots.ts';
+import type { Placed } from './lots.ts';
+import {
+  CITY_LAYER,
+  ICON_SPOTS,
+  ROADS,
+  ROAD_WIDTH,
+  VEHICLE_SPAWNS,
+  districtOf,
+} from '../map/map.ts';
+import { nearestRoad } from '../roads/roads.ts';
+import { POSTS } from '../roads/signals.ts';
+import { TOWERS } from '../builds/towers.ts';
 
 /** What stands along the streets besides buildings: lights, lampposts, palms and bridge towers. */
 

@@ -1,6 +1,6 @@
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
-import { HOSPITALS, forecourt, nearestSquare } from '../../world/map.ts';
-import { JUNCTIONS, distancesTo, nearestJunction } from '../../world/roads.ts';
+import { HOSPITALS, forecourt, nearestSquare } from '../../world/map/map.ts';
+import { JUNCTIONS, distancesTo, nearestJunction } from '../../world/roads/roads.ts';
 import { kerbside, wears } from '../jobs/jobs.ts';
 import type { Job, Spot, Step } from '../jobs/jobs.ts';
 

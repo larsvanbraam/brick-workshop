@@ -3,7 +3,7 @@ import { voiceFor } from '@brick-workshop/audio/voice';
 import type { MapPin } from '@brick-workshop/game/Minimap.tsx';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { LAYER, toScene } from '@brick-workshop/game/frame.ts';
-import { brickamiColumn } from '../../world/column.ts';
+import { brickamiColumn } from '../../world/map/column.ts';
 import type { Mark } from '@brick-workshop/game/Markers.tsx';
 import type { City } from '../city/city.tsx';
 import { advance, begin, giverId, nextFare, setsOffAlarm } from './jobs.ts';

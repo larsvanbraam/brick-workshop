@@ -20,7 +20,7 @@ import { whoosh } from './impact.ts';
 import { isPadActive, readPads } from '@brick-workshop/game/gamepad.ts';
 import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
-import { CITY_LAYER } from '../../world/map.ts';
+import { CITY_LAYER } from '../../world/map/map.ts';
 import { LEAN, SHOT, SWING as REACH, lean, pickTarget } from './aim.ts';
 import { STASH } from './stash.ts';
 import type { Stashed } from './stash.ts';

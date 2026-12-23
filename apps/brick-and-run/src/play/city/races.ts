@@ -1,9 +1,9 @@
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
-import { REGATTA } from '../../world/boats.ts';
-import { spot } from '../../world/coast.ts';
-import { beachCross, northCross, polar, southCross } from '../../world/map.ts';
-import { SUMMIT } from '../../world/wild.ts';
-import { JUNCTIONS, laneSpot, nearestJunction, towards } from '../../world/roads.ts';
+import { REGATTA } from '../../world/places/boats.ts';
+import { spot } from '../../world/map/coast.ts';
+import { beachCross, northCross, polar, southCross } from '../../world/map/map.ts';
+import { SUMMIT } from '../../world/places/wild.ts';
+import { JUNCTIONS, laneSpot, nearestJunction, towards } from '../../world/roads/roads.ts';
 import { road } from '../jobs/jobs.ts';
 import type { Spot } from '../jobs/jobs.ts';
 

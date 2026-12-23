@@ -1,9 +1,9 @@
 import { chime } from '@brick-workshop/game/chime.ts';
-import { brickamiColumn } from '../../world/column.ts';
-import { CITY_LAYER, districtOf } from '../../world/map.ts';
-import { JUNCTIONS, distancesTo, nearestJunction } from '../../world/roads.ts';
-import { brickamiStructuresIn } from '../../world/structures.ts';
-import { isUnder } from '../../world/under.ts';
+import { brickamiColumn } from '../../world/map/column.ts';
+import { CITY_LAYER, districtOf } from '../../world/map/map.ts';
+import { JUNCTIONS, distancesTo, nearestJunction } from '../../world/roads/roads.ts';
+import { brickamiStructuresIn } from '../../world/city/structures.ts';
+import { isUnder } from '../../world/metro/under.ts';
 import type { Spot } from '../jobs/jobs.ts';
 import { stranger } from './shifts.ts';
 import type { Moment, Town } from './useTown.ts';

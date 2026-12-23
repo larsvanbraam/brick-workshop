@@ -7,19 +7,19 @@ The city, Brickami, is an original map in the spirit of Miami: a mainland whose 
 a round marina, a beach side of pastel hotels across the bay, two islands between them and six
 bridges. It is laid out in districts: offices round the marina, a shopping mile, the works and the
 container harbour, a football stadium, an airport and the hotels along the beach. Twelve buildings are one of a
-kind, The Big Brick and the tower with a piece missing among them (`src/world/icons.ts`, `towers.ts`). At Lost on Level
+kind, The Big Brick and the tower with a piece missing among them (`src/world/builds/icons.ts`, `towers.ts`). At Lost on Level
 Three you can drive all the way up to the roof. There is also a farm, a swamp, the Evergreebles, and a mountain one brick high.
 
-The Studium (`src/world/arena.ts`) is a two-tier bowl with a roof all the way round: walk in through any of its four gates and
+The Studium (`src/world/builds/arena.ts`) is a two-tier bowl with a roof all the way round: walk in through any of its four gates and
 up to any seat, or drive in from Bracket Street. The score is always 2x4.
 
 Loose Connection International is busy: baggage tugs go round the apron and stop for you, and every
 now and then an airliner nobody is on lands, taxis round and leaves again (`src/play/scene/apron.ts`, drawn
-by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one more helicopter flies.
+by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and one more helicopter flies.
 
 - **Borrow any car** with `E`. If someone was in it, that is trouble.
 - **Test drive.** Vroom & Board, straight ahead of where you start, has supercars, the quickest thing on four
-  wheels. The way out is through the glass (`src/world/dealer.ts`). Leaving the lot is trouble.
+  wheels. The way out is through the glass (`src/world/builds/dealer.ts`). Leaving the lot is trouble.
 - **Build.** What you smash ends up in your pockets as bricks. `B` turns them into a ramp that launches
   cars, a barricade that turns traffic round, a platform or a bunker. Knock one down for its bricks
   back. They stay, in each save game its own, but for one put where a smashed building will return.
@@ -33,14 +33,14 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
 - **Fly.** The helicopter by the marina, a little plane at the airport or on Snap Field's runway in the northern
   woods, or one of three airliners at the airport. An airliner needs most of the runway, and buildings do not get out of the way.
 - **Boats.** A speedboat and a jet ski lie at the jetty straight ahead of where you start, and more at Bricksby's
-  jetty, along the bay, off Stud Beach and on Loch Click (`src/world/boats.ts`, which also has the course of a
+  jetty, along the bay, off Stud Beach and on Loch Click (`src/world/places/boats.ts`, which also has the course of a
   regatta). They stop at quays, run up beaches and always back off again. The bridges have arches to sail through
-  (`src/world/arches.ts`), and far out at sea a current turns you back.
+  (`src/world/roads/arches.ts`), and far out at sea a current turns you back.
 - **Weapons** lie about the city: fifteen, from your own fists to The Great Separator. The better it is,
   the fewer there are and the further out of the way. A click or `G` uses one, `Q` or the wheel changes.
   Dynamite and rockets go off like a car does.
 - **Slide.** The handbrake in a turn breaks the back away and leaves marks on the road; let it go and the tyres bite again.
-- **The way there** is drawn along the roads on both maps (`src/world/route.ts`). `N` opens the big one: click for a marker of
+- **The way there** is drawn along the roads on both maps (`src/world/roads/route.ts`). `N` opens the big one: click for a marker of
   your own, on it again to take it off, and hide the kinds of pin you do not need.
 - **Bump cars.** Every car takes its share of a knock: it slides, spins and shunts the next one.
 - **Wreck cars.** Every knock costs one some of its grip: it smokes, then burns, and three and a half
@@ -67,9 +67,9 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
   a click or a controller's A skips them.
 - **The metro** has eight stops, marked 🚇. Walk down the stairs, or stand in the marker: driving the
   train is free (and stopping it well at a platform pays), a ticket straight to another stop is 10
-  studs. Its loop lies far south of the map (`src/world/under.ts`), where the stairs lead.
+  studs. Its loop lies far south of the map (`src/world/metro/under.ts`), where the stairs lead.
   After Last Stop Lane it comes out of Mount Brickmore and crosses the bay on a bridge
-  (`src/world/viaduct.ts`).
+  (`src/world/metro/viaduct.ts`).
 - **The Separators** come by car at first. From the second stud of heat they get out and run, from the
   third they block the road ahead, and at the fourth their helicopter finds you anywhere without a roof.
 - **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
@@ -79,7 +79,7 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
   once nobody is after you, Dispatch takes you for one of theirs (`src/play/city/shifts.ts`).
 - **Races** start where a car stops in a white marker: five over the roads against three others, one by boat and
   one through rings in the air against the clock (`src/play/city/races.ts`).
-- **Stunt ramps**, twelve of them, 📐 on the map until they are jumped (`src/world/ramps.ts` for where they are,
+- **Stunt ramps**, twelve of them, 📐 on the map until they are jumped (`src/world/roads/ramps.ts` for where they are,
   `src/play/city/stunts.ts` for what counts). Nothing grows on the way up to one.
 - **Gangs.** The Knock-Offs and the Tile Set have three corners each. Hang about and they mind; take all four of them
   apart and the corner is yours, with a cut of its takings (`src/play/city/gangs.ts`).
@@ -91,16 +91,16 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
 - **Twenty lost bricks** lie about, to be found on foot, by foot.
 
 The north of the mainland is wild: Mount Brickmore, 60 bricks tall, with a road up to the lookout on its
-summit, in a forest with a lake (`src/world/wild.ts`). From further off than the world is drawn, a
+summit, in a forest with a lake (`src/world/places/wild.ts`). From further off than the world is drawn, a
 coarse shape stands in for it (`src/play/scene/Skyline.tsx`). Off the forest road stands Castle Clutchalot
-(`src/world/castle.ts` for the ground, `keep.ts` for what stands on it): over the drawbridge, round the walls and
+(`src/world/places/castle.ts` for the ground, `src/world/builds/keep.ts` for what stands on it): over the drawbridge, round the walls and
 up the keep, where there is a sword in a stone. Loop Key is a private island, with Bricksby Manor,
-its gardens, pool and yacht (`src/world/estate.ts` for the ground, `manor.ts` for what stands on it).
-The manor is for sale. The farm works the same way: `src/world/farm.ts` has its ground and what grows where,
+its gardens, pool and yacht (`src/world/places/estate.ts` for the ground, `src/world/builds/manor.ts` for what stands on it).
+The manor is for sale. The farm works the same way: `src/world/places/farm.ts` has its ground and what grows where,
 `farmyard.ts` its buildings, and `src/play/scene/Windmill.tsx` turns the mill's sails.
 
-Homes and shops come in a dozen kinds (`src/world/homes.ts`), mixed by district: stilt houses by the
-water, awnings and diners on the shopping mile. Hotels and factories do too (`src/world/works.ts`).
+Homes and shops come in a dozen kinds (`src/world/builds/homes.ts`), mixed by district: stilt houses by the
+water, awnings and diners on the shopping mile. Hotels and factories do too (`src/world/builds/works.ts`).
 
 `src/play` has a folder for each part of the game (`fights`, `police`, `metro`, `trade` and so on) with its rules, what
 is drawn of it, its tests and the hook that runs it. `addon.tsx` puts them together, given what they all share
@@ -109,8 +109,10 @@ is drawn of it, its tests and the hook that runs it. `addon.tsx` puts them toget
 What the city gets up to besides jobs (races, jumps, shifts, gangs, happenings) comes together in
 `src/play/city/city.tsx`, with a hook for each beside it; `brickAndRun.city()` in the console shows its state.
 
-`src/world` holds the map, ground, buildings and road network (what stands where in each part of the city is in
-`src/world/city`, put down in order by `structures.ts`); `src/play` the game played in it.
+`src/world` is the city the game is played in: `map` (the drawn map, its coast and the ground they come to), `places`
+(the ground of what has land of its own: airport, castle, farm, manor, mountain), `roads`, `builds` (the models, each
+facing +z), `metro`, and `city`, which says what stands where in each part of town, put down in order by
+`structures.ts`.
 
 ```sh
 pnpm dev:run    # http://localhost:5173, or the next free port
