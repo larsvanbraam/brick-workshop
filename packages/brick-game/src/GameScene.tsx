@@ -1,5 +1,4 @@
 import {
-  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -13,21 +12,18 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   BoxGeometry,
   EdgesGeometry,
-  Frustum,
   Matrix4,
   PerspectiveCamera,
   Raycaster,
   Vector2,
   Vector3,
 } from 'three';
-import type { Camera, Color, Group, Object3D } from 'three';
+import type { Color, Group, Object3D } from 'three';
 import { PLATE_HEIGHT, footprint } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { getCinematicDpr } from '@brick-workshop/render/cinematic-look';
 import { POWER_SAVING_MAX_PIXELS, usePowerSaving } from '@brick-workshop/render/power-saving';
-import { FallbackBatch } from '@brick-workshop/render/fallback-batch';
-import { LDrawBatch, LookCache, canBatchLDrawModel } from '@brick-workshop/render/ldraw-batches';
-import type { BatchEntry, BatchLayerStats, BatchStats } from '@brick-workshop/render/ldraw-batches';
+import type { BatchLayerStats, BatchStats } from '@brick-workshop/render/ldraw-batches';
 import { displayHex } from '@brick-workshop/render/ldraw-materials';
 import { WalkMode } from '@brick-workshop/walk/walk-view';
 import { Wanderers } from '@brick-workshop/npc/wanderers';
@@ -45,6 +41,10 @@ import { chunkAt } from './streaming.ts';
 import type { RenderDistance } from './streaming.ts';
 import { FarLayer, ShownChunks } from './FarView.tsx';
 import type { FarStore } from './FarView.tsx';
+import { ChunkLayer, GROUND_TOP } from './ChunkLayer.tsx';
+import type { ChunkDrawing } from './ChunkLayer.tsx';
+import type { FrameWork } from './frame-work.ts';
+import type { WorldStore } from './world-store.ts';
 import { CHUNK, chunkKey } from './chunks.ts';
 import type { WalkCamera, WalkProbe, WalkStart } from '@brick-workshop/walk/walk-view';
 import type { TiltShiftSetting } from './tilt-shift.ts';
@@ -56,8 +56,6 @@ import type { MapStore } from './Minimap.tsx';
 import type { PlayerStore } from './debug.tsx';
 import { COLORS } from '@brick-workshop/engine';
 import { aimAt, aimKey } from './build.ts';
-import { buriedPieces } from './buried.ts';
-import { requestShadows } from './shadows.ts';
 import { GameStage } from './GameStage.tsx';
 import type { Glows } from './GameStage.tsx';
 import { shake, touchPad } from './feel.ts';
@@ -76,8 +74,12 @@ const REACH = { first: 14, third: 22 } as const;
 export type MouseAction = 'break' | 'place' | 'pick';
 
 export interface GameSceneProps {
-  /** The world's pieces by chunk; each chunk is drawn as a batch of its own. */
+  /** The world's pieces by chunk, a moment behind `liveChunks` while chunks stream in. */
   chunks: Chunks;
+  /** The same as they are right now; each chunk is drawn as a batch of its own. */
+  liveChunks: WorldStore<readonly Brick[]>;
+  /** What takes its turn in a slice of every frame: building what is drawn of a chunk does. */
+  work: FrameWork;
   /** The ring past them, drawn plainly from afar until a chunk is loaded in full. */
   farChunks: FarStore;
   /** Every piece by ID, for what the crosshair hits. */
@@ -159,12 +161,6 @@ export interface GameSceneDebug {
   borders: Terrain | null;
 }
 
-/** What each chunk draws: its batches, for the crosshair to hit and the outlines to dim. */
-interface ChunkDrawing {
-  native: LDrawBatch | null;
-  objects: Object3D[];
-}
-
 export function GameScene(props: GameSceneProps) {
   const { chunks, models, buildArea } = props;
   const half = buildArea / 2;
@@ -221,18 +217,15 @@ export function GameScene(props: GameSceneProps) {
         indoors={props.addon?.indoors ?? false}
         weather={props.addon?.weather}
       />
-      {[...chunks].map(([key, pieces]) => (
-        <ChunkView
-          key={key}
-          chunk={key}
-          pieces={pieces}
-          models={models}
-          buildArea={buildArea}
-          drawings={drawings}
-          shown={shown}
-          focus={focus}
-        />
-      ))}
+      <ChunkLayer
+        store={props.liveChunks}
+        models={models}
+        buildArea={buildArea}
+        drawings={drawings}
+        shown={shown}
+        focus={focus}
+        work={props.work}
+      />
       <FarLayer store={props.farChunks} shown={shown} />
       <AudioListener />
       <WalkMode
@@ -404,263 +397,6 @@ function FrameGovernor({ onSlow }: { onSlow: () => void }) {
   });
   return null;
 }
-
-/**
- * Chunks are built one at a time, nearest first as they arrive, a few milliseconds a frame: a
- * burst of arrivals (crossing into a new chunk, a longer render distance) then costs a steady
- * slice of each frame rather than a run of long ones.
- */
-let buildQueue: Promise<unknown> = Promise.resolve();
-function queueBuild<T>(job: () => Promise<T>): Promise<T> {
-  const next = buildQueue.then(job, job);
-  buildQueue = next.catch(() => {});
-  return next;
-}
-const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-const BUILD_SLICES = { budget: 4, pause: nextFrame };
-/** Parts baked once for every chunk: the same few dozen parts and colors fill them all. */
-const CHUNK_LOOKS = new LookCache({
-  // Room for all that a world at the normal distance was seen to need and a third more, some 100 MB.
-  // What a longer distance needs besides goes in small buffers of its own.
-  faces: { vertices: 1_048_576, indices: 2_621_440 },
-  glass: { vertices: 16_384, indices: 32_768 },
-  edges: { vertices: 393_216, indices: 786_432 },
-  conditional: { vertices: 524_288, indices: 0 },
-});
-
-/**
- * Levels of detail by studs from the camera. A full chunk is about 85,000 triangles and 160,000
- * edge segments; without studs it is a fifth of the triangles and half the edges, and edges
- * and studs are a pixel or two across well before the world's reach.
- */
-const STUDS = { low: 20, tiny: 44, none: 90, margin: 5 } as const;
-type StudLevel = 'full' | 'low' | 'tiny' | 'none';
-const STUD_LEVELS: readonly StudLevel[] = ['full', 'low', 'tiny', 'none'];
-const STUD_LINES = [STUDS.low, STUDS.tiny, STUDS.none];
-/** The stud level for a distance, holding on to `was` for a margin so a chunk on the line doesn't flip. */
-function studLevel(distance: number, was: StudLevel): StudLevel {
-  const held = STUD_LEVELS.indexOf(was);
-  let level = 0;
-  STUD_LINES.forEach((line, index) => {
-    // A line is crossed outwards at the line and back inwards a margin before it.
-    if (distance > line - (held > index ? STUDS.margin : 0)) level = index + 1;
-  });
-  return STUD_LEVELS[level];
-}
-
-/** Studs a second from which the camera is in a hurry, as from a car: twice as fast as on foot. */
-const HURRY = 15;
-const pace = { time: -1, x: 0, z: 0, speed: 0 };
-/** Whether the camera is on the move at speed, worked out once a frame however many chunks ask. */
-function hurried(camera: Camera, time: number) {
-  if (time !== pace.time) {
-    const passed = time - pace.time;
-    const { x, z } = camera.position;
-    const speed = Math.hypot(x - pace.x, z - pace.z) / Math.max(passed, 1e-3);
-    // A jump to somewhere else is not speed.
-    if (passed < 0.5 && speed < 200) pace.speed += (speed - pace.speed) * Math.min(1, passed * 2.5);
-    Object.assign(pace, { time, x, z });
-  }
-  return pace.speed > HURRY;
-}
-/**
- * The stud level for a camera in a hurry. Every step means building the chunk again and sending it to
- * the graphics card, and past a car window nobody sees the difference: so a chunk is built with its
- * plainest studs, and stays as it is until the camera slows down.
- */
-const hurriedLevel = (was: StudLevel, distance: number): StudLevel =>
-  was === 'none' && distance < STUDS.none - STUDS.margin ? 'tiny' : was;
-
-/** Conditional edges go first, then every edge. */
-const EDGES = { all: 14, plain: 28 } as const;
-
-/** Studs from the camera within which a chunk can cast into the shadows (they cover about 48). */
-const SHADOW_REACH = 56;
-
-/** The camera's view as a frustum, worked out once a frame however many chunks ask. */
-const sharedFrustum = { time: -1, frustum: new Frustum(), matrix: new Matrix4() };
-function viewFrustum(camera: Camera, time: number) {
-  if (sharedFrustum.time !== time) {
-    sharedFrustum.time = time;
-    sharedFrustum.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    sharedFrustum.frustum.setFromProjectionMatrix(sharedFrustum.matrix);
-  }
-  return sharedFrustum.frustum;
-}
-
-/** The height the ground mostly stays under, in scene units: above it, height adds distance. */
-const GROUND_TOP = 12;
-/** The canvas camera's height before anything moves it (see `camera` on the Canvas). */
-const DEFAULT_CAMERA_HEIGHT = 30;
-
-/**
- * How far the camera is from the nearest point of a chunk, in studs: along the ground, plus how
- * high it flies above the land, so everything shrinks to a few pixels from up in the air.
- */
-function chunkDistance(chunk: string, buildArea: number, camera: Vector3) {
-  const [cx, cz] = chunk.split(',').map(Number);
-  const half = buildArea / 2;
-  const x0 = cx * CHUNK - half;
-  const z1 = half - cz * CHUNK;
-  const dx = Math.max(x0 - camera.x, 0, camera.x - (x0 + CHUNK));
-  const dz = Math.max(z1 - CHUNK - camera.z, 0, camera.z - z1);
-  return Math.hypot(dx, dz, Math.max(camera.y - GROUND_TOP, 0));
-}
-
-/**
- * One chunk's pieces: those with an LDraw model in a batch of their own, the rest from simple
- * shapes. A change to the chunk redraws only this chunk.
- */
-const ChunkView = memo(function ChunkView({
-  chunk,
-  pieces,
-  models,
-  buildArea,
-  drawings,
-  shown,
-  focus,
-}: {
-  chunk: string;
-  pieces: readonly Brick[];
-  models: Record<string, Group>;
-  buildArea: number;
-  drawings: Map<string, ChunkDrawing>;
-  shown: ShownChunks;
-  /** Where the walk starts, in scene units, for chunks that mount before the camera is placed. */
-  focus: Vector3;
-}) {
-  // The library hands over a new set of models whenever any part loads; the chunk is redrawn
-  // only when one of the models its own pieces use has changed, not on every load elsewhere.
-  const own = useMemo(() => {
-    const used: Record<string, Group> = {};
-    for (const brick of pieces) {
-      const model = models[brick.partId];
-      if (model) used[brick.partId] = model;
-    }
-    return used;
-  }, [pieces, models]);
-  const ownKey = Object.keys(own).sort().join(',');
-  // Pieces buried in the ground are never seen, so they are left out of the drawing (and the
-  // shadows) but still cover the studs of the pieces round them. They stay in the world for
-  // walking and breaking, and an edit that uncovers one draws it.
-  const buried = useMemo(() => buriedPieces(pieces), [pieces]);
-  const split = useMemo(() => {
-    const used = own;
-    const batched: BatchEntry[] = [];
-    const fallback: Brick[] = [];
-    for (const brick of pieces) {
-      const model = used[brick.partId];
-      const hidden = buried.has(brick);
-      if (model && batchable(model))
-        batched.push(hidden ? { brick, model, hidden } : { brick, model });
-      else if (!hidden) fallback.push(brick);
-    }
-    return { batched, fallback };
-    // A part's model never changes once loaded, so the loaded parts' IDs stand for the models:
-    // the key changes exactly when a model this chunk uses arrives.
-  }, [pieces, buried, ownKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [native] = useState(
-    () =>
-      new LDrawBatch(undefined, {
-        fadeEdges: true,
-        solidGround: true,
-        plainGlass: true,
-        cullEach: false,
-        cache: CHUNK_LOOKS,
-      }),
-  );
-  const [simple] = useState(() => new FallbackBatch());
-  // Distance levels of detail: a chunk away from the camera loses its studs (rebuilt, so only
-  // when it crosses the line) and then its edges (a visibility switch every frame).
-  const camera = useThree((state) => state.camera);
-  // The first chunks mount before the walker has moved the camera off r3f's default, so they
-  // judge from where the walk starts: judging from the default would build every chunk wrongly
-  // and rebuild it a moment later.
-  const [far, setFar] = useState<StudLevel>(() => {
-    const here = camera.position.y === DEFAULT_CAMERA_HEIGHT ? focus : camera.position;
-    const distance = chunkDistance(chunk, buildArea, here);
-    return pace.speed > HURRY ? 'tiny' : studLevel(distance, 'full');
-  });
-  useFrame((state) => {
-    native.cullPartially(viewFrustum(state.camera, state.clock.elapsedTime));
-    const distance = chunkDistance(chunk, buildArea, camera.position);
-    native.setEdges(distance < EDGES.all ? 'all' : distance < EDGES.plain ? 'plain' : 'none');
-    const hurry = hurried(state.camera, state.clock.elapsedTime);
-    setFar((was) => (hurry ? hurriedLevel(was, distance) : studLevel(distance, was)));
-  });
-  useEffect(() => {
-    drawings.set(chunk, { native, objects: [native.object, simple.object] });
-    return () => {
-      drawings.delete(chunk);
-    };
-  }, [chunk, drawings, native, simple]);
-  const invalidate = useThree((state) => state.invalidate);
-  /** Whether the batch has been filled once: a new chunk is built later, edits at once. */
-  const filled = useRef(false);
-  /** The pieces and the stud level the batch was last built for. */
-  const builtFor = useRef({ pieces, far });
-  // A new chunk stays hidden while it is built a slice a frame, its far look standing in, and
-  // shows whole in the frame the far look goes: no hole, and no chunk filling in piece by piece.
-  const [ready, setReady] = useState(false);
-  useEffect(() => () => shown.delete(chunk), [shown, chunk]);
-  useLayoutEffect(() => {
-    const entries = split.batched;
-    native.setStudLevel(far);
-    const redraw = () => {
-      // A chunk past the reach of the shadows changes nothing in them: asking for them would
-      // draw every caster again, a frame of twice the work, for each chunk that arrives.
-      if (chunkDistance(chunk, buildArea, camera.position) < SHADOW_REACH) requestShadows();
-      invalidate();
-    };
-    const done = (complete: boolean) => {
-      if (!complete) return;
-      setReady(true);
-      shown.add(chunk);
-      redraw();
-    };
-    let cancelled = false;
-    const build = () =>
-      queueBuild(() =>
-        cancelled
-          ? Promise.resolve(false)
-          : native.updateInSlices(entries, buildArea, false, BUILD_SLICES),
-      ).then(done);
-    // Only an edit is worth doing in one go. Another stud level, or part models that have just
-    // loaded, are parts in a look no chunk has yet: making those took a tenth of a second at once,
-    // however few the pieces.
-    const was = builtFor.current;
-    builtFor.current = { pieces, far };
-    const edited = was.pieces !== pieces && was.far === far;
-    if (!filled.current) {
-      // A chunk just arrived: it waits its turn and is built a slice a frame, so building it
-      // never lands in the frame that adds it to the world, nor alongside other chunks.
-      filled.current = true;
-      void build();
-    } else if (edited && native.likelyChanges(entries, buildArea) < 200) {
-      // An edit touches a piece or two and shows in the same frame.
-      native.update(entries, buildArea);
-      done(true);
-    } else void build();
-    if (simple.update(split.fallback, buildArea)) redraw();
-    return () => {
-      cancelled = true;
-    };
-  }, [native, simple, split, pieces, buildArea, invalidate, shown, chunk, far, camera]);
-  useEffect(
-    () => () => {
-      native.dispose();
-      simple.dispose();
-    },
-    [native, simple],
-  );
-  return (
-    // A chunk never moves: its pieces have their places in it.
-    <>
-      <primitive object={native.object} visible={ready} matrixAutoUpdate={false} dispose={null} />
-      <primitive object={simple.object} visible={ready} matrixAutoUpdate={false} dispose={null} />
-    </>
-  );
-});
 
 /** Milliseconds the loading screen waits for shaders at the most. */
 const COMPILE_WAIT = 6000;
@@ -953,14 +689,6 @@ function People({
       onPunch={people?.onPunch}
     />
   );
-}
-
-/** Whether a part's model can go in a batch, remembered per model. */
-const batchableModels = new WeakMap<Group, boolean>();
-function batchable(model: Group) {
-  let ok = batchableModels.get(model);
-  if (ok === undefined) batchableModels.set(model, (ok = canBatchLDrawModel(model)));
-  return ok;
 }
 
 /**

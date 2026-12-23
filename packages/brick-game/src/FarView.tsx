@@ -10,6 +10,7 @@ import {
 } from 'three';
 import type { FarChunk } from './world/far.ts';
 import { EDGE_STEPS } from './world/far-mesh.ts';
+import { WorldStore } from './world-store.ts';
 
 /**
  * Far chunks in the finish the pieces have close by, so the line where one look gives way to the
@@ -112,31 +113,8 @@ export function farMesh(chunk: FarChunk) {
   return built;
 }
 
-/**
- * The far chunks, kept outside React state: one arrives nearly every frame while the walker moves,
- * and only the layer that draws them listens, so the rest of the scene is not redrawn each time.
- */
-export class FarStore {
-  private chunks: ReadonlyMap<string, FarChunk> = new Map();
-  private readonly listeners = new Set<() => void>();
-
-  subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
-  getSnapshot = () => this.chunks;
-
-  get current() {
-    return this.chunks;
-  }
-
-  set(chunks: ReadonlyMap<string, FarChunk>) {
-    this.chunks = chunks;
-    for (const listener of this.listeners) listener();
-  }
-}
+/** The far chunks. */
+export class FarStore extends WorldStore<FarChunk> {}
 
 /**
  * The chunks built in full and on show. A chunk goes in the world some frames before it is drawn
@@ -199,7 +177,7 @@ export const FarLayer = memo(function FarLayer({
       meshes.delete(key);
     };
     const update = () => {
-      const chunks = store.current;
+      const chunks = store.all;
       const full = shown.getSnapshot();
       for (const [key, { chunk }] of meshes)
         if (full.has(key) || chunks.get(key) !== chunk) drop(key);

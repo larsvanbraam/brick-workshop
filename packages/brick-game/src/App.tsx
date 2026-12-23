@@ -46,6 +46,8 @@ import type { DistanceName } from './streaming.ts';
 import { CHUNK, applyToChunks, chunkOf, withEdits } from './chunks.ts';
 import type { Chunks } from './chunks.ts';
 import { WorldIndex } from './world-index.ts';
+import { WorldStore } from './world-store.ts';
+import { FrameWork } from './frame-work.ts';
 import type { Aim, Edit, Held } from './build.ts';
 import { GameScene } from './GameScene.tsx';
 import { Menu } from './Menu.tsx';
@@ -185,6 +187,8 @@ const TITLE_TURN = 0.04;
 /** How long the splash waits for the first view once world and parts are in, before lifting anyway. */
 const FIRST_VIEW_TIMEOUT = 15_000;
 const TITLE_EASE = 3;
+/** How often, in milliseconds, React hears of the chunks that came and went meanwhile. */
+const PUBLISH_EVERY = 250;
 
 export function App() {
   // F or the corner button toggles fullscreen.
@@ -317,7 +321,8 @@ function Game({
       else standing.delete(edit.id);
     return standing.size;
   }, [edits]);
-  const chunksRef = useRef<Chunks>(chunks);
+  /** The chunks as they are right now, which is what draws them; `chunks` follows (see `publish`). */
+  const [liveChunks] = useState(() => new WorldStore<readonly Brick[]>());
   const [revision, setRevision] = useState(0);
   const [centre, setCentre] = useState(() => chunkAt(spawn.x, spawn.z));
   const centreRef = useRef(centre);
@@ -355,31 +360,47 @@ function Game({
   const receive = useCallback((chunk: ChunkMessage) => {
     arrived.current.push(chunk);
   }, []);
+  /** What a chunk coming or going asks for, a small slice of every frame. */
+  const [work] = useState(() => new FrameWork());
+  /** Whether the React state is behind the live world, and when it last caught up. */
+  const behind = useRef({ is: false, since: 0 });
   /**
-   * Work on the world index waits here and is done a few milliseconds a frame: filing or
-   * unfiling the pieces of a whole chunk is thousands of engine lookups, and in one go it is a
-   * frame of its own. A job returns whether it finished before the deadline it is given.
+   * Tells React of the chunks that came and went. The scene draws them as they come; what is left
+   * (who lives where, a count of the pieces) can wait a moment, and going through the whole game for
+   * every chunk of a row is a frame of its own each time.
    */
-  const jobs = useRef<Array<(deadline: number) => boolean>>([]);
+  const publish = useCallback(() => {
+    behind.current = { is: false, since: performance.now() };
+    setChunks(liveChunks.all);
+    setRevision((current) => current + 1);
+  }, [liveChunks]);
+  /** Chunks waiting to be taken out. */
+  const [leaving] = useState(() => new Set<string>());
   const dropChunk = useCallback(
     (key: string) => {
-      const bricks = chunksRef.current.get(key) ?? [];
-      let next = 0;
-      jobs.current.push((deadline) => {
-        while (next < bricks.length) {
-          index.remove(bricks[next++].id);
-          if (performance.now() > deadline) return false;
+      if (leaving.has(key)) return;
+      leaving.add(key);
+      function* drop() {
+        leaving.delete(key);
+        let count = 0;
+        // Back in reach by the time its turn came.
+        if (chunkDistance(key, ...centreRef.current) <= distanceRef.current.load) return;
+        for (const { id } of liveChunks.all.get(key) ?? []) {
+          index.remove(id);
+          if (++count % 8 === 0) yield;
         }
-        walk.removeGroup(key);
-        const chunks = new Map(chunksRef.current);
+        yield* walk.dropSteps(key);
+        const chunks = new Map(liveChunks.all);
         chunks.delete(key);
-        chunksRef.current = chunks;
-        setChunks(chunks);
-        setRevision((current) => current + 1);
-        return true;
-      });
+        liveChunks.set(chunks);
+        behind.current.is = true;
+        // The walker turned back while it was being taken out: it is asked for again.
+        const [x, z] = centreRef.current;
+        if (chunkDistance(key, x, z) <= distanceRef.current.load) setCentre([x, z]);
+      }
+      work.add(drop(), 'later');
     },
-    [index, walk],
+    [index, walk, liveChunks, work, leaving],
   );
   /** The ring of chunks past those loaded in full, drawn plainly from afar. */
   const [farStore] = useState(() => new FarStore());
@@ -404,16 +425,16 @@ function Game({
       const away = chunkDistance(chunk.key, cx, cz);
       const distance = distanceRef.current;
       if (away > farDrop(distance)) return;
-      if (chunk.detail === 'ground' && farStore.current.get(chunk.key)?.detail === 'bricks') return;
-      farStore.set(new Map(farStore.current).set(chunk.key, chunk));
+      if (chunk.detail === 'ground' && farStore.all.get(chunk.key)?.detail === 'bricks') return;
+      farStore.set(new Map(farStore.all).set(chunk.key, chunk));
       if (
-        chunksRef.current.has(chunk.key) &&
+        liveChunks.all.has(chunk.key) &&
         away > unloadRadius(distance) &&
         (chunk.detail === 'bricks' || away > distance.bricks)
       )
         dropChunk(chunk.key);
     },
-    [farStore, dropChunk],
+    [farStore, dropChunk, liveChunks],
   );
   /**
    * A far look with its pieces shows the player's edits as they were when it was built: a chunk
@@ -430,11 +451,11 @@ function Game({
     for (const edit of appended ? edits.slice(before.length) : [...before, ...edits])
       if (edit.op === 'add') touched.add(chunkOf(edit.brick));
       else if (edit.chunk) touched.add(edit.chunk);
-    const stale = [...farStore.current].filter(
+    const stale = [...farStore.all].filter(
       ([key, look]) => look.detail === 'bricks' && touched.has(key),
     );
     if (!stale.length) return;
-    const next = new Map(farStore.current);
+    const next = new Map(farStore.all);
     for (const [key] of stale) next.delete(key);
     farStore.set(next);
   }, [edits, farStore]);
@@ -443,76 +464,61 @@ function Game({
   /** A chunk from the loader, with the player's edits to it laid over, put into the world. */
   const addChunk = useCallback(
     (chunk: ChunkMessage) => {
-      let bricks: readonly Brick[] | undefined;
-      let filed = 0;
-      jobs.current.push((deadline) => {
-        if (!bricks) {
-          const [cx, cz] = centreRef.current;
-          if (
-            chunksRef.current.has(chunk.key) ||
-            chunkDistance(chunk.key, cx, cz) > unloadRadius(distanceRef.current)
-          )
-            return true;
-          bricks = [
-            ...withEdits(chunk.key, chunk.bricks, editsRef.current),
-            ...(standingRef.current?.(chunk.key) ?? []),
-          ];
+      function* add() {
+        const [cx, cz] = centreRef.current;
+        if (
+          liveChunks.all.has(chunk.key) ||
+          chunkDistance(chunk.key, cx, cz) > unloadRadius(distanceRef.current)
+        )
+          return;
+        const bricks: readonly Brick[] = [
+          ...withEdits(chunk.key, chunk.bricks, editsRef.current),
+          ...(standingRef.current?.(chunk.key) ?? []),
+        ];
+        let count = 0;
+        const parts = new Set<string>();
+        for (const brick of bricks) {
+          index.add(brick);
+          parts.add(brick.partId);
+          if (++count % 8 === 0) yield;
         }
-        while (filed < bricks.length) {
-          index.add(bricks[filed++]);
-          if (performance.now() > deadline) return false;
-        }
-        walk.setGroup(chunk.key, bricks);
-        const next = new Map(chunksRef.current).set(chunk.key, bricks);
-        chunksRef.current = next;
+        yield* walk.groupSteps(chunk.key, bricks);
+        liveChunks.set(new Map(liveChunks.all).set(chunk.key, bricks));
         setChunkTimes((current) => [...current.slice(-15), chunk.ms]);
         setPartsSeen((current) => {
-          const fresh = bricks!.filter((brick) => !current.has(brick.partId));
-          if (!fresh.length) return current;
-          const seen = new Set(current);
-          for (const brick of fresh) seen.add(brick.partId);
-          return seen;
+          const fresh = [...parts].filter((part) => !current.has(part));
+          return fresh.length ? new Set([...current, ...fresh]) : current;
         });
-        setChunks(next);
-        setRevision((current) => current + 1);
-        return true;
-      });
+        behind.current.is = true;
+      }
+      work.add(add());
     },
-    [index, walk],
+    [index, walk, liveChunks, work],
   );
   // The loader lasts as long as the game; it is made before the planning below first runs.
   const loader = useRef<ChunkLoader | null>(null);
   useEffect(() => {
-    // A frame takes a full chunk if one is waiting, else a few far ones.
-    let frame = requestAnimationFrame(function next() {
-      // Not more than a job or two ahead: arrivals wait in their own lists until the index has
+    let frame = requestAnimationFrame(function next(now) {
+      // Not more than a job or two ahead: arrivals wait in their own list until the work has
       // caught up.
-      if (jobs.current.length < 2) {
-        const chunk = arrived.current.shift();
-        if (chunk) addChunk(chunk);
-        else {
-          // A few of these at once: on a fast ride whole rows of them come in together. Those the
-          // walker has left behind meanwhile take no turn.
-          let turns = 3;
-          for (const [key, far] of farArrived) {
-            farArrived.delete(key);
-            const [cx, cz] = centreRef.current;
-            if (chunkDistance(key, cx, cz) > farDrop(distanceRef.current)) continue;
-            addFar(far);
-            if (--turns <= 0) break;
-          }
-        }
+      while (work.waiting < 2 && arrived.current.length) addChunk(arrived.current.shift()!);
+      // One far look a frame, as each is sent to the GPU whole. Those the walker has left behind
+      // meanwhile take no turn.
+      let turns = work.rush ? 4 : 1;
+      for (const [key, far] of farArrived) {
+        farArrived.delete(key);
+        const [cx, cz] = centreRef.current;
+        if (chunkDistance(key, cx, cz) > farDrop(distanceRef.current)) continue;
+        addFar(far);
+        if (--turns <= 0) break;
       }
-      const deadline = performance.now() + 2.5;
-      while (jobs.current.length) {
-        if (!jobs.current[0](deadline)) break;
-        jobs.current.shift();
-        if (performance.now() > deadline) break;
-      }
+      work.run(now);
+      const { is, since } = behind.current;
+      if (is && (work.rush || now - since > PUBLISH_EVERY)) publish();
       frame = requestAnimationFrame(next);
     });
     return () => cancelAnimationFrame(frame);
-  }, [addChunk, addFar, farArrived]);
+  }, [addChunk, addFar, farArrived, work, publish]);
   useEffect(() => {
     const created = new ChunkLoader(seed, receive, receiveFar, game().createWorker);
     // Only the edits to the chunk asked for: what was put down in it and taken off it.
@@ -540,14 +546,14 @@ function Game({
     const { request, unload, farRequest, gapRequest, bricksRequest, farUnload } = plan(
       cx,
       cz,
-      new Set(chunksRef.current.keys()),
-      new Map([...farStore.current].map(([key, look]) => [key, look.detail])),
+      new Set(liveChunks.all.keys()),
+      new Map([...farStore.all].map(([key, look]) => [key, look.detail])),
       distance,
       changed,
     );
     for (const key of unload) dropChunk(key);
     if (farUnload.length) {
-      const next = new Map(farStore.current);
+      const next = new Map(farStore.all);
       for (const key of farUnload) next.delete(key);
       farStore.set(next);
     }
@@ -559,7 +565,7 @@ function Game({
       bricksRequest.filter((key) => farArrived.get(key)?.detail !== 'bricks'),
       gapRequest.filter((key) => !farArrived.has(key)),
     );
-  }, [centre, distance, dropChunk, farStore, farArrived]);
+  }, [centre, distance, dropChunk, farStore, farArrived, liveChunks]);
   const onChunk = useCallback((cx: number, cz: number) => setCentre([cx, cz]), []);
   /** The chunks that must be there before the game starts: those round the start. */
   const startChunks = useMemo(
@@ -1028,14 +1034,13 @@ function Game({
       const removed = removedIds.flatMap((id) => index.bricks.get(id) ?? []);
       for (const id of removedIds) index.remove(id);
       for (const brick of added) index.add(brick);
-      const { chunks: next, changed } = applyToChunks(chunksRef.current, added, removed);
-      chunksRef.current = next;
+      const { chunks: next, changed } = applyToChunks(liveChunks.all, added, removed);
       for (const key of changed) walk.setGroup(key, next.get(key) ?? []);
-      setChunks(next);
-      setRevision((current) => current + 1);
+      liveChunks.set(next);
+      publish();
       setEdits((current) => [...current, ...made]);
     },
-    [index, walk],
+    [index, walk, liveChunks, publish],
   );
 
   useEffect(() => {
@@ -1046,8 +1051,8 @@ function Game({
       );
       const stale = new Set([...added, ...lost].map((brick) => chunkOf(brick)));
       commit(added, removedIds, []);
-      const looks = [...farStore.current].filter(([key]) => !stale.has(key));
-      if (looks.length < farStore.current.size) farStore.set(new Map(looks));
+      const looks = [...farStore.all].filter(([key]) => !stale.has(key));
+      if (looks.length < farStore.all.size) farStore.set(new Map(looks));
     };
   }, [commit, index, farStore]);
 
@@ -1368,12 +1373,12 @@ function Game({
   /** How the world streams in, for the debug window, which reads it a couple of times a second. */
   const readStreaming = (): StreamingInfo => {
     let pieces = 0;
-    for (const chunk of chunksRef.current.values()) pieces += chunk.length;
+    for (const chunk of liveChunks.all.values()) pieces += chunk.length;
     const activity = loader.current?.activity;
     return {
       chunk: `${centreRef.current[0]},${centreRef.current[1]}`,
-      loaded: chunksRef.current.size,
-      far: farStore.current.size,
+      loaded: liveChunks.all.size,
+      far: farStore.all.size,
       waiting: activity?.waiting ?? 0,
       waitingBricks: activity?.waitingBricks ?? 0,
       waitingFar: activity?.waitingFar ?? 0,
@@ -1409,6 +1414,9 @@ function Game({
   // A safety net: if the first view never reports (a chunk that never counts as drawn, a shader
   // compile that never resolves), the splash lifts anyway rather than hanging for good.
   const bootDone = !booting;
+  useEffect(() => {
+    work.rush = !firstView;
+  }, [work, firstView]);
   useEffect(() => {
     if (!bootDone || firstView) return;
     const timer = setTimeout(() => {
@@ -1500,6 +1508,8 @@ function Game({
           onFirstView={onFirstView}
           drawn={drawnRef}
           chunks={chunks}
+          liveChunks={liveChunks}
+          work={work}
           farChunks={farStore}
           bricks={index.bricks}
           walkWorld={walk}
