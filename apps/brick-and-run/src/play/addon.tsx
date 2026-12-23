@@ -36,6 +36,8 @@ import { useHands } from './fights/useHands.ts';
 import { useHud } from './hud/useHud.ts';
 import { useJobs } from './jobs/useJobs.ts';
 import { useMetro } from './metro/useMetro.ts';
+import { CellGates } from './police/CellGates.tsx';
+import { usePassage } from './core/usePassage.ts';
 import { usePolice } from './police/usePolice.ts';
 import { useRun, useLatest } from './core/useRun.ts';
 import type { Now } from './core/useRun.ts';
@@ -112,12 +114,13 @@ export function useRunAddon(host: AddonHost): Addon {
   });
   const cityRef = useLatest(city);
   useShore(run);
-  const police = usePolice(run, city, report);
+  const passage = usePassage(run);
+  const police = usePolice(run, passage, city, report);
   const wrecks = useWrecks(run, cityRef, police, report);
   const fights = useFights(run, cityRef, police, wrecks);
   const hands = useHands(run, cityRef);
   const building = useBuilding(run);
-  const metro = useMetro(run, report);
+  const metro = useMetro(run, passage, report);
   const trade = useTrade(run, hands, building, metro);
   const borrowing = useBorrowing(run, police);
   const jobs = useJobs(run, city, police, report);
@@ -160,6 +163,7 @@ export function useRunAddon(host: AddonHost): Addon {
     }
     building.step(now);
     trade.step(now);
+    passage.step(now);
     metro.step(now);
     borrowing.step(now);
     trade.spray(now, near);
@@ -240,6 +244,7 @@ export function useRunAddon(host: AddonHost): Addon {
         <Debris rubble={rubble} />
         <Apron frame={frame} probe={probe} vehicles={vehicles} walk={walk} />
         <Toppled fallen={fallenOver} frame={frame} />
+        <CellGates frame={frame} shut={police.shut} />
         <Tunnels frame={frame} isDrawn={host.isDrawn} />
         <Loosened parts={strays} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />

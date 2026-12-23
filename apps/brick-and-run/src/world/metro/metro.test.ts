@@ -6,6 +6,7 @@ import { parkVehicle } from '@brick-workshop/vehicles/vehicle';
 import { WalkWorld } from '@brick-workshop/walk/walk';
 import {
   Conductor,
+  landing,
   middleOfTrain,
   nextStop,
   platform,
@@ -21,7 +22,17 @@ import { metroEntrance } from './metro.ts';
 import { locate } from '../map/minimap.ts';
 import { nearestRoad } from '../roads/roads.ts';
 import { brickamiStructures } from '../city/structures.ts';
-import { DECK, PLATFORM, RAILS, STOPS, alongLine, isUnder, metroLine } from './under.ts';
+import {
+  BACK,
+  DECK,
+  EXIT,
+  PLATFORM,
+  RAILS,
+  STOPS,
+  alongLine,
+  isUnder,
+  metroLine,
+} from './under.ts';
 
 const SEED = 7;
 vi.setConfig({ testTimeout: 30_000 });
@@ -213,10 +224,52 @@ describe('the metro stops', () => {
       expect(column(at.x, at.z).height).toBe(PLATFORM);
       expect(waitingAt(at)).toBe(i);
       expect(throughStairs(at)).toBeNull();
-      expect(throughStairs({ x: stop.x, z: stop.z + stop.out * 24 })).toEqual({
+      expect(throughStairs({ x: stop.x, z: stop.z + stop.out * 31.5 })).toEqual({
         stop: i,
         to: 'street',
       });
+    });
+  });
+
+  it('puts one down on the other stairs, clear of going straight back', () => {
+    STOPS.forEach((stop, i) => {
+      for (const to of ['street', 'platform'] as const) {
+        const { x, z, layer, yaw } = landing(i, to);
+        expect(column(x, z).height, `${to} ${i}`).toBe(layer);
+        expect(throughStairs({ x, z })).toBeNull();
+        // Looking the way out of them: to the street, or to the track.
+        const ahead = { x, z: z + Math.cos(yaw) * 6 };
+        expect(throughStairs(ahead)).toBeNull();
+        if (to === 'platform')
+          expect(Math.abs(ahead.z - stop.z)).toBeLessThan(Math.abs(z - stop.z));
+        else expect(column(ahead.x, ahead.z).height).toBe(4);
+      }
+      // A step at a time all the way up, with room to stand under its roof.
+      const roof = brickamiStructures(SEED).find(({ id }) => id === `underexit${i}`)!.bounds.bottom;
+      const pieces = brickamiStructures(SEED)
+        .filter(({ id }) => new RegExp(`^under(roof|exit|shaft|sign|wall)${i}(s|$)`).test(id))
+        .flatMap((structure) => structure.pieces().map((piece) => getWorldBounds(piece)));
+      for (let u = BACK - 3; u < BACK + EXIT.deep - 2; u += 0.25) {
+        const z = stop.z + stop.out * u;
+        const foot = 3 * Math.max(column(stop.x, z - 0.7).height, column(stop.x, z + 0.7).height);
+        const hit = pieces.some(
+          (b) =>
+            b.minX < stop.x + 0.7 &&
+            b.maxX > stop.x - 0.7 &&
+            b.minZ < z + 0.7 &&
+            b.maxZ > z - 0.7 &&
+            b.minY < foot + 12 &&
+            b.maxY > foot,
+        );
+        expect(hit, `stop ${i}, ${u} studs out`).toBe(false);
+      }
+      let last = PLATFORM;
+      for (let u = BACK; u < BACK + EXIT.deep; u++) {
+        const { height } = column(stop.x, stop.z + stop.out * u + (stop.out < 0 ? -0.5 : 0.5));
+        expect(height - last).toBeLessThan(2);
+        expect((roof - height * 3) * 0.4).toBeGreaterThan(5);
+        last = height;
+      }
     });
   });
 

@@ -53,7 +53,11 @@ export function Hud({
   return (
     <>
       {(dark || hops > 0) && (
-        <div key={dark ? 'dark' : hops} className={dark ? 'hop dark' : 'hop'} aria-hidden />
+        <div
+          key={dark ? String(dark) : hops}
+          className={dark ? `hop ${dark === 'dusk' ? 'dusk' : 'dark'}` : 'hop'}
+          aria-hidden
+        />
       )}
       {/* What to do, who is after you and what just happened, one under the other. */}
       <div className="run-top">

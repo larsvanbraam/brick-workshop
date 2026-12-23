@@ -1,4 +1,4 @@
-import { HOSPITAL, STATION, buildHospital, buildStation } from '../builds/civic.ts';
+import { CELL, HOSPITAL, STATION, buildHospital, buildStation } from '../builds/civic.ts';
 import { DEALER, FLAG, SHOWROOM, SHOWROOM_AT, buildFlag, buildShowroom } from '../builds/dealer.ts';
 import { awning, bungalow, townhouse, villa } from '../builds/homes.ts';
 import type { Coat, Design as Drawn } from '../builds/homes.ts';
@@ -9,11 +9,31 @@ import { metroEntrance } from '../metro/metro.ts';
 
 /** Stations, hospitals, shops, homes for sale and the car dealer: whatever has a square of its own. */
 
+/** Where a station's building has its corner, and where in the world one wakes up in its cell. */
+export const cornerOf = (yard: Square) => ({ x: yard.x0 + 2, z: yard.z0 + 1 });
+export const cellOf = (yard: Square) => {
+  const corner = cornerOf(yard);
+  return { x: corner.x + CELL.x, z: corner.z + CELL.z };
+};
+
 /** The stations and the hospitals, each at the back of its square with its front to the forecourt. */
 export function civic(lots: Lots) {
   STATIONS.forEach((yard, i) =>
-    lots.add(landmark(`hq${i}`, { x: yard.x0 + 2, z: yard.z0 + 1 }, STATION, 25, buildStation)),
+    lots.add(landmark(`hq${i}`, cornerOf(yard), STATION, 25, buildStation)),
   );
+  // The bulb in the cell, which is never off.
+  STATIONS.forEach((yard, i) => {
+    const at = cellOf(yard);
+    lots.add(
+      landmark(
+        `glim${2000 + i}`,
+        { x: at.x + 2, z: at.z },
+        { width: 1, depth: 1, height: 21 },
+        46,
+        () => [{ partId: '3062b', color: 46, x: 0, y: 18, z: 0, rotation: 0 }],
+      ),
+    );
+  });
   HOSPITALS.forEach((yard, i) =>
     lots.add(
       landmark(`hospital${i}`, { x: yard.x0 + 2, z: yard.z0 + 1 }, HOSPITAL, 15, buildHospital),

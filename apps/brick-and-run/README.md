@@ -57,7 +57,8 @@ by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and
 - **Heat** brings up to four patrol cars. A crash is nobody's business, unless it is into a patrol car or the
   ambulance. Stay out of sight to cool down, or stop at a
   Spray It Don't Say It (100 studs) for a new colour. Stand still beside a Separator and you are
-  separated: 10% of your studs, and you wake up at the nearest Separation Station.
+  separated: 10% of your studs, and you wake up in the cell of the nearest Separation Station. Its gate opens
+  after five seconds.
 - **Health.** Hit someone and they hit back; it takes a few blows before they fall apart. Punches and blasts wear
   you down, rest brings you back, and with nothing left you wake up at the nearest hospital, 5% lighter.
 - **Plate Armor** (200 studs at Arms and Legs, less for a worn one) takes punches and blasts until it breaks, and does

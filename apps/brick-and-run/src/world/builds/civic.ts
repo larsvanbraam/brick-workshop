@@ -70,12 +70,17 @@ export function buildHospital(): Piece[] {
   return pieces;
 }
 
-export const STATION = { width: 26, depth: 10, height: 65 } as const;
-/** Dark and orange: two bays for patrol cars, cells with barely a window, and a P on the roof. */
+export const STATION = { width: 26, depth: 14, height: 65 } as const;
+/**
+ * The cell at the back of the station's office, across from its door, in studs from the building's corner:
+ * where one wakes up in it, and the gap in the bars that its gate closes.
+ */
+export const CELL = { x: 20, z: 4.5, gate: { x: 18, z: 7, wide: 4, high: 18 } } as const;
+/** Dark and orange: two bays for patrol cars, a cell behind bars, and a P on the roof. */
 export function buildStation(): Piece[] {
   const { pieces, add } = pile();
   const garage: Box = { x: 0, z: 0, w: 14, d: 10 };
-  const office: Box = { x: 14, z: 0, w: 12, d: 10 };
+  const office: Box = { x: 14, z: 0, w: 12, d: 14 };
   let y = walls(
     add,
     garage,
@@ -89,10 +94,19 @@ export function buildStation(): Piece[] {
   for (const x of [3, 10]) add('3062b', 46, x, y + 4, 9);
   y = 0;
   for (let storey = 0; storey < 2; storey++) {
-    const colors = storey ? [15, 15, 15, GLASS, 15, 25] : [72, 15, GLASS, GLASS, 15, 15, 25];
+    const colors = storey ? [15, 15, 15, GLASS, 15, 25] : [72, 15, 15, 15, GLASS, 15, 25];
     y = walls(add, office, y, colors, storey ? undefined : opening(office, 4, 8, 6));
     floor(add, office, y++, 72);
   }
-  sign(add, 'P', 15, y, 9, 25, 0);
+  const { gate } = CELL;
+  for (const x of [15, 17, 22, 24])
+    for (let up = 0; up < gate.high; up += 3) add('3062b', 71, x, up, gate.z);
+  addRun(add, 'brick', 72, 'x', 15, gate.high, gate.z, 10);
+  // A bunk, and what every cell has in the other corner.
+  for (const z of [1, 4]) add('3004', 72, 15, 0, z);
+  add('3020', 1, 15, 3, 1);
+  add('3069b', 15, 15, 4, 1);
+  add('3941', 15, 23, 0, 1);
+  sign(add, 'P', 15, y, 13, 25, 0);
   return pieces;
 }

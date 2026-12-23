@@ -1,29 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { CHUNK, chunkKey } from '@brick-workshop/game/chunks.ts';
-import { LAYER, toScene, toWorld } from '@brick-workshop/game/frame.ts';
-import { CITY_LAYER, METRO_STOPS } from '../../world/map/map.ts';
-import { PLATFORM, STOPS, isUnder } from '../../world/metro/under.ts';
-import type { Place } from '../wrecks/damage.ts';
+import { toWorld } from '@brick-workshop/game/frame.ts';
+import { METRO_STOPS } from '../../world/map/map.ts';
+import { isUnder } from '../../world/metro/under.ts';
 import type { Spot } from '../jobs/jobs.ts';
 import {
   CLOSE_ENOUGH,
   Conductor,
   SCENIC,
   STOP_PAY,
+  landing,
   middleOfTrain,
   nearestStop,
-  platform,
-  street,
   throughStairs,
   waitingAt,
 } from './metro.ts';
 import type { Report } from '../radio/useRadio.tsx';
+import type { Passage } from '../core/usePassage.ts';
 import type { Run, Now } from '../core/useRun.ts';
 
 /** The metro: its stairs, tickets and trains, and the dark in between. */
-export function useMetro(run: Run, report: Report) {
-  const { host, frame, walk, probe, vehicles, setHops, setDark, live, earn, show, turnTo } = run;
+export function useMetro(run: Run, passage: Passage, report: Report) {
+  const { host, frame, walk, vehicles, setHops, setDark, live, earn, show, turnTo } = run;
   const [below, setBelow] = useState(false);
   const [conductor] = useState(
     () => new Conductor(vehicles.find((vehicle) => vehicle.kind === 'metro')!),
@@ -38,31 +37,21 @@ export function useMetro(run: Run, report: Report) {
   }, [vehicles, conductor, walk]);
   /** Takes the player to a stop: its platform, or the street over it. */
   const travel = (stop: number, to: 'street' | 'platform') => {
-    const { name, square } = METRO_STOPS[stop]!;
-    const at = toScene(to === 'street' ? street(square) : platform(stop), frame);
-    const layer = to === 'street' ? CITY_LAYER : PLATFORM;
-    host.moveTo(at.x, layer * LAYER + 0.3, at.z);
-    const look = probe.current?.look;
-    // Out of the stairs, facing the street; or the track, from the platform.
-    if (look) look.yaw = to === 'platform' && STOPS[stop]!.out > 0 ? Math.PI : 0;
-    arriving.current = {
-      ...at,
-      y: layer * LAYER + 0.3,
-      until: performance.now() + 8000,
-    };
-    setDark(true);
+    const { name } = METRO_STOPS[stop]!;
     turnTo(null);
-    show({
-      title: name,
-      text:
-        to === 'street'
-          ? 'Please take your legs with you.'
-          : 'Here comes the train. Get in and drive it: that is free.',
-      tone: 'good',
+    passage.go({
+      ...landing(stop, to),
+      then: () =>
+        show({
+          title: name,
+          text:
+            to === 'street'
+              ? 'Please take your legs with you.'
+              : 'Your train is on its way. Get in and drive it: that is free.',
+          tone: 'good',
+        }),
     });
   };
-  /** Where the player is held, in the dark, until the ground there has loaded. */
-  const arriving = useRef<(Place & { until: number }) | null>(null);
   /** The train the player drives, on its way between the tunnels and the bridge, and where it was. */
   const crossing = useRef<{ speed: number; distance: number; from: number } | null>(null);
   const lastTrain = useRef<Spot | null>(null);
@@ -70,29 +59,11 @@ export function useMetro(run: Run, report: Report) {
   const served = useRef<number | null>(null);
   /** Stairs lead down and up, trains come when called, and stopping one well pays. */
   const step = (now: Now) => {
-    const { walker, at, vehicle, speed } = now;
+    const { at, vehicle, speed } = now;
     const state = live.current;
     const under = isUnder(at.z);
     if (under !== below) setBelow(under);
-    const held = arriving.current;
-    if (held) {
-      Object.assign(walker, { x: held.x, y: held.y, z: held.z, velocityY: 0 });
-      const ground = walk.query({
-        minX: held.x - 1,
-        maxX: held.x + 1,
-        minY: held.y - 1.5,
-        maxY: held.y,
-        minZ: held.z - 1,
-        maxZ: held.z + 1,
-      });
-      const { x, z } = toWorld(held, frame);
-      const drawn = host.isDrawn(chunkKey(Math.floor(x / CHUNK), Math.floor(z / CHUNK)));
-      if ((ground.length && drawn) || performance.now() > held.until) {
-        arriving.current = null;
-        setDark(false);
-        setHops((count) => count + 1);
-      }
-    } else if (!vehicle) {
+    if (!vehicle && !passage.busy()) {
       const through = throughStairs(at);
       if (through) travel(through.stop, through.to);
     }

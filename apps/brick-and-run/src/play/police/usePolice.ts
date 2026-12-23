@@ -1,11 +1,16 @@
 import { useCallback, useRef } from 'react';
 import { chime } from '@brick-workshop/game/chime.ts';
+import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { LAYER, toScene } from '@brick-workshop/game/frame.ts';
 import { forwardOf } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
-import { CITY_LAYER, STATIONS, forecourt, nearestSquare } from '../../world/map/map.ts';
+import { CITY_LAYER, STATIONS, nearestSquare } from '../../world/map/map.ts';
 import { isUnder } from '../../world/metro/under.ts';
+import { CELL } from '../../world/builds/civic.ts';
+import { cellOf, cornerOf } from '../../world/city/civic.ts';
 import type { City } from '../city/city.tsx';
+import type { Passage } from '../core/usePassage.ts';
+import { clank } from '../fights/impact.ts';
 import type { Place } from '../wrecks/damage.ts';
 import { cause, heatLevel, stepHeat } from './heat.ts';
 import { SIGHT } from '../traffic/pilots.ts';
@@ -15,23 +20,14 @@ import type { Run, Now } from '../core/useRun.ts';
 
 /** How near a Separator has to be to someone standing still, in studs: a car is easier to box in. */
 const CAUGHT = { driving: 19, walking: 4.5 } as const;
+/** Seconds in the cell, and what its gate is called among the things one can walk into. */
+const SENTENCE = 5;
+const GATE = 'cell-gate';
 
 /** The Separators’ interest in the player: trouble, those who get out and run, and being caught. */
-export function usePolice(run: Run, city: City, report: Report) {
-  const {
-    host,
-    frame,
-    walk,
-    officers,
-    setOfficers,
-    positions,
-    live,
-    cut,
-    pilots,
-    earn,
-    show,
-    setJob,
-  } = run;
+export function usePolice(run: Run, passage: Passage, city: City, report: Report) {
+  const { frame, walk, officers, setOfficers, positions, live, cut, pilots, earn, show, setJob } =
+    run;
   const trouble = useCallback(
     (kind: Parameters<typeof cause>[1]) => {
       if (cut.current) return;
@@ -92,6 +88,30 @@ export function usePolice(run: Run, city: City, report: Report) {
       setOfficers(out);
   };
 
+  /** The station whose cell the player is locked up in, and when they are let out. */
+  const shut = useRef<number | null>(null);
+  const release = useRef<number | null>(null);
+  const lockUp = (station: number) => {
+    shut.current = station;
+    release.current = performance.now() + SENTENCE * 1000;
+    const corner = cornerOf(STATIONS[station]!);
+    const { gate } = CELL;
+    const a = toScene({ x: corner.x + gate.x, z: corner.z + gate.z }, frame);
+    const b = toScene({ x: corner.x + gate.x + gate.wide, z: corner.z + gate.z + 1 }, frame);
+    const foot = CITY_LAYER * LAYER;
+    walk.setBoxes(GATE, [
+      {
+        minX: Math.min(a.x, b.x),
+        maxX: Math.max(a.x, b.x),
+        minY: foot,
+        maxY: foot + gate.high * PLATE_HEIGHT,
+        minZ: Math.min(a.z, b.z),
+        maxZ: Math.max(a.z, b.z),
+      },
+    ]);
+    chime('clang');
+  };
+
   /** One frame on. Says whether they have the player, and how near the closest car is, in studs. */
   const step = (now: Now) => {
     const { walker, at, vehicle, speed, delta } = now;
@@ -123,13 +143,30 @@ export function usePolice(run: Run, city: City, report: Report) {
       earn(-fine);
       setJob(null);
       pilots.callOff();
-      const yard = toScene(forecourt(nearestSquare(STATIONS, at)), frame);
-      host.moveTo(yard.x, CITY_LAYER * LAYER + 0.5, yard.z);
-      chime('clang');
+      const station = STATIONS.indexOf(nearestSquare(STATIONS, at));
+      passage.go({
+        ...cellOf(STATIONS[station]!),
+        layer: CITY_LAYER,
+        yaw: 0,
+        then: () => {
+          lockUp(station);
+          show({
+            title: 'Separated!',
+            text: `Put back together, mostly, for ${fine} studs. You are in for ${SENTENCE} seconds. They can only count to ${SENTENCE}.`,
+            tone: 'bad',
+          });
+        },
+      });
+    }
+    if (release.current && performance.now() > release.current) {
+      release.current = null;
+      shut.current = null;
+      walk.removeGroup(GATE);
+      clank(false);
       show({
-        title: 'Separated!',
-        text: `Separation Station put you back together, mostly. That is ${fine} studs for parts.`,
-        tone: 'bad',
+        title: 'Time served',
+        text: 'Good behaviour, or near enough. Mind the gate, and see you soon.',
+        tone: 'good',
       });
     }
     pilots.wanted = heatLevel(state.heat);
@@ -137,6 +174,6 @@ export function usePolice(run: Run, city: City, report: Report) {
     return { separated: result.separated, near };
   };
 
-  return { trouble, sheltered, step };
+  return { trouble, sheltered, shut, step };
 }
 export type Police = ReturnType<typeof usePolice>;

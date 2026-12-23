@@ -97,7 +97,8 @@ export function useRun(host: AddonHost) {
   const [buildings] = useState(() => new Buildings(kept?.buildings));
   const [counter, setCounter] = useState<{ id: string; index: number } | null>(null);
   const [hops, setHops] = useState(0);
-  const [dark, setDark] = useState(false);
+  /** On the way from one place to another: getting dark, or in the dark. */
+  const [dark, setDark] = useState<boolean | 'dusk'>(false);
   /** Whether the player wears armor; how much of it is left is in `live`. */
   const armor = typeof kept?.armor === 'number' ? Math.max(0, Math.min(ARMOR, kept.armor)) : 0;
   const [armored, setArmored] = useState(armor > 0);

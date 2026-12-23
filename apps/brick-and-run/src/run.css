@@ -146,6 +146,17 @@
   animation: none;
 }
 
+.hop.dusk {
+  opacity: 1;
+  animation: dusk 0.32s ease-in;
+}
+
+@keyframes dusk {
+  0% {
+    opacity: 0;
+  }
+}
+
 @keyframes hop {
   0%,
   25% {

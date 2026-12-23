@@ -79,6 +79,75 @@ function part(
 const span = (stop: { z: number; out: number }, a: number, b: number) =>
   stop.out < 0 ? { z0: stop.z - b, z1: stop.z - a } : { z0: stop.z + a, z1: stop.z + b };
 
+/** The stairs to the street: tiled walls up either side, a roof over them, and a lamp half way. */
+function stairwell(index: number): Structure[] {
+  const stop = STOPS[index]!;
+  const { color } = METRO_STOPS[index]!;
+  const [x0, x1] = [stop.x - EXIT.half, stop.x + EXIT.half];
+  const roof = EXIT.roof * 3;
+  const cover = span(stop, BACK + 1, BACK + 15);
+  // On the edge of the hall's roof: any further in it would be in the way of whoever comes down.
+  const lintel = span(stop, BACK + 1, BACK + 2);
+  const end = span(stop, BACK + EXIT.deep - 1, BACK + EXIT.deep);
+  const sides = span(stop, BACK, BACK + EXIT.deep - 1);
+  const lamp = span(stop, BACK + 7, BACK + 8);
+  const tiles = (y: number) => {
+    const up = Math.floor((y - FOOT) / 3) % 6;
+    return up === 3 ? color : WHITE;
+  };
+  return [
+    part(
+      `underexit${index}`,
+      { x0: x0 - 2, z0: cover.z0, x1: x1 + 2, z1: cover.z1, bottom: roof, top: roof + 1 },
+      DARK,
+      (add) => {
+        for (let x = x0 - 2; x < x1 + 2; x += 2) add(WIDE[14]!, DARK, x, roof, cover.z0);
+      },
+      true,
+    ),
+    part(
+      `undershaft${index}`,
+      {
+        x0,
+        z0: Math.min(sides.z0, end.z0),
+        x1,
+        z1: Math.max(sides.z1, end.z1),
+        bottom: FOOT,
+        top: roof,
+      },
+      WHITE,
+      (add) => {
+        // Over the roof of the hall, where the stairs' own is higher.
+        for (let y = CEILING + 1; y + 3 <= roof; y += 3)
+          addRun(add, 'brick', tiles(y), 'x', x0, y, lintel.z0, x1 - x0);
+        for (let y = FOOT + 3; y < roof; y += 3) {
+          // From each step up, as far as the lintel lets it.
+          const from = y >= CEILING ? BACK + 2 : BACK;
+          const to = Math.min(BACK + EXIT.deep - 1, BACK + 2 * (y / 3 - PLATFORM));
+          if (to <= from) continue;
+          const { z0 } = span(stop, from, to);
+          for (const x of [x0, x1 - 1]) addRun(add, 'brick', tiles(y), 'z', x, y, z0, to - from);
+        }
+        for (let y = (PLATFORM + 1 + (EXIT.deep - 2) / 2) * 3; y < roof; y += 3)
+          addRun(add, 'brick', tiles(y), 'x', x0, y, end.z0, x1 - x0);
+      },
+    ),
+    part(
+      `glim${index * 10 + 8}`,
+      {
+        x0: stop.x,
+        z0: lamp.z0,
+        x1: stop.x + 1,
+        z1: lamp.z1,
+        bottom: (PLATFORM + 4) * 3,
+        top: roof - 1,
+      },
+      LAMP,
+      (add) => add('3062b', LAMP, stop.x, roof - 3, lamp.z0),
+    ),
+  ];
+}
+
 /** One station: its roof, a row of pillars, tiled walls in its own colour, benches and lamps. */
 function station(index: number): Structure[] {
   const stop = STOPS[index]!;
@@ -185,25 +254,7 @@ function station(index: number): Structure[] {
       ),
     );
   }
-  const stair = span(stop, 21, 31);
-  out.push(
-    part(
-      `underexit${index}`,
-      {
-        x0: stop.x - 4,
-        z0: stair.z0,
-        x1: stop.x + 4,
-        z1: stair.z1,
-        bottom: CEILING,
-        top: CEILING + 1,
-      },
-      DARK,
-      (add) => {
-        for (let i = 0; i < 8; i += 2) add(WIDE[10]!, DARK, stop.x - 4 + i, CEILING, stair.z0);
-      },
-      true,
-    ),
-  );
+  out.push(...stairwell(index));
   // The sign over it: a yellow band, which is what the way out is everywhere.
   const sign = span(stop, BACK - 1, BACK);
   out.push(
@@ -218,7 +269,8 @@ function station(index: number): Structure[] {
         top: CEILING,
       },
       YELLOW,
-      (add) => addRun(add, 'brick', YELLOW, 'x', stop.x - EXIT.half, FOOT + 18, sign.z0, 6),
+      (add) =>
+        addRun(add, 'brick', YELLOW, 'x', stop.x - EXIT.half, FOOT + 18, sign.z0, EXIT.half * 2),
     ),
   );
   return out;

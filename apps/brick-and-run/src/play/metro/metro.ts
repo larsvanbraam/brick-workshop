@@ -2,9 +2,20 @@ import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { METRO_TRAIN } from '@brick-workshop/vehicles/metro-model';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { IDLE, stepVehicle } from '@brick-workshop/vehicles/vehicle';
-import { METRO_STOPS, STAIRS } from '../../world/map/map.ts';
+import { CITY_LAYER, METRO_STOPS, STAIRS } from '../../world/map/map.ts';
 import type { Square } from '../../world/map/map.ts';
-import { BACK, HALF, STOPS, isUnder, metroLine, stopBeside } from '../../world/metro/under.ts';
+import { stairsDown } from '../../world/map/column.ts';
+import {
+  BACK,
+  EXIT,
+  HALF,
+  STOPS,
+  isUnder,
+  metroLine,
+  stopBeside,
+  underGround,
+} from '../../world/metro/under.ts';
+import type { Destination } from '../core/usePassage.ts';
 import type { Spot } from '../jobs/jobs.ts';
 
 /** Running the Brickami Metro: calling the train, stopping it at a platform, and the stairs. */
@@ -109,19 +120,35 @@ export const platform = (stop: number): Spot => {
   return { x: x - out * FRONT, z: z + out * 6.6 };
 };
 
+/** Studs down the stairs in the street, and up those below, to where they lead on. */
+const [DOWN, UP] = [6.5, EXIT.deep - 2];
+/** Where one comes out: on the other stairs, a few steps short of there and on the way out of them. */
+export function landing(stop: number, to: 'street' | 'platform'): Destination {
+  if (to === 'street') {
+    const { square } = METRO_STOPS[stop]!;
+    const [x, z] = [(square.x0 + square.x1) / 2, square.z0 + STAIRS.front - 4.5];
+    const layer = CITY_LAYER - stairsDown(square, Math.floor(x), Math.floor(z));
+    return { x, z, layer, yaw: 0 };
+  }
+  const { x, z: track, out } = STOPS[stop]!;
+  const z = track + out * (BACK + 8.5);
+  const { height } = underGround(Math.floor(x), Math.floor(z));
+  return { x, z, layer: height, yaw: out > 0 ? Math.PI : 0 };
+}
+
 /** The stop whose stairs somebody has gone down, or up, far enough to be on the other side. */
 export function throughStairs({ x, z }: Spot): { stop: number; to: 'street' | 'platform' } | null {
   if (isUnder(z)) {
     const beside = stopBeside(x, z);
-    if (!beside || Math.abs(beside.along) > 3) return null;
+    if (!beside || Math.abs(beside.along) > EXIT.half) return null;
     const out = Math.abs(z - STOPS[beside.index]!.z);
-    return out > BACK + 2.4 ? { stop: beside.index, to: 'street' } : null;
+    return out > BACK + UP ? { stop: beside.index, to: 'street' } : null;
   }
   const stop = METRO_STOPS.findIndex(
     ({ square: { x0, x1, z0 } }) =>
       Math.abs(x - (x0 + x1) / 2) < STAIRS.half &&
       z > z0 + STAIRS.front - STAIRS.deep &&
-      z < z0 + STAIRS.front - 5,
+      z < z0 + STAIRS.front - DOWN,
   );
   return stop < 0 ? null : { stop, to: 'platform' };
 }

@@ -35,8 +35,8 @@ const TOP = 14;
 export const EDGE = 5;
 export const BACK = 19;
 export const HALF = 36;
-/** The way out in the back wall: half its width, and how far its stairs go. */
-export const EXIT = { half: 3, deep: 10 } as const;
+/** The way out in the back wall: half its width, how far its stairs go, and the layer its roof is on. */
+export const EXIT = { half: 4, deep: 14, roof: 20 } as const;
 
 /** Where the line runs in the open: its middle, where it comes up and goes down, and its deck. */
 export const DECK = 15;
@@ -175,6 +175,9 @@ export function underGround(x: number, z: number): UnderGround {
         biome: 'pavement',
         paint: 71,
       };
+    // Rock round the stairs, as high as the roof over them.
+    if (along < EXIT.half + 4 && u >= BACK + 2 && u < BACK + EXIT.deep + 3)
+      return { height: EXIT.roof, biome: 'road' };
     if (along < HALF + 15 && u < BACK + EXIT.deep + 3) return { height: TOP, biome: 'road' };
   }
   if (u > -EDGE - 6 && u < EDGE + 6) return { height: TOP, biome: 'road' };
