@@ -50,6 +50,24 @@ function car(kind: VehicleKind = 'car', on = world(), x = 0, z = 0, yaw = 0) {
   return vehicle;
 }
 
+describe('a car along a wall', () => {
+  it('loses its speed as quickly at any frame rate', () => {
+    const left = [60, 120, 240].map((rate) => {
+      const on = world();
+      on.setBoxes('wall', [{ minX: 3, maxX: 8, minY: 0, maxY: 20, minZ: -60, maxZ: 60 }]);
+      const scraping = car('car', on, 0, 40, -0.15);
+      scraping.speed = 20;
+      for (let frame = 0; frame < rate / 5; frame++)
+        stepVehicle(on, scraping, { ...IDLE, throttle: 1 }, 1 / rate);
+      return scraping.speed;
+    });
+    for (const speed of left) {
+      expect(speed).toBeGreaterThan(0.5);
+      expect(speed).toBeLessThan(1.5);
+    }
+  });
+});
+
 describe('a car under a roof', () => {
   it('waits for its floor to load, and then stands on that', () => {
     const on = new WalkWorld([], 128, Infinity);

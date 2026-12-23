@@ -39,6 +39,21 @@ describe('wanderers', () => {
     expect(Math.hypot(npc.walker.x, npc.walker.z)).toBeGreaterThan(0);
   });
 
+  it('swing their legs as far at any frame rate', () => {
+    const world = new WalkWorld([], SIZE, Infinity);
+    const paces = [60, 120].map((rate) => {
+      const npc = wanderer();
+      let most = 0;
+      for (let frame = 0; frame < rate * 10; frame++) {
+        stepWanderer(world, npc, open, null, 1 / rate);
+        most = Math.max(most, npc.moved);
+      }
+      return most;
+    });
+    expect(paces[0]).toBeGreaterThan(0.01);
+    expect(paces[1]).toBeCloseTo(paces[0]!);
+  });
+
   it('keep within their leash of home', () => {
     const world = new WalkWorld([], SIZE, Infinity);
     for (const seed of [1, 2, 3, 4, 5]) {
