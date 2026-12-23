@@ -6,6 +6,9 @@
 {
   localStorage.setItem('bench', '1');
   navigator.getGamepads = () => [];
+  // A low battery or a busy machine would have the games draw fewer pixels, now and not the next time.
+  navigator.getBattery = undefined;
+  window.PressureObserver = undefined;
   const now = performance.now.bind(performance);
   const raf = window.requestAnimationFrame.bind(window);
   let gl = null;
