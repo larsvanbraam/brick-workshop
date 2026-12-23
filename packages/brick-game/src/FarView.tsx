@@ -9,6 +9,7 @@ import {
   MeshStandardMaterial,
 } from 'three';
 import type { FarChunk } from './world/far.ts';
+import { EDGE_STEPS } from './world/far-mesh.ts';
 
 /**
  * Far chunks in the finish the pieces have close by, so the line where one look gives way to the
@@ -37,14 +38,14 @@ material.onBeforeCompile = (shader) => {
       '#include <common>',
       `#include <common>
       attribute vec4 farEdge;
-      attribute float farStyle;
+      attribute vec4 farStyle;
       ${shared}`,
     )
     .replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-      vFarEdge = farEdge;
-      vFarStyle = farStyle;
+      vFarEdge = farEdge * ${(65535 / EDGE_STEPS).toFixed(6)};
+      vFarStyle = farStyle.x;
       vFarPos = position;`,
     );
   shader.fragmentShader = shader.fragmentShader
@@ -99,10 +100,11 @@ material.onBeforeCompile = (shader) => {
 export function farMesh(chunk: FarChunk) {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(chunk.positions, 3));
-  geometry.setAttribute('normal', new BufferAttribute(chunk.normals, 3));
-  geometry.setAttribute('color', new BufferAttribute(chunk.colors, 3));
-  geometry.setAttribute('farEdge', new BufferAttribute(chunk.edges, 4));
-  geometry.setAttribute('farStyle', new BufferAttribute(chunk.styles, 1));
+  geometry.setAttribute('normal', new BufferAttribute(chunk.normals, 4, true));
+  geometry.setAttribute('color', new BufferAttribute(chunk.colors, 4, true));
+  geometry.setAttribute('farEdge', new BufferAttribute(chunk.edges, 4, true));
+  geometry.setAttribute('farStyle', new BufferAttribute(chunk.styles, 4));
+  geometry.setIndex(new BufferAttribute(chunk.indices, 1));
   geometry.computeBoundingSphere();
   const built = new Mesh(geometry, material);
   built.raycast = () => {};

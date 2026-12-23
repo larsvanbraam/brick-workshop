@@ -17,18 +17,27 @@ export interface FarChunk {
   cx: number;
   cz: number;
   detail: FarDetail;
-  /** Triangles in scene units for a frame of `frame` studs: positions, normals, linear colours. */
+  /** The corners of its faces in scene units for a frame of `frame` studs, and the triangles. */
   positions: Float32Array;
-  normals: Float32Array;
-  colors: Float32Array;
+  indices: Uint32Array;
   /**
-   * Per vertex, where it lies on its face and how big the face is, in scene units (u, v, width,
-   * height): the shader draws a seam along the face's edges from it.
+   * The rest of a vertex, packed small: a hundred of these are drawn at a time and one arrives nearly
+   * every frame, each sent to the GPU in one go. All come in fours, as the GPU wants them: normals
+   * (x, y, z, unused) in signed bytes and linear colours (r, g, b, 1) in shorts.
    */
-  edges: Float32Array;
-  /** Per vertex, what the shader adds to its face: `STUDDED`, `LAYERED`, both or neither. */
-  styles: Float32Array;
+  normals: Int8Array;
+  colors: Uint16Array;
+  /**
+   * Per vertex, where it lies on its face and how big the face is (u, v, width, height), in
+   * `EDGE_STEPS` to a scene unit: the shader draws a seam along the face's edges from it.
+   */
+  edges: Uint16Array;
+  /** Per vertex, what the shader adds to its face: `STUDDED`, `LAYERED`, both or neither, and three to spare. */
+  styles: Uint8Array;
 }
+
+/** Steps to a scene unit in `edges`: a fraction of a seam's width, up to faces 256 units long. */
+export const EDGE_STEPS = 256;
 
 /** A top with studs: the shader draws one on every stud of the face. */
 export const STUDDED = 1;
@@ -64,10 +73,11 @@ export class FarMesh {
   private readonly colors: number[] = [];
   private readonly edges: number[] = [];
   private readonly styles: number[] = [];
+  private readonly indices: number[] = [];
 
   /** Triangles so far. */
   get triangles() {
-    return this.positions.length / 9;
+    return this.indices.length / 3;
   }
 
   /**
@@ -106,14 +116,20 @@ export class FarMesh {
       nz = -nz;
     }
     // Three corners given as four (the last two the same) make one triangle, not one and a sliver.
-    if (c[0] === d[0] && c[1] === d[1] && c[2] === d[2]) order = order.slice(0, 3);
-    for (const index of order) {
-      const [point, u, v] = corners[index];
+    if (c[0] === d[0] && c[1] === d[1] && c[2] === d[2]) {
+      order = order.slice(0, 3);
+      corners.pop();
+    }
+    const first = this.styles.length / 4;
+    for (const index of order) this.indices.push(first + index);
+    const steps = (length: number) => Math.min(65535, Math.round(length * EDGE_STEPS));
+    for (const [point, u, v] of corners) {
       this.positions.push(point[0], point[1], point[2]);
-      this.normals.push(nx, ny, nz);
-      this.colors.push(tint[0], tint[1], tint[2]);
-      this.edges.push(u, v, width, height);
-      this.styles.push(style);
+      this.normals.push(Math.round(nx * 127), Math.round(ny * 127), Math.round(nz * 127), 0);
+      for (const channel of tint) this.colors.push(Math.round(Math.min(1, channel) * 65535));
+      this.colors.push(65535);
+      this.edges.push(steps(u), steps(v), steps(width), steps(height));
+      this.styles.push(style, 0, 0, 0);
     }
   }
 
@@ -124,16 +140,17 @@ export class FarMesh {
       cz,
       detail,
       positions: new Float32Array(this.positions),
-      normals: new Float32Array(this.normals),
-      colors: new Float32Array(this.colors),
-      edges: new Float32Array(this.edges),
-      styles: new Float32Array(this.styles),
+      indices: new Uint32Array(this.indices),
+      normals: new Int8Array(this.normals),
+      colors: new Uint16Array(this.colors),
+      edges: new Uint16Array(this.edges),
+      styles: new Uint8Array(this.styles),
     };
   }
 }
 
 /** The arrays of a far chunk, to move them across threads rather than copy them. */
 export const farBuffers = (chunk: FarChunk) =>
-  [chunk.positions, chunk.normals, chunk.colors, chunk.edges, chunk.styles].map(
+  [chunk.positions, chunk.indices, chunk.normals, chunk.colors, chunk.edges, chunk.styles].map(
     (array) => array.buffer as ArrayBuffer,
   );

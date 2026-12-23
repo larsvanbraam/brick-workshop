@@ -121,10 +121,12 @@ describe('far chunks', () => {
     const terrain = new Terrain(1234, NOISE_WORLD);
     const far = farChunk(terrain, 1, 2, 128);
     expect(far.key).toBe('1,2');
-    // Six vertices a quad, three numbers each, and one colour and normal per vertex.
-    expect(far.positions.length % 18).toBe(0);
-    expect(far.normals.length).toBe(far.positions.length);
-    expect(far.colors.length).toBe(far.positions.length);
+    // Four corners and two triangles a quad, and one colour and normal per vertex.
+    const corners = far.positions.length / 3;
+    expect(corners % 4).toBe(0);
+    expect(far.indices.length).toBe((corners / 4) * 6);
+    expect(far.normals.length).toBe(corners * 4);
+    expect(far.colors.length).toBe(corners * 4);
     // Every top sits at its column's surface: the highest point matches the tallest column.
     let top = 0;
     for (let z = 2 * CHUNK; z < 3 * CHUNK; z += 2)
@@ -145,23 +147,21 @@ describe('far chunks', () => {
     const look = brickChunk(bricks, 1, 2, 128);
     expect(look.detail).toBe('bricks');
     const vertices = look.positions.length / 3;
-    expect(vertices % 3).toBe(0);
-    for (const [array, size] of [
-      [look.normals, 3],
-      [look.colors, 3],
-      [look.edges, 4],
-      [look.styles, 1],
-    ] as const)
-      expect(array.length).toBe(vertices * size);
+    for (const array of [look.normals, look.colors, look.edges, look.styles])
+      expect(array.length).toBe(vertices * 4);
+    expect(look.indices.length % 3).toBe(0);
     // Far fewer faces than six a piece: the ground's buried and covered faces are left out.
-    expect(vertices / 6).toBeLessThan(bricks.length * 3);
+    expect(vertices / 4).toBeLessThan(bricks.length * 3);
     // Every triangle winds the way its normal points, so the mesh can be drawn one-sided.
     const p = look.positions;
-    for (let i = 0; i < p.length; i += 9) {
-      const u = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];
-      const v = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
+    for (let i = 0; i < look.indices.length; i += 3) {
+      const [a, b, c] = look.indices.subarray(i, i + 3);
+      const [u, v] = [b, c].map((to) =>
+        [0, 1, 2].map((axis) => p[to * 3 + axis] - p[a * 3 + axis]),
+      );
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-      const dot = n[0] * look.normals[i] + n[1] * look.normals[i + 1] + n[2] * look.normals[i + 2];
+      const normal = look.normals.subarray(a * 4, a * 4 + 3);
+      const dot = n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2];
       expect(dot).toBeGreaterThan(0);
     }
     // The tallest piece's top is drawn.
