@@ -190,7 +190,14 @@ export function Arsenal(props: ArsenalProps) {
     studs.count = 0;
     studs.raycast = () => {};
     const inView = new Group();
-    root.add(studs, inView);
+    const ring = new TorusGeometry(1.15, 0.09, 6, 28).rotateX(Math.PI / 2);
+    // Too small to see, but drawn: that makes its shader behind the loading screen, or the first weapon
+    // to come into sight would hold the game up. Hidden it would not do.
+    const first = new Mesh(ring, new MeshBasicMaterial());
+    first.scale.setScalar(0);
+    first.frustumCulled = false;
+    first.raycast = () => {};
+    root.add(studs, inView, first);
     return {
       root,
       studs,
@@ -200,7 +207,7 @@ export function Arsenal(props: ArsenalProps) {
       thrown: new Map<number, Group>(),
       lying: new Map<Stashed, Group>(),
       taken: new Map<Stashed, number>(),
-      ring: new TorusGeometry(1.15, 0.09, 6, 28).rotateX(Math.PI / 2),
+      ring,
       rings: {} as Partial<Record<Rarity, MeshBasicMaterial>>,
       matrix: new Matrix4(),
       ahead: new Vector3(),

@@ -180,7 +180,11 @@ export function Debris({ rubble }: { rubble: Rubble }) {
     [],
   );
   useEffect(() => {
-    if (mesh.current) mesh.current.count = 0;
+    if (!mesh.current) return;
+    mesh.current.count = 0;
+    // With colours from the start its shaders, the shadow's too, are made behind the loading screen:
+    // they are others than those without, and would hold up the first crash.
+    mesh.current.setColorAt(0, new Color());
   }, []);
   useFrame((_, delta) => {
     const target = mesh.current;
