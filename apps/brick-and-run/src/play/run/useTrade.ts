@@ -4,7 +4,8 @@ import { LAYER, toScene } from '@brick-workshop/game/frame.ts';
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import { CITY_LAYER, PAINT_SHOPS } from '../../world/map.ts';
 import { BLUEPRINTS } from '../build.ts';
-import { whole } from '../health.ts';
+import { PLATE } from '../armor.ts';
+import { ARMOR, whole } from '../health.ts';
 import { calm, heatLevel } from '../heat.ts';
 import { VENUES, fitsGarage, offersAt, trade, venueAt, venueById } from '../trade.ts';
 import type { GaragedCar, Venue } from '../trade.ts';
@@ -22,10 +23,10 @@ const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
 
 /** Where studs go: counters and tills, houses with a drive, and paint shops. */
 export function useTrade(run: Run, { carry }: Hands, { drawUp }: Building, { travel }: Metro) {
-  const { host, frame, vehicles, setOwned, damage, live, pilots, earn, show, turnTo } = run;
+  const { wear, host, frame, vehicles, setOwned, damage, live, pilots, earn, show, turnTo } = run;
   const purse = () => {
-    const { studs: money, carried: now, owned: mine, tills } = live.current;
-    return { studs: money, carried: now, owned: mine, tills };
+    const { studs: money, carried: now, owned: mine, tills, armor } = live.current;
+    return { studs: money, carried: now, owned: mine, tills, armor };
   };
   /** Takes up the offer picked at the counter. */
   const accept = () => {
@@ -36,6 +37,11 @@ export function useTrade(run: Run, { carry }: Hands, { drawUp }: Building, { tra
     if (offer.no) {
       chime('place');
       return;
+    }
+    if (offer.id === PLATE.id) {
+      earn(-offer.price);
+      wear(ARMOR);
+      return chime('all');
     }
     if (venue.kind === 'shop') {
       const bought = weaponById(offer.id)!;

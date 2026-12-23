@@ -381,6 +381,10 @@
   transition: stroke-dasharray 0.25s ease-out;
 }
 
+.gauges .armor .left {
+  stroke: #6db4ff;
+}
+
 .gauges .car .left {
   stroke: #ffb35c;
 }

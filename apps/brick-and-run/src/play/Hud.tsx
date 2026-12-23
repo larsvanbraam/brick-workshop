@@ -42,7 +42,13 @@ export function Hud({
   } = run;
   const venue = counter && venueById(counter.id);
   const offers = venue
-    ? offersAt(venue, { studs, carried, owned, tills: new Map([[venue.id, hud.till]]) })
+    ? offersAt(venue, {
+        studs,
+        carried,
+        owned,
+        armor: hud.armor,
+        tills: new Map([[venue.id, hud.till]]),
+      })
     : [];
   return (
     <>
@@ -106,7 +112,7 @@ export function Hud({
           </div>
         )}
       </div>
-      <Gauges health={hud.health} grip={hud.wear > 0 ? 1 - hud.wear : null} />
+      <Gauges health={hud.health} armor={hud.armor} grip={driving === null ? null : 1 - hud.wear} />
       {hud.burning && (
         <div className="grip burning" role="status">
           <strong>Get out!</strong>
@@ -163,37 +169,49 @@ function arc(from: number, to: number) {
   const { radius } = DIAL;
   return `M ${at(from)} A ${radius} ${radius} 0 0 ${to > from ? 1 : 0} ${at(to)}`;
 }
-const SIDES = [
-  { name: 'health', path: arc(DIAL.from, DIAL.to) },
-  { name: 'car', path: arc(-DIAL.from, -DIAL.to) },
-] as const;
+const [LEFT, RIGHT] = [arc(DIAL.from, DIAL.to), arc(-DIAL.from, -DIAL.to)];
 
 /**
- * Round the map: up its left side how much of the player still holds together, up its right how much of
- * the car. Either is only there once something is missing.
+ * Round the map: up its left side how much of the player still holds together, up its right what is between
+ * them and harm. That is the car while they drive one, and their armor on foot. Each is only there once
+ * there is something to say.
  */
-function Gauges({ health, grip }: { health: number; grip: number | null }) {
-  const left = { health: health < 1 ? health : null, car: grip };
+function Gauges({
+  health,
+  armor,
+  grip,
+}: {
+  health: number;
+  armor: number;
+  /** How much of the car is left, or null on foot. */
+  grip: number | null;
+}) {
   return (
-    <svg className="gauges" viewBox="0 0 120 120" role="status" aria-label="Health and damage">
-      {SIDES.map(({ name, path }) => {
-        const much = left[name];
-        if (much === null) return null;
-        return (
-          <g key={name} className={much < 0.35 ? `${name} low` : name}>
-            <path className="track" d={path} />
-            <path
-              className="left"
-              d={path}
-              pathLength={100}
-              strokeDasharray={`${much * 100} 200`}
-            />
-          </g>
-        );
-      })}
+    <svg className="gauges" viewBox="0 0 120 120" role="status" aria-label="Health and armor">
+      {health < 1 && <Gauge name="health" path={LEFT} much={health} low={health < 0.35} />}
+      {grip === null
+        ? armor > 0 && <Gauge name="armor" path={RIGHT} much={armor} />
+        : grip < 1 && <Gauge name="car" path={RIGHT} much={grip} low={grip < 0.35} />}
     </svg>
   );
 }
+
+const Gauge = ({
+  name,
+  path,
+  much,
+  low = false,
+}: {
+  name: string;
+  path: string;
+  much: number;
+  low?: boolean;
+}) => (
+  <g className={low ? `${name} low` : name}>
+    <path className="track" d={path} />
+    <path className="left" d={path} pathLength={100} strokeDasharray={`${much * 100} 200`} />
+  </g>
+);
 
 /** The corner: studs, which is all anybody ever asks about. */
 export const Purse = ({ studs }: { studs: number }) => (

@@ -204,7 +204,13 @@ describe('the metro stops', () => {
   });
 
   it('sells tickets to every other stop', () => {
-    const purse = { studs: 10, carried: new Map(), owned: new Set<string>(), tills: new Map() };
+    const purse = {
+      studs: 10,
+      carried: new Map(),
+      armor: 0,
+      owned: new Set<string>(),
+      tills: new Map(),
+    };
     const offers = offersAt(
       VENUES.find(({ id }) => id === 'metro2')!,
       purse,

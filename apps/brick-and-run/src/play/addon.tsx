@@ -286,6 +286,7 @@ export function useRunAddon(host: AddonHost): Addon {
         found: [...live.current.found],
         weapons: packWeapons(live.current.carried),
         held: live.current.held,
+        armor: live.current.armor,
         bricks: live.current.bricks,
         buildings: buildings.save(),
         city: city.save(),

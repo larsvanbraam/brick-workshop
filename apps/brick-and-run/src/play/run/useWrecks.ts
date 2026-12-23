@@ -11,9 +11,10 @@ import { salvage } from '../build.ts';
 import type { City } from '../city.tsx';
 import { BLAST, knockDamage } from '../damage.ts';
 import type { Place } from '../damage.ts';
-import { blastHurt, knocked, whole } from '../health.ts';
+import { PLATE } from '../armor.ts';
+import { blastHurt, knocked, shielded, whole } from '../health.ts';
 import { calm } from '../heat.ts';
-import { boom, crunch, thwack } from '../impact.ts';
+import { boom, clank, crunch, thwack } from '../impact.ts';
 import type { Report } from '../useRadio.tsx';
 import type { Police } from './usePolice.ts';
 import type { Run } from './useRun.ts';
@@ -52,6 +53,7 @@ export function useWrecks(
     setJob,
     pocket,
     smash,
+    wear,
     moveTo,
   } = run;
   /** Hurts a vehicle, and warns whoever is in it once it burns. */
@@ -198,11 +200,26 @@ export function useWrecks(
 
   /** Hurts the player: pieces fly, and with nothing left it is off to the nearest hospital. */
   const hurtPlayer = useCallback(
-    (amount: number, push: { x: number; z: number }) => {
+    (force: number, push: { x: number; z: number }, anyway = false) => {
       const walker = probe.current?.walker;
       const state = live.current;
-      if (!walker || cut.current || amount <= 0 || state.health.left <= 0) return;
+      if (!walker || cut.current || force <= 0 || state.health.left <= 0) return;
+      const plate = shielded(anyway ? 0 : state.armor, force);
+      const amount = plate.through;
       state.health = knocked(state.health, amount);
+      if (amount < force) {
+        wear(plate.armor);
+        clank(plate.broke);
+        jolt(plate.broke ? 0.7 : 0.25 + force);
+        rubble.burst(walker, plate.broke ? [71, 71, 72, 71, 72, 71, 71, 72] : [71], push, 0.45);
+        if (plate.broke)
+          show({
+            title: PLATE.name,
+            text: 'It broke. Mind the bits: they are barefoot-grade.',
+            tone: 'bad',
+          });
+        if (!amount) return;
+      }
       const gone = state.health.left <= 0;
       rubble.burst(
         walker,
@@ -230,7 +247,7 @@ export function useWrecks(
         tone: 'bad',
       });
     },
-    [probe, rubble, earn, setJob, pilots, frame, moveTo, show, cut, report, live, cityRef],
+    [probe, rubble, earn, setJob, pilots, frame, moveTo, show, cut, report, live, wear, cityRef],
   );
   /** A bang: throws, hurts, knocks over and knocks down whatever is near. */
   const loudUntil = useRef(0);
@@ -287,7 +304,8 @@ export function useWrecks(
     const coat = vehicle.paint ?? 71;
     const bits = Array.from({ length: 30 }, (_, i) => [coat, coat, 71, 0, 72, 47][i % 6]!);
     // The player first, so that the car is nobody's when it goes.
-    if (mine) hurtPlayer(1, { x: 0, z: 0 });
+    // No breastplate helps against sitting in it.
+    if (mine) hurtPlayer(1, { x: 0, z: 0 }, true);
     pilots.wreck(vehicle);
     detonate(at, mine ? null : walker, vehicle, vehicle.id.startsWith('actor'));
     rubble.burst(at, bits, { x: 0, z: 0 }, 0.9);

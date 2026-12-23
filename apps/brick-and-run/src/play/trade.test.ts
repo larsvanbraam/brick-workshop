@@ -16,6 +16,7 @@ import { pickUp, weaponById } from './weapons.ts';
 const purse = (more: Partial<Purse> = {}): Purse => ({
   studs: 200,
   carried: new Map(),
+  armor: 0,
   owned: new Set(),
   tills: new Map(),
   ...more,
@@ -40,6 +41,18 @@ describe('shops', () => {
     expect(priceOf(revolver, carried)).toBe(60);
     const again = offersAt(shop, purse({ carried }));
     expect(again.find(({ id }) => id === 'pan')!.no).toBe('You have one');
+  });
+});
+
+describe('armor', () => {
+  const [offer] = offersAt(venueById('shop0')!, purse());
+  it('is the first thing over the counter, and cheaper to replace before it breaks', () => {
+    expect(offer).toMatchObject({ id: 'armor', price: 200 });
+    expect(offer!.no).toBeUndefined();
+    const worn = offersAt(venueById('shop0')!, purse({ armor: 0.5 }))[0]!;
+    expect(worn.price).toBe(100);
+    expect(offersAt(venueById('shop0')!, purse({ armor: 1 }))[0]!.no).toBe('You are wearing it');
+    expect(offersAt(venueById('shop0')!, purse({ studs: 40 }))[0]!.no).toBe('160 studs short');
   });
 });
 

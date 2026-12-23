@@ -55,6 +55,8 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
   separated: 10% of your studs, and you wake up at the nearest Separation Station.
 - **Health.** Hit someone and they hit back; it takes a few blows before they fall apart. Punches and blasts wear
   you down, rest brings you back, and with nothing left you wake up at the nearest hospital, 5% lighter.
+- **Plate Armor** (200 studs at Arms and Legs, less for a worn one) takes punches and blasts until it breaks, and does
+  not mend. Three lie about, none of them where it is safe. It is no help against being separated, or in a car that goes up.
 - **Studs** buy weapons at Arms and Legs, houses with a bed and a drive that keeps a car, and the paint
   shops, which then fill a till and paint you for nothing. Stand in a marker; what you fire with, buys.
 - **The story** is seven jobs, one after the other, marked ⭐ on the map (`src/play/story.ts`). Besides

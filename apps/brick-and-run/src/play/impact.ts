@@ -35,6 +35,22 @@ export function thwack(strength: number, blade = false) {
   clatter(on, 2 + Math.round(hard * 3), 0.05);
 }
 
+/** A blow on the armor instead: a dull ring. When it breaks, all of it goes at once. */
+export function clank(broke: boolean) {
+  const on = benchOn('effects');
+  if (!on) return;
+  for (const [from, level] of [
+    [620, 0.2],
+    [1430, 0.11],
+    [2350, 0.06],
+  ] as const)
+    tone(on, { wave: 'triangle', from, to: from * 0.97, level, length: broke ? 0.45 : 0.16 });
+  thump(on, 150, 60, 0.4, 0.12);
+  if (!broke) return;
+  burst(on, { from: 3000, to: 900, level: 0.45, length: 0.14 });
+  clatter(on, 14, 0.09);
+}
+
 /** A swing through the air. */
 export function whoosh() {
   const on = benchOn('effects');

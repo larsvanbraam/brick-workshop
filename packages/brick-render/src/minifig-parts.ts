@@ -44,6 +44,9 @@ export const MINIFIG_HATS = Object.freeze(['3624', '3878', '3833', '3629', '8603
 /** Printed torsos: jail stripes with a prisoner number. */
 export const MINIFIG_TORSOS = Object.freeze(['973p7k']);
 
+/** Worn over the torso: a knight's breastplate. */
+export const MINIFIG_ARMOR = Object.freeze(['2587']);
+
 /** Every minifigure part the library ships. */
 export const MINIFIG_PARTS = Object.freeze([
   ...MINIFIG_BODY,
@@ -51,4 +54,5 @@ export const MINIFIG_PARTS = Object.freeze([
   ...MINIFIG_HAIR,
   ...MINIFIG_HATS,
   ...MINIFIG_TORSOS,
+  ...MINIFIG_ARMOR,
 ]);

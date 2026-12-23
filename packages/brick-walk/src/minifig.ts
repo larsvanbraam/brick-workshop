@@ -33,6 +33,8 @@ export interface MinifigOutfit {
   legs: number;
   /** Hair or a hat, worn on the head. */
   headgear?: { part: string; color: number };
+  /** A breastplate, worn over the torso. */
+  armor?: { part: string; color: number };
   /** What it holds in its right hand. */
   held?: readonly HeldPart[];
 }
@@ -109,6 +111,8 @@ export function buildMinifig(
   const part = (id: string, color: number) => coloredLDrawModel(models[id], color);
   const body = new Group();
   body.add(part(models[outfit.torsoPart ?? ''] ? outfit.torsoPart! : '973', outfit.torso));
+  const { armor } = outfit;
+  if (armor && models[armor.part]) body.add(part(armor.part, armor.color));
   // The head turns on the neck and carries its hair or hat along.
   const neck = new Group();
   neck.position.set(0, -24, 0);

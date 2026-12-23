@@ -4,6 +4,7 @@ import { CITY_LAYER, HUB, ROADS, STADIUM } from '../world/map.ts';
 import { SWORD } from '../world/castle.ts';
 import { SUMMIT, SUMMIT_LAYER } from '../world/wild.ts';
 import { SIGNALS } from '../world/signals.ts';
+import { LYING, PLATE } from './armor.ts';
 import { FISTS, WEAPONS } from './weapons.ts';
 import type { Rarity, Weapon } from './weapons.ts';
 
@@ -98,5 +99,6 @@ export const STASH: readonly Stashed[] = (() => {
       found.push({ weapon, ...free.splice(at, 1)[0]! });
     }
   }
+  for (const place of LYING) found.push({ weapon: PLATE, ...place });
   return found;
 })();

@@ -4,6 +4,7 @@ import { TICKET, street } from './metro.ts';
 import { HOUSE_YARDS, METRO_STOPS, PAINT_SHOPS, SHOP_YARDS } from '../world/map.ts';
 import { ESTATE } from '../world/estate.ts';
 import type { Square } from '../world/map.ts';
+import { PLATE, armorPrice, needsArmor } from './armor.ts';
 import { FISTS, WEAPONS, pickUp } from './weapons.ts';
 import type { Carried, Weapon } from './weapons.ts';
 
@@ -126,6 +127,8 @@ export interface Purse {
   studs: number;
   carried: Carried;
   owned: ReadonlySet<string>;
+  /** How much of their armor is left, 0 when they wear none. */
+  armor: number;
   /** Studs waiting in each business's till. */
   tills: ReadonlyMap<string, number>;
 }
@@ -149,8 +152,15 @@ export function offersAt(venue: Venue, purse: Purse): Offer[] {
     offer.no || purse.studs >= offer.price
       ? offer
       : { ...offer, no: `${offer.price - purse.studs} studs short` };
-  if (venue.kind === 'shop')
-    return STOCK.map((weapon) => {
+  if (venue.kind === 'shop') {
+    const armor: Offer = {
+      id: PLATE.id,
+      name: purse.armor > 0 ? 'Fresh Plate Armor' : PLATE.name,
+      detail: 'Takes the blows, until it breaks',
+      price: armorPrice(purse.armor),
+      ...(needsArmor(purse.armor) ? {} : { full: true, no: 'You are wearing it' }),
+    };
+    const weapons = STOCK.map((weapon) => {
       const again = purse.carried.has(weapon.id);
       const full = !pickUp(purse.carried, weapon);
       return afford({
@@ -162,6 +172,8 @@ export function offersAt(venue: Venue, purse: Purse): Offer[] {
         ...(again && !full ? { detail: `${weapon.ammo!.found} more shots` } : {}),
       });
     });
+    return [afford(armor), ...weapons];
+  }
   if (venue.kind === 'metro')
     return [
       venue.below

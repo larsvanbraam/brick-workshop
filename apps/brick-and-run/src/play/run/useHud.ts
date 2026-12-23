@@ -29,6 +29,7 @@ export function useHud(run: Run) {
     wear: 0,
     burning: false,
     health: 1,
+    armor: 0,
     till: 0,
     no: '',
     meter: 0,
@@ -46,6 +47,7 @@ export function useHud(run: Run) {
       left: state.active?.progress.left == null ? null : Math.ceil(state.active.progress.left),
       wear: vehicle ? Math.round(damage.level(vehicle.id) * 20) / 20 : 0,
       health: Math.ceil(state.health.left * 20) / 20,
+      armor: Math.ceil(state.armor * 20) / 20,
       meter: Math.round((state.active?.progress.meter ?? 0) * 40) / 40,
       line: vehicle?.kind === 'metro' ? lineTo(vehicle) : '',
       away:
@@ -68,6 +70,7 @@ export function useHud(run: Run) {
       now.wear === next.wear &&
       now.burning === next.burning &&
       now.health === next.health &&
+      now.armor === next.armor &&
       now.till === next.till &&
       now.meter === next.meter &&
       now.line === next.line &&

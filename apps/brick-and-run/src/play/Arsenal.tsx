@@ -12,6 +12,7 @@ import {
 } from 'three';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { LDRAW_SCALE } from '@brick-workshop/render/scene-frame';
+import { MINIFIG_ARMOR } from '@brick-workshop/render/minifig-parts';
 import { TOOL_PARTS } from '@brick-workshop/render/tool-parts';
 import { buildHeld } from '@brick-workshop/walk/minifig';
 import { toScene } from '@brick-workshop/game/frame.ts';
@@ -95,7 +96,7 @@ export function Arsenal(props: ArsenalProps) {
   const [models, setModels] = useState<Record<string, Group> | null>(null);
   useEffect(() => {
     let cancelled = false;
-    loadLDrawModels([...TOOL_PARTS, '3005', '3062b', '4589'])
+    loadLDrawModels([...TOOL_PARTS, ...MINIFIG_ARMOR, '3005', '3062b', '4589'])
       .then((loaded) => {
         if (!cancelled) setModels(loaded);
       })

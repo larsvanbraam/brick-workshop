@@ -292,7 +292,11 @@ export function WalkMode({
     ready.current = onFigureReady;
   }, [onFigureReady]);
   /** The parts it wears and holds beyond the plain body, as one string so a new list is not news. */
-  const extras = [outfit?.headgear?.part, ...(outfit?.held ?? []).map(({ part }) => part)]
+  const extras = [
+    outfit?.headgear?.part,
+    outfit?.armor?.part,
+    ...(outfit?.held ?? []).map(({ part }) => part),
+  ]
     .filter(Boolean)
     .join();
   useEffect(() => {

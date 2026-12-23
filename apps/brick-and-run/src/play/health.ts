@@ -24,6 +24,20 @@ export const knocked = ({ left }: Health, amount: number): Health => ({
   rested: 0,
 });
 
+/** What a new breastplate takes before it breaks: as much as the player does. */
+export const ARMOR = 1;
+
+/**
+ * A knock on somebody wearing one: it takes what it can, and only what is left over gets through.
+ * Says whether that was the end of it.
+ */
+export function shielded(armor: number, amount: number) {
+  const taken = Math.min(armor, amount);
+  // The last sliver goes with it, rather than being worn for one more touch.
+  const left = armor - taken < 0.005 ? 0 : armor - taken;
+  return { armor: left, through: amount - taken, broke: armor > 0 && left === 0 };
+}
+
 export function mend({ left, rested }: Health, delta: number): Health {
   const next = rested + delta;
   return {

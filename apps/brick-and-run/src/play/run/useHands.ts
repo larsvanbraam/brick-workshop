@@ -2,6 +2,8 @@ import { useCallback, useMemo } from 'react';
 import { chime } from '@brick-workshop/game/chime.ts';
 import { jolt, rumble } from '@brick-workshop/game/feel.ts';
 import { CLASSIC_OUTFIT } from '@brick-workshop/walk/minifig';
+import { BREASTPLATE, PLATE, needsArmor } from '../armor.ts';
+import { ARMOR } from '../health.ts';
 import type { City } from '../city.tsx';
 import { crack } from '../impact.ts';
 import { LOST_BRICKS } from '../jobs.ts';
@@ -13,7 +15,7 @@ const LOST_BRICK_PAY = 25;
 
 /** What the player carries: weapons picked up, used and put away, and lost bricks trodden on. */
 export function useHands(run: Run, cityRef: { current: City }) {
-  const { probe, setFound, setCarried, setHeld, weapon, live, earn, show } = run;
+  const { armored, wear, probe, setFound, setCarried, setHeld, weapon, live, earn, show } = run;
   const carry = useCallback(
     (next: Carried, hold?: string) => {
       live.current.carried = next;
@@ -39,6 +41,17 @@ export function useHands(run: Run, cityRef: { current: City }) {
     if (walker && used.kind === 'shoot') cityRef.current.frighten(walker, 28);
   };
   const find = (lying: Weapon) => {
+    if (lying === PLATE) {
+      if (!needsArmor(live.current.armor)) return false;
+      wear(ARMOR);
+      chime('all');
+      show({
+        title: PLATE.name,
+        text: 'A third of a brick thick. It will have to do.',
+        tone: 'good',
+      });
+      return true;
+    }
     const { carried: now } = live.current;
     const next = pickUp(now, lying);
     if (!next) return false;
@@ -56,8 +69,15 @@ export function useHands(run: Run, cityRef: { current: City }) {
     return true;
   };
   const outfit = useMemo(
-    () => (weapon.parts.length ? { ...CLASSIC_OUTFIT, held: weapon.parts } : undefined),
-    [weapon],
+    () =>
+      weapon.parts.length || armored
+        ? {
+            ...CLASSIC_OUTFIT,
+            ...(weapon.parts.length ? { held: weapon.parts } : {}),
+            ...(armored ? { armor: BREASTPLATE } : {}),
+          }
+        : undefined,
+    [weapon, armored],
   );
   /** Lost bricks are found on foot, by foot. */
   const tread = (now: Now) => {

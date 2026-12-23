@@ -9,6 +9,8 @@ export interface Kept {
   /** What is carried (see `packWeapons`), and what is in hand. */
   weapons?: unknown;
   held?: unknown;
+  /** How much of the player's armor is left. */
+  armor?: unknown;
   /** What has been bought (see `readEstate`). */
   estate?: unknown;
   bricks?: unknown;

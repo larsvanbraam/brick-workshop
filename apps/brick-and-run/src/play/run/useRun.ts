@@ -11,7 +11,7 @@ import { useDirector } from '../Director.tsx';
 import { Fallen } from '../Toppled.tsx';
 import { Buildings, POCKETS } from '../build.ts';
 import { Damage } from '../damage.ts';
-import { whole } from '../health.ts';
+import { ARMOR, whole } from '../health.ts';
 import { calm } from '../heat.ts';
 import type { Heat } from '../heat.ts';
 import { begin } from '../jobs.ts';
@@ -97,6 +97,9 @@ export function useRun(host: AddonHost) {
   const [counter, setCounter] = useState<{ id: string; index: number } | null>(null);
   const [hops, setHops] = useState(0);
   const [dark, setDark] = useState(false);
+  /** Whether the player wears armor; how much of it is left is in `live`. */
+  const armor = typeof kept?.armor === 'number' ? Math.max(0, Math.min(ARMOR, kept.armor)) : 0;
+  const [armored, setArmored] = useState(armor > 0);
   const [quarry, setQuarry] = useState<Spot | null>(null);
   /** Separators out of their cars and after the player, where each got out, in scene units. */
   const [officers, setOfficers] = useState<readonly Officer[]>([]);
@@ -131,6 +134,7 @@ export function useRun(host: AddonHost) {
     drawing,
     heat: calm() as Heat,
     health: whole(),
+    armor,
     fare: null as Fare | null,
     /** Fares paid since the player got into the cab. */
     fares: 0,
@@ -185,6 +189,11 @@ export function useRun(host: AddonHost) {
     const timer = setTimeout(() => setCard(null), Math.max(4200, card.text.length * 65));
     return () => clearTimeout(timer);
   }, [card]);
+  /** Puts armor on the player, or what is left of it. */
+  const wear = useCallback((left: number) => {
+    live.current.armor = left;
+    setArmored(left > 0);
+  }, []);
   const setJob = useCallback(
     (next: Active | null) => {
       live.current.active = next;
@@ -214,6 +223,8 @@ export function useRun(host: AddonHost) {
   };
 
   return {
+    armored,
+    wear,
     host,
     seed,
     frame,
