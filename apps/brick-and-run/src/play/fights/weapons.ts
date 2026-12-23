@@ -248,11 +248,7 @@ export const WEAPONS: readonly Weapon[] = [
     name: 'Excalibrick',
     rarity: 'legendary',
     kind: 'swing',
-    // A blade of gold, and for a pommel the brick it is named after.
-    parts: [
-      { part: '59', color: 297, at: [0, 0, 0], turn: UPRIGHT },
-      { part: '3005', color: 4, at: [0, 12, 0], turn: UPRIGHT },
-    ],
+    parts: one('59', 297),
     every: 0.45,
     reach: 7,
     harm: 1,
