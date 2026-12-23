@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vite-plus/test';
+import {
+  BatchedMesh,
+  BoxGeometry,
+  Matrix4,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  SphereGeometry,
+} from 'three';
+import { keepDrawList } from './draw-list';
+
+const material = new MeshBasicMaterial();
+
+/** A batch of boxes and balls strewn about, the same every time. */
+function strewn() {
+  const batch = new BatchedMesh(200, 5000, 20000, material);
+  batch.sortObjects = false;
+  batch.position.set(3, 0, -4);
+  batch.updateMatrixWorld();
+  const kinds = [new BoxGeometry(), new SphereGeometry(2, 8, 6)].map((each) =>
+    batch.addGeometry(each),
+  );
+  for (let i = 0; i < 120; i++) {
+    const id = batch.addInstance(kinds[i % 2]!);
+    batch.setMatrixAt(
+      id,
+      new Matrix4().makeTranslation(((i * 37) % 80) - 40, i % 7, ((i * 53) % 90) - 45),
+    );
+  }
+  return batch;
+}
+
+const looking = (yaw: number) => {
+  const camera = new PerspectiveCamera(60, 1.6, 0.1, 60);
+  camera.rotation.y = yaw;
+  camera.updateMatrixWorld();
+  return camera;
+};
+
+function drawn(batch: BatchedMesh, camera: PerspectiveCamera, shadow = false) {
+  if (shadow)
+    batch.onBeforeShadow(
+      null as never,
+      null as never,
+      camera,
+      camera,
+      batch.geometry,
+      material,
+      null as never,
+    );
+  else
+    batch.onBeforeRender(
+      null as never,
+      null as never,
+      camera,
+      batch.geometry,
+      material,
+      null as never,
+    );
+  const inside = batch as unknown as {
+    _multiDrawCount: number;
+    _multiDrawStarts: Int32Array;
+    _multiDrawCounts: Int32Array;
+    _indirectTexture: { image: { data: Uint32Array } };
+  };
+  const list = (from: ArrayLike<number>) => Array.from(from).slice(0, inside._multiDrawCount);
+  return [inside._multiDrawStarts, inside._multiDrawCounts, inside._indirectTexture.image.data].map(
+    list,
+  );
+}
+
+describe('keepDrawList', () => {
+  it('draws what three would, whatever changes', () => {
+    const [plain, kept] = [strewn(), strewn()];
+    keepDrawList(kept);
+    const same = (yaw: number, shadow = false) => {
+      const camera = looking(yaw);
+      const list = drawn(plain, camera, shadow);
+      expect(drawn(kept, camera, shadow)).toEqual(list);
+      return list[0]!.length;
+    };
+    expect(same(0)).toBeLessThan(120);
+    same(2);
+    for (const batch of [plain, kept]) batch.setMatrixAt(5, new Matrix4().makeTranslation(0, 0, 9));
+    same(2);
+    same(3.1);
+    for (const batch of [plain, kept]) batch.setVisibleAt(5, false);
+    same(3.1);
+    for (const batch of [plain, kept]) batch.perObjectFrustumCulled = false;
+    // Three goes over it again only when told: it has no way to see that the culling went.
+    (plain as unknown as { _visibilityChanged: boolean })._visibilityChanged = true;
+    expect(same(1)).toBe(119);
+    for (const batch of [plain, kept]) batch.deleteInstance(9);
+    expect(same(1)).toBe(118);
+  });
+
+  it('has every piece in view again after a shadow of a few', () => {
+    const batch = strewn();
+    keepDrawList(batch);
+    batch.perObjectFrustumCulled = false;
+    const camera = looking(0);
+    expect(drawn(batch, camera)[0]).toHaveLength(120);
+    // Shadows are culled whether or not the view is.
+    batch.perObjectFrustumCulled = false;
+    expect(drawn(batch, camera, true)[0]!.length).toBeLessThan(120);
+    expect(drawn(batch, camera)[0]).toHaveLength(120);
+  });
+});

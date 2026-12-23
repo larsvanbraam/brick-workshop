@@ -25,6 +25,7 @@ import {
   getPart,
 } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
+import { keepDrawList } from './draw-list';
 import { coloredLDrawModel } from './ldraw';
 import { LDRAW_SCALE } from './scene-frame';
 
@@ -1029,36 +1030,6 @@ function raycastLayer(layer: Layer, raycaster: Raycaster, intersects: Intersecti
 }
 
 /**
- * Culls each brick for the shadow pass only. A shadow covers a small area round the camera and
- * is redrawn now and then, so culling there saves drawing the whole batch into it for little
- * work; the main pass then rebuilds its full draw list once, as three would after a change.
- */
-function cullForShadows(mesh: BatchedMesh) {
-  mesh.onBeforeShadow = function (
-    this: BatchedMesh,
-    renderer,
-    _object,
-    _camera,
-    shadowCamera,
-    geometry,
-    depthMaterial,
-  ) {
-    const before = this.perObjectFrustumCulled;
-    this.perObjectFrustumCulled = true;
-    this.onBeforeRender(
-      renderer,
-      null as never,
-      shadowCamera,
-      geometry,
-      depthMaterial,
-      null as never,
-    );
-    this.perObjectFrustumCulled = before;
-    (this as unknown as { _visibilityChanged: boolean })._visibilityChanged = true;
-  };
-}
-
-/**
  * A batched mesh drawn as line segments. three picks the draw mode from these flags and the
  * multi-draw path from `isBatchedMesh`, so every brick's edges are one draw, each placed by its
  * own matrix on the GPU: a part's edges are stored once rather than copied for every brick.
@@ -1076,6 +1047,7 @@ class BatchedLines extends BatchedMesh {
     // Opaque edges need no order, and see-through ones are too thin to show one.
     this.sortObjects = false;
     this.raycast = () => {};
+    keepDrawList(this as unknown as BatchedMesh);
   }
 }
 
@@ -1198,6 +1170,9 @@ export class LDrawBatch {
   private readonly plainGlass: boolean;
   private readonly gap: number;
   private readonly cullEach: boolean;
+  private readonly fadeEdges: boolean;
+  /** How many pixels high what is being drawn into is, for the edges' fading. */
+  private readonly viewport = { value: 1 };
   private studLevel: StudLevel = 'full';
   private edgeLevel: 'all' | 'plain' | 'none' = 'all';
   private readonly reserve: { instances: number; vertices: number; indices: number } | undefined;
@@ -1249,7 +1224,7 @@ export class LDrawBatch {
     this.solidGround = solidGround;
     this.plainGlass = plainGlass;
     this.gap = gap;
-    const viewport = { value: 1 };
+    this.fadeEdges = fadeEdges;
     this.object.name = 'Native brick batch';
     this.object.scale.set(...LDRAW_SCALE);
     const lineMaterial = (kind: LineKind) => {
@@ -1266,7 +1241,7 @@ export class LDrawBatch {
         material.onBeforeCompile = batchConditionalLines;
         material.customProgramCacheKey = () => 'ldraw-batched-conditional';
       }
-      if (fadeEdges) fadeWithZoom(material, viewport);
+      if (fadeEdges) fadeWithZoom(material, this.viewport);
       return material;
     };
     this.lineLayers = Object.fromEntries(
@@ -1287,12 +1262,7 @@ export class LDrawBatch {
             // every frame; these write depth like opaque ones, so they can skip that.
             mesh.userData.treatAsOpaque = true;
           }
-          // `this`, not a bound mesh: dispose() hands this hook on to the meshes it recreates.
-          mesh.onBeforeRender = function (this: BatchedMesh, renderer, ...rest) {
-            viewport.value =
-              renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(drawingBuffer).y;
-            BatchedMesh.prototype.onBeforeRender.call(this, renderer, ...rest);
-          };
+          this.fadeOut(mesh);
         }
         this.object.add(mesh);
         return [
@@ -1301,6 +1271,15 @@ export class LDrawBatch {
         ];
       }),
     ) as Record<LineKind, Layer>;
+  }
+
+  private fadeOut(mesh: BatchedMesh) {
+    const list = mesh.onBeforeRender;
+    mesh.onBeforeRender = (renderer, ...rest) => {
+      this.viewport.value =
+        renderer.getRenderTarget()?.height ?? renderer.getDrawingBufferSize(drawingBuffer).y;
+      list.call(mesh, renderer, ...rest);
+    };
   }
 
   /** The edge objects, for callers that move them onto their own render layer. */
@@ -1734,11 +1713,7 @@ export class LDrawBatch {
       ...[...this.layers.values()].map((layer) => layer.mesh),
       ...LINE_KINDS.map((kind) => this.lineLayers[kind].mesh),
     ];
-    for (const mesh of meshes) {
-      mesh.perObjectFrustumCulled = partial;
-      // Back to one draw list for the whole batch, as three would after a change.
-      (mesh as unknown as { _visibilityChanged: boolean })._visibilityChanged = true;
-    }
+    for (const mesh of meshes) mesh.perObjectFrustumCulled = partial;
   }
 
   private refreshBounds() {
@@ -1816,10 +1791,10 @@ export class LDrawBatch {
       ) as unknown as BatchedMesh;
       Object.assign(mesh, {
         renderOrder: layer.mesh.renderOrder,
-        onBeforeRender: layer.mesh.onBeforeRender,
         perObjectFrustumCulled: layer.mesh.perObjectFrustumCulled,
         userData: { ...layer.mesh.userData },
       });
+      if (this.fadeEdges) this.fadeOut(mesh);
       mesh.layers.mask = layer.mesh.layers.mask;
       mesh.visible = false;
       this.object.remove(layer.mesh);
@@ -1883,7 +1858,7 @@ export class LDrawBatch {
     if (!this.cullEach) {
       mesh.perObjectFrustumCulled = this.partial;
       mesh.sortObjects = glass;
-      cullForShadows(mesh);
+      keepDrawList(mesh);
     }
     mesh.castShadow = true;
     mesh.receiveShadow = true;
