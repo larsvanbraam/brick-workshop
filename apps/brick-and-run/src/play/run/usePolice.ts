@@ -52,6 +52,16 @@ export function usePolice(run: Run, city: City, report: Report) {
       minZ: z - 0.4,
       maxZ: z + 0.4,
     }).length > 0;
+  /** Whether somebody can stand at a spot: whoever would be inside a wall never comes to life. */
+  const roomAt = ({ x, y, z }: Place) =>
+    walk.query({
+      minX: x - 0.7,
+      maxX: x + 0.7,
+      minY: y + 1.5,
+      maxY: y + 4.5,
+      minZ: z - 0.7,
+      maxZ: z + 0.7,
+    }).length === 0;
   /** Seconds before another Separator gets out, and how many have, for their names. */
   const footwork = useRef({ wait: 0, count: 0 });
   /** Separators get out of a patrol car that has stopped by the player, and go home again. */
@@ -70,14 +80,12 @@ export function usePolice(run: Run, city: City, report: Report) {
       if (car) {
         footwork.current = { wait: 1.6, count: footwork.current.count + 1 };
         const ahead = forwardOf(car.yaw);
-        // On whichever side of it the player is.
+        // On whichever side of it the player is, or the other one if there is a wall in the way.
         const side = Math.sign(-ahead.z * (walker.x - car.x) + ahead.x * (walker.z - car.z)) || 1;
-        out.push({
-          id: `${OFFICER}${footwork.current.count}`,
-          x: car.x - ahead.z * side * 4,
-          z: car.z + ahead.x * side * 4,
-          y: car.y,
-        });
+        const door = [side, -side]
+          .map((way) => ({ x: car.x - ahead.z * way * 4, z: car.z + ahead.x * way * 4, y: car.y }))
+          .find(roomAt);
+        if (door) out.push({ id: `${OFFICER}${footwork.current.count}`, ...door });
       }
     }
     if (out.length !== officers.length || out.some((each, i) => each !== officers[i]))
