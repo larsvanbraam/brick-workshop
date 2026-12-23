@@ -5,12 +5,12 @@ import type { Scare } from '@brick-workshop/npc/wanderers';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import { brickamiColumn } from '../../world/column.ts';
-import { Corners } from '../gangs.ts';
-import type { Spot } from '../jobs.ts';
-import type { Pilots } from '../pilots.ts';
-import { RaceRun } from '../races.ts';
-import type { Call } from '../shifts.ts';
-import { Stunts } from '../stunts.ts';
+import { Corners } from './gangs.ts';
+import type { Spot } from '../jobs/jobs.ts';
+import type { Pilots } from '../traffic/pilots.ts';
+import { RaceRun } from './races.ts';
+import type { Call } from './shifts.ts';
+import { Stunts } from './stunts.ts';
 
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((each) => typeof each === 'string') : [];

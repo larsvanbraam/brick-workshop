@@ -2,9 +2,9 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group, Mesh } from 'three';
 import { toScene } from '@brick-workshop/game/frame.ts';
-import type { Spot } from '../jobs.ts';
-import { RACES } from '../races.ts';
-import type { Race } from '../races.ts';
+import type { Spot } from '../jobs/jobs.ts';
+import { RACES } from './races.ts';
+import type { Race } from './races.ts';
 import { surface } from './useTown.ts';
 
 /** The races' starts, the corners' rings, and the gate to go through next. */

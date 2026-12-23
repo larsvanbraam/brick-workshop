@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { IDLE, parkVehicle, stepVehicle } from '@brick-workshop/vehicles/vehicle';
 import { WalkWorld } from '@brick-workshop/walk/walk';
-import { JOBS } from '../play/jobs.ts';
+import { JOBS } from '../play/jobs/jobs.ts';
 import { AIRFIELD } from './airside.ts';
 import { brickamiColumn } from './column.ts';
 import { ROADS, VEHICLE_SPAWNS } from './map.ts';

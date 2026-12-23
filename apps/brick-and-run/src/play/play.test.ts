@@ -12,10 +12,10 @@ import { residentsOf, wanderRules } from '@brick-workshop/game/npcs.ts';
 import { nearestRoad } from '../world/roads.ts';
 import { BRICKAMI_SOURCE } from '../world/source.ts';
 import { brickamiStructures } from '../world/structures.ts';
-import { COOL_SECONDS, SEPARATE_SECONDS, calm, cause, heatLevel, stepHeat } from './heat.ts';
-import { Damage, FUSE, SMOKES, knockDamage } from './damage.ts';
-import { JOBS, LOST_BRICKS, advance, begin, nextFare, setsOffAlarm } from './jobs.ts';
-import { Pilots } from './pilots.ts';
+import { COOL_SECONDS, SEPARATE_SECONDS, calm, cause, heatLevel, stepHeat } from './police/heat.ts';
+import { Damage, FUSE, SMOKES, knockDamage } from './wrecks/damage.ts';
+import { JOBS, LOST_BRICKS, advance, begin, nextFare, setsOffAlarm } from './jobs/jobs.ts';
+import { Pilots } from './traffic/pilots.ts';
 
 const SEED = 7;
 // The first test to ask lays out the whole city.

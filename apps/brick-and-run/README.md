@@ -14,7 +14,7 @@ The Studium (`src/world/arena.ts`) is a two-tier bowl with a roof all the way ro
 up to any seat, or drive in from Bracket Street. The score is always 2x4.
 
 Loose Connection International is busy: baggage tugs go round the apron and stop for you, and every
-now and then an airliner nobody is on lands, taxis round and leaves again (`src/play/apron.ts`, drawn
+now and then an airliner nobody is on lands, taxis round and leaves again (`src/play/scene/apron.ts`, drawn
 by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one more helicopter flies.
 
 - **Borrow any car** with `E`. If someone was in it, that is trouble.
@@ -47,7 +47,7 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
   seconds later it goes up and may set off the cars beside it. A paint shop clicks the dents out.
 - **After dark** headlights come on, and the lampposts, bridges and stadium light up, unless you have driven through them.
 - **Weather.** Mostly sunny, with clouds, a downpour now and then, a thunderstorm at times and mist on
-  some mornings (`src/play/weather.ts`, drawn by `Rain.tsx`). Cars and lamps light up in the murk.
+  some mornings (`src/play/weather/weather.ts`, drawn by `Rain.tsx`). Cars and lamps light up in the murk.
   In development, `brickAndRun.weather('storm')` holds one (`clear`, `cloudy`, `rain`, `storm`, `mist`),
   `brickAndRun.weather(null)` lets it go again.
 - **Heat** brings up to four patrol cars. Stay out of sight to cool down, or stop at a
@@ -59,7 +59,7 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
   not mend. Three lie about, none of them where it is safe. It is no help against being separated, or in a car that goes up.
 - **Studs** buy weapons at Arms and Legs, houses with a bed and a drive that keeps a car, and the paint
   shops, which then fill a till and paint you for nothing. Stand in a marker; what you fire with, buys.
-- **The story** is seven jobs, one after the other, marked ⭐ on the map (`src/play/story.ts`). Besides
+- **The story** is seven jobs, one after the other, marked ⭐ on the map (`src/play/jobs/story.ts`). Besides
   getting somewhere, a step can be to tail a car, stop one, guard one, hold a spot or beat its guards.
   The last one wins the manor.
   Whatever a step is about has a sign over it, with how far it is (`Markers.tsx` in `packages/brick-game`).
@@ -76,47 +76,48 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
 - **Yellow cabs** come with passengers: get in one and the fares start. Stop beside whoever is waiting; the more
   fares in a row, the better they tip.
 - **Shifts.** An ambulance stands outside each hospital: get in, and there are patients to fetch. In a patrol car,
-  once nobody is after you, Dispatch takes you for one of theirs (`src/play/shifts.ts`).
+  once nobody is after you, Dispatch takes you for one of theirs (`src/play/city/shifts.ts`).
 - **Races** start where a car stops in a white marker: five over the roads against three others, one by boat and
-  one through rings in the air against the clock (`src/play/races.ts`).
+  one through rings in the air against the clock (`src/play/city/races.ts`).
 - **Stunt ramps**, twelve of them, 📐 on the map until they are jumped (`src/world/ramps.ts` for where they are,
-  `src/play/stunts.ts` for what counts). Nothing grows on the way up to one.
+  `src/play/city/stunts.ts` for what counts). Nothing grows on the way up to one.
 - **Gangs.** The Knock-Offs and the Tile Set have three corners each. Hang about and they mind; take all four of them
-  apart and the corner is yours, with a cut of its takings (`src/play/gangs.ts`).
+  apart and the corner is yours, with a cut of its takings (`src/play/city/gangs.ts`).
 - **Radio.** Cars, boats with a seat and helicopters have one: `R` turns the dial through six stations and off. The
   songs are written and played on the fly, the hosts talk between them, and the news is about whatever the player has
-  just done (`src/play/stations.ts`; the band is `band` and `radio` in `packages/brick-audio`).
+  just done (`src/play/radio/stations.ts`; the band is `band` and `radio` in `packages/brick-audio`).
 - **Things happen.** People run from shots, bangs and cars on the pavement. Now and then there is a pickpocket to
   catch, or a getaway car with a Separator behind it.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.
 
 The north of the mainland is wild: Mount Brickmore, 60 bricks tall, with a road up to the lookout on its
 summit, in a forest with a lake (`src/world/wild.ts`). From further off than the world is drawn, a
-coarse shape stands in for it (`src/play/Skyline.tsx`). Off the forest road stands Castle Clutchalot
+coarse shape stands in for it (`src/play/scene/Skyline.tsx`). Off the forest road stands Castle Clutchalot
 (`src/world/castle.ts` for the ground, `keep.ts` for what stands on it): over the drawbridge, round the walls and
 up the keep, where there is a sword in a stone. Loop Key is a private island, with Bricksby Manor,
 its gardens, pool and yacht (`src/world/estate.ts` for the ground, `manor.ts` for what stands on it).
 The manor is for sale. The farm works the same way: `src/world/farm.ts` has its ground and what grows where,
-`farmyard.ts` its buildings, and `src/play/Windmill.tsx` turns the mill's sails.
+`farmyard.ts` its buildings, and `src/play/scene/Windmill.tsx` turns the mill's sails.
 
 Homes and shops come in a dozen kinds (`src/world/homes.ts`), mixed by district: stilt houses by the
 water, awnings and diners on the shopping mile. Hotels and factories do too (`src/world/works.ts`).
 
-`src/play/addon.tsx` puts the game together: `run/useRun.ts` holds what all of its parts share, and each part is a hook
-beside it (`usePolice`, `useWrecks`, `useFights`, `useMetro`, `useTrade` and so on) that is stepped once a frame.
+`src/play` has a folder for each part of the game (`fights`, `police`, `metro`, `trade` and so on) with its rules, what
+is drawn of it, its tests and the hook that runs it. `addon.tsx` puts them together, given what they all share
+(`core/useRun.ts`), and steps each once a frame.
+
 What the city gets up to besides jobs (races, jumps, shifts, gangs, happenings) comes together in
-`src/play/city.tsx`, with a hook for each in `src/play/city`; `brickAndRun.city()` in the console shows its state.
+`src/play/city/city.tsx`, with a hook for each beside it; `brickAndRun.city()` in the console shows its state.
 
 `src/world` holds the map, ground, buildings and road network (what stands where in each part of the city is in
-`src/world/city`, put down in order by `structures.ts`); `src/play` the jobs, heat and the
-pilots that drive traffic and patrol cars, wired in as an add-on.
+`src/world/city`, put down in order by `structures.ts`); `src/play` the game played in it.
 
 ```sh
 pnpm dev:run    # http://localhost:5173, or the next free port
 pnpm build:run
 ```
 
-On a controller, shots and swings that nearly point at somebody go to them (`src/play/aim.ts`). There is
+On a controller, shots and swings that nearly point at somebody go to them (`src/play/fights/aim.ts`). There is
 no flying on foot, but for whoever has the debug window open (`?debug`, or the backquote key).
 
 In development, `?weapons` in the address starts you with every weapon, full; so does
@@ -126,9 +127,9 @@ The screen is kept clear (`quiet` in `src/game.ts`): hints and tips fold away on
 everything is done is on the Progress page of the menu.
 
 A knock is felt through `jolt` (`feel` in `packages/brick-game`), which shakes the camera and a controller, unless the
-system asks for less motion. What blows, shots and crashes sound like is in `src/play/impact.ts`.
+system asks for less motion. What blows, shots and crashes sound like is in `src/play/fights/impact.ts`.
 
-Cut scenes are data (`src/play/scenes.ts`): shots with a camera's way, lines, actors and cues.
-`src/play/cutscene.ts` keeps their time and `Director.tsx` shows them. In development, `?nointro` starts a
+Cut scenes are data (`src/play/cutscenes/scenes.ts`): shots with a camera's way, lines, actors and cues.
+`src/play/cutscenes/cutscene.ts` keeps their time and `Director.tsx` shows them. In development, `?nointro` starts a
 new game without the first one, and `brickAndRun.scene('intro')` (or `'ending'`, or a story job's ID)
 shows one.

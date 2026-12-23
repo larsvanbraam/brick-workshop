@@ -1,7 +1,7 @@
-import { TURFS, standsOf } from '../play/gangs.ts';
-import { JOBS, LOST_BRICKS } from '../play/jobs.ts';
-import { STASH } from '../play/stash.ts';
-import { STORY } from '../play/story.ts';
+import { TURFS, standsOf } from '../play/city/gangs.ts';
+import { JOBS, LOST_BRICKS } from '../play/jobs/jobs.ts';
+import { STASH } from '../play/fights/stash.ts';
+import { STORY } from '../play/jobs/story.ts';
 
 /**
  * Where someone waits with a job, or something lies to be found: nothing is built on top of them. This

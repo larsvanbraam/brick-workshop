@@ -4,8 +4,8 @@ import { CITY_LAYER, districtOf } from '../../world/map.ts';
 import { JUNCTIONS, distancesTo, nearestJunction } from '../../world/roads.ts';
 import { brickamiStructuresIn } from '../../world/structures.ts';
 import { isUnder } from '../../world/under.ts';
-import type { Spot } from '../jobs.ts';
-import { stranger } from '../shifts.ts';
+import type { Spot } from '../jobs/jobs.ts';
+import { stranger } from './shifts.ts';
 import type { Moment, Town } from './useTown.ts';
 
 /** Who goes after a getaway car, when there is nothing else for them to do. */

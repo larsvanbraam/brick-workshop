@@ -1,6 +1,6 @@
 import { voiceFor } from '@brick-workshop/audio/voice';
 import { chime } from '@brick-workshop/game/chime.ts';
-import { GANGS, memberId } from '../gangs.ts';
+import { GANGS, memberId } from './gangs.ts';
 import type { Moment, Town } from './useTown.ts';
 
 /** The gangs’ corners: warnings, takings, and who turns on whom. */

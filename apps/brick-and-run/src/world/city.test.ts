@@ -16,7 +16,7 @@ import {
 } from './buildings.ts';
 import { SHIP, buildCrane, buildGoal, buildShip, buildTower } from './landmarks.ts';
 import { brickamiColumn } from './column.ts';
-import { VENUES } from '../play/trade.ts';
+import { VENUES } from '../play/trade/trade.ts';
 import { spot } from './coast.ts';
 import { CLEARINGS, LAKE, LAYERS, SUMMIT, SUMMIT_LAYER, SUMMIT_ROAD } from './wild.ts';
 import { ICONS } from './icons.ts';

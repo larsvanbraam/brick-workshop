@@ -1,8 +1,8 @@
 import { chime } from '@brick-workshop/game/chime.ts';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
-import type { Spot } from '../jobs.ts';
-import { nextPatrol, nextRescue } from '../shifts.ts';
-import type { Call, Shift } from '../shifts.ts';
+import type { Spot } from '../jobs/jobs.ts';
+import { nextPatrol, nextRescue } from './shifts.ts';
+import type { Call, Shift } from './shifts.ts';
 import type { Moment, Town } from './useTown.ts';
 
 /** Shifts in an ambulance or a patrol car, one call after another. */

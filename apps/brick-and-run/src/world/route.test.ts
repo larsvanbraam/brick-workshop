@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { lengthOf } from '@brick-workshop/game/map-route.ts';
-import { JOBS } from '../play/jobs.ts';
-import { RACES } from '../play/races.ts';
+import { JOBS } from '../play/jobs/jobs.ts';
+import { RACES } from '../play/city/races.ts';
 import { HOSPITALS, LANDMARKS, MAP_FILTERS, START, forecourt } from './map.ts';
 import { nearestRoad } from './roads.ts';
 import { routeTo } from './route.ts';

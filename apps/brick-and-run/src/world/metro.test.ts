@@ -13,8 +13,8 @@ import {
   studsTo,
   throughStairs,
   waitingAt,
-} from '../play/metro.ts';
-import { VENUES, offersAt } from '../play/trade.ts';
+} from '../play/metro/metro.ts';
+import { VENUES, offersAt } from '../play/trade/trade.ts';
 import { brickamiColumn } from './column.ts';
 import { METRO_STOPS, SQUARES, STAIRS } from './map.ts';
 import { metroEntrance } from './metro.ts';

@@ -4,8 +4,8 @@ import { toScene, toWorld } from '@brick-workshop/game/frame.ts';
 import { VEHICLES } from '@brick-workshop/vehicles/vehicle';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
 import { JUNCTIONS, laneSpot, nearestJunction, towards } from '../../world/roads.ts';
-import { GRID, RaceRun, clock, ordinal, paceFor, progressOf, raceAt } from '../races.ts';
-import type { Race, Runner } from '../races.ts';
+import { GRID, RaceRun, clock, ordinal, paceFor, progressOf, raceAt } from './races.ts';
+import type { Race, Runner } from './races.ts';
 import type { Moment, Town } from './useTown.ts';
 
 /**
