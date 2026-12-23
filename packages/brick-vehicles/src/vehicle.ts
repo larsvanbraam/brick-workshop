@@ -1458,7 +1458,10 @@ export function stepVehicle(world: WalkWorld, vehicle: Vehicle, input: DriveInpu
     vehicle.engine = approach(vehicle.engine, vehicle.driven ? 1 : 0, dt / 0.6);
   }
   // The world's drift carries it too: on its wheels round anything in the way, in the air freely.
-  const drift = world.drift?.(vehicle.x, vehicle.z);
+  // An aircraft is clear of the water in the air, and on the deck of a ship.
+  const sea = waterAt(world, vehicle.x, vehicle.z) ?? Infinity;
+  const aloft = isAircraft(vehicle.kind) && (!vehicle.grounded || vehicle.y > sea + 0.5);
+  const drift = world.drift?.(vehicle.x, vehicle.z, aloft);
   if (drift) {
     if (spec.handling === 'ground') drive(world, spec, vehicle, drift[0] * dt, drift[1] * dt);
     else {

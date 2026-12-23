@@ -273,6 +273,21 @@ describe('vehicles', () => {
     expect(heli.y).toBeCloseTo(0.4);
   });
 
+  it('tells the tide from a wind: an aircraft clear of the water is left alone by one', () => {
+    const sea = world();
+    sea.water = () => 0.4;
+    sea.drift = (_x, _z, aloft) => (aloft ? null : [30, 0]);
+    const heli = car('helicopter', sea);
+    // Down on the water the tide has it.
+    drive(sea, heli, {}, 0.5);
+    expect(heli.x).toBeGreaterThan(10);
+    drive(sea, heli, { rise: 1 }, 4);
+    const { x } = heli;
+    drive(sea, heli, { throttle: 1 }, 2);
+    expect(heli.x).toBeCloseTo(x);
+    expect(heli.z).toBeLessThan(-10);
+  });
+
   it('takes off in an airplane once it is fast enough, and climbs', () => {
     const floor = world();
     const plane = car('airplane', floor, 0, 60);

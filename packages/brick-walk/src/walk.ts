@@ -103,8 +103,11 @@ export class WalkWorld {
   /**
    * A push the world gives whatever moves through it at a spot (scene x and z), in studs a
    * second: a current, a wind, a tide that keeps the walker off the open sea. Null for none.
+   * `aloft` says it is an aircraft clear of the water, which a wind moves and a tide does not.
    */
-  drift: ((x: number, z: number) => readonly [x: number, z: number] | null) | null = null;
+  drift:
+    | ((x: number, z: number, aloft?: boolean) => readonly [x: number, z: number] | null)
+    | null = null;
   /**
    * What the ground is at the walker's feet (scene x, y and z), for its footsteps: a world of
    * terrain says grass, sand or shallow water. Null, or a null answer, is plastic.

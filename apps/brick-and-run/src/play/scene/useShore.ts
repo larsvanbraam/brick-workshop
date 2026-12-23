@@ -6,19 +6,21 @@ import { brickamiColumn, inland } from '../../world/map/column.ts';
 import { HUB } from '../../world/map/map.ts';
 import type { Run } from '../core/useRun.ts';
 
-/** Hands swimmers back to the beach, and boats back to the city’s own waters. */
+/** Hands swimmers back to the beach, and boats and aircraft back to the city’s own waters. */
 export function useShore(run: Run) {
   const { seed, frame, walk, probe, vehicles } = run;
   // Minifigures sink. A few studs out the sea politely hands them back, harder the further they go.
   // Not off a jetty, though, nor back by a jump from one. Boats go where they like, within reason.
   useEffect(() => {
     let dry = false;
-    walk.current = (x, z) => {
+    const edge = (x: number, z: number) => {
       const at = toWorld({ x, z }, frame);
       const push = seaCurrent(at.x, at.z);
-      return push && [push[0], -push[1]];
+      return push && ([push[0], -push[1]] as const);
     };
-    walk.drift = (x, z) => {
+    walk.current = edge;
+    walk.drift = (x, z, aloft) => {
+      if (aloft) return edge(x, z);
       const { x: wx, z: wz } = toWorld({ x, z }, frame);
       const walker = probe.current?.walker;
       if (walker?.x === x && walker.z === z && !vehicles.some(({ driven }) => driven)) {
