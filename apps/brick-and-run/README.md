@@ -100,6 +100,8 @@ The manor is for sale. The farm works the same way: `src/world/farm.ts` has its 
 Homes and shops come in a dozen kinds (`src/world/homes.ts`), mixed by district: stilt houses by the
 water, awnings and diners on the shopping mile. Hotels and factories do too (`src/world/works.ts`).
 
+`src/play/addon.tsx` puts the game together: `run/useRun.ts` holds what all of its parts share, and each part is a hook
+beside it (`usePolice`, `useWrecks`, `useFights`, `useMetro`, `useTrade` and so on) that is stepped once a frame.
 What the city gets up to besides jobs (races, jumps, shifts, gangs, happenings) comes together in
 `src/play/city.tsx`; `brickAndRun.city()` in the console shows its state.
 

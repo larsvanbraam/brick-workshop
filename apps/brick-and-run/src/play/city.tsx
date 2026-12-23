@@ -864,6 +864,7 @@ export function useCity({ host, pilots, positions, saved, earn, report, show, se
     },
   };
 }
+export type City = ReturnType<typeof useCity>;
 
 /** What the news calls the place a ramp is: the nearest there is a name for. */
 const districtName = (at: Spot) =>

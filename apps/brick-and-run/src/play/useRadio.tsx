@@ -222,3 +222,5 @@ export function useRadio({
     ) : null,
   };
 }
+export type RadioState = ReturnType<typeof useRadio>;
+export type Report = RadioState['report'];

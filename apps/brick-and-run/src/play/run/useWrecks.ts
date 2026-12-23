@@ -1,0 +1,298 @@
+import { useCallback, useEffect, useRef } from 'react';
+import { PLATE_HEIGHT } from '@brick-workshop/engine';
+import type { Brick } from '@brick-workshop/engine';
+import { jolt } from '@brick-workshop/game/feel.ts';
+import { LAYER, toScene, toWorld } from '@brick-workshop/game/frame.ts';
+import { VEHICLES, forwardOf } from '@brick-workshop/vehicles/vehicle';
+import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
+import { CITY_LAYER, HOSPITALS, forecourt, nearestSquare } from '../../world/map.ts';
+import { TOPPLES } from '../Toppled.tsx';
+import { salvage } from '../build.ts';
+import type { City } from '../city.tsx';
+import { BLAST, knockDamage } from '../damage.ts';
+import type { Place } from '../damage.ts';
+import { blastHurt, knocked, whole } from '../health.ts';
+import { calm } from '../heat.ts';
+import { boom, crunch, thwack } from '../impact.ts';
+import type { Report } from '../useRadio.tsx';
+import type { Police } from './usePolice.ts';
+import type { Run } from './useRun.ts';
+
+/** The slowest a car knocks anything over, and anyone apart, in studs a second. */
+export const RAM = 6.5;
+
+/** What can be knocked down: everything built, and nothing that grew or holds up the ground. */
+export const BREAKABLE =
+  /^(b|c|icon|lamp|palm|signal|hq|hospital|wild|metro|estate|farm|mill|built|shop|home|tower|stand|light|goal|terminal|control|hangar|airliner|crane|showroom|flag|castle|apron|airfield)[\d-]*$/;
+
+/** Things that break: cars, walls and lampposts, and the player. */
+export function useWrecks(
+  run: Run,
+  cityRef: { current: City },
+  { trouble }: Police,
+  report: Report,
+) {
+  const {
+    frame,
+    probe,
+    vehicles,
+    buildings,
+    rubble,
+    fallenOver,
+    damage,
+    fireworks,
+    blasts,
+    broken,
+    live,
+    cut,
+    events,
+    pilots,
+    earn,
+    show,
+    setJob,
+    pocket,
+    smash,
+    moveTo,
+  } = run;
+  /** Hurts a vehicle, and warns whoever is in it once it burns. */
+  const hurt = useCallback(
+    (vehicle: Vehicle, amount: number) => {
+      if (cut.current) return;
+      if (damage.hurt(vehicle.id, amount) && vehicle.driven)
+        show({
+          title: 'Get out!',
+          text: 'It is on fire, and your legs do not bend at the knee. Start now.',
+          tone: 'bad',
+        });
+    },
+    [damage, show, cut],
+  );
+
+  /** How much of something at a spot reaches the player, 1 beside them. */
+  const nearness = useCallback(
+    ({ x, z }: { x: number; z: number }) => {
+      const walker = probe.current?.walker;
+      return walker ? 1 / (1 + Math.hypot(x - walker.x, z - walker.z) / 16) : 0;
+    },
+    [probe],
+  );
+  useEffect(() => {
+    let quiet = 0;
+    events.current.onRam = (prey, by) => {
+      hurt(prey, 0.075);
+      const at = { x: (prey.x + by.x) / 2, y: prey.y, z: (prey.z + by.z) / 2 };
+      rubble.burst(at, [prey.paint ?? 71, 71, 0], { x: 0, z: 0 }, 0.5);
+      crunch(0.4 * nearness(at));
+    };
+    events.current.onBump = (vehicle, at, closing, by, fault) => {
+      // Whoever does the ramming comes off a little better.
+      hurt(vehicle, knockDamage(closing));
+      hurt(by, knockDamage(closing) * 0.7);
+      const bits = [vehicle.paint ?? 71, 71, 47, 0, 36, vehicle.paint ?? 71, 72, 15];
+      const count = Math.min(bits.length, 2 + Math.floor(closing / 3));
+      rubble.burst({ ...at, y: vehicle.y }, bits.slice(0, count), { x: 0, z: 0 }, 0.6);
+      const hard = Math.min(1, closing / 28);
+      crunch(hard * nearness(at));
+      if (by.driven || vehicle.driven) jolt(0.15 + hard * 0.65);
+      const now = performance.now();
+      if (vehicle.id.startsWith('actor')) {
+        // Cars in a job are there to be rammed: a few good ones do it, and nobody calls it in.
+        const wanted = live.current.active?.job.steps[live.current.active.progress.step];
+        // Rivals in a race can take a knock.
+        if (cityRef.current.busy()) return;
+        if (fault && !(wanted?.kind === 'guard' && vehicle.id === 'actor0')) hurt(vehicle, 0.2);
+        if (fault) cityRef.current.onHelp(vehicle.id);
+        return;
+      }
+      if (!fault || now < quiet) return;
+      quiet = now + 1200;
+      trouble(vehicle.beacon ? 'bumpSeparator' : 'bump');
+    };
+  }, [trouble, rubble, hurt, nearness, events, live, cityRef]);
+
+  // Driving into things: what is hit flies off, and whatever it held up comes down after it.
+  const comeDown = useCallback(
+    (fallen: readonly Brick[], push: { x: number; z: number }, floor: number) => {
+      const own = fallen.filter(({ id }) => id.startsWith('built'));
+      pocket(salvage(fallen.length - own.length, own.length));
+      if (own.length) {
+        buildings.lose(own.map(({ id }) => id));
+        pilots.built = [...buildings.walls()];
+      }
+      const whole = new Map<string, Brick[]>();
+      const loose: Brick[] = [];
+      for (const brick of fallen) {
+        const id = brick.id.split('-', 1)[0]!;
+        if (/^(lamp|tower|light|signal)\d/.test(id)) broken.set(id, { x: brick.x, z: brick.z });
+        if (TOPPLES.test(id)) whole.set(id, [...(whole.get(id) ?? []), brick]);
+        else loose.push(brick);
+      }
+      for (const bricks of whole.values()) fallenOver.topple(bricks, push, floor);
+      rubble.scatter(loose, frame, push, floor);
+      return loose.length;
+    },
+    [broken, fallenOver, rubble, frame, pocket, pilots, buildings],
+  );
+  useEffect(() => {
+    let quiet = 0;
+    let sore = 0;
+    const onCrash = (vehicle: Vehicle, before: number) => {
+      const pace = Math.abs(before);
+      if (pace < RAM) return;
+      const spec = VEHICLES[vehicle.kind];
+      const ahead = forwardOf(vehicle.yaw);
+      const way = Math.sign(before);
+      const reach = spec.length / 2 + 1.2;
+      const at = toWorld(
+        { x: vehicle.x + ahead.x * way * reach, z: vehicle.z + ahead.z * way * reach },
+        frame,
+      );
+      const half = spec.width / 2 + 0.4;
+      const foot = vehicle.y / PLATE_HEIGHT;
+      const fallen = smash(
+        {
+          minX: at.x - half,
+          maxX: at.x + half,
+          minZ: at.z - half,
+          maxZ: at.z + half,
+          minY: foot + 0.5,
+          maxY: foot + spec.height / PLATE_HEIGHT,
+        },
+        (structure) => BREAKABLE.test(structure),
+      );
+      if (!fallen.length) {
+        // Something that does not give: the car takes all of it, once.
+        if (pace > 9 && performance.now() > sore) {
+          hurt(vehicle, knockDamage(pace));
+          crunch(pace / 30);
+          jolt(pace / 34);
+        }
+        sore = performance.now() + 500;
+        return;
+      }
+      const push = { x: ahead.x * before * 0.8, z: ahead.z * before * 0.8 };
+      const loose = comeDown(fallen, push, vehicle.y);
+      // Bricks slow a car down; they do not stop it.
+      vehicle.speed = before * 0.62;
+      hurt(vehicle, loose ? knockDamage(pace) * 0.6 : 0.03);
+      const solid = Math.min(1, 0.2 + loose / 60);
+      crunch(solid);
+      jolt(solid * Math.min(1, pace / 26));
+      const now = performance.now();
+      if (now < quiet) return;
+      quiet = now + 2500;
+      trouble('bump');
+      if (fallen.length > 250) report('fall');
+      if (fallen.length > 250)
+        show({
+          title: 'Some disassembly required',
+          text: `${fallen.length} pieces, everywhere. Somebody will be up all night.`,
+          tone: 'bad',
+        });
+    };
+    for (const vehicle of vehicles) vehicle.onCrash = onCrash;
+    return () => {
+      for (const vehicle of vehicles) delete vehicle.onCrash;
+    };
+  }, [vehicles, frame, smash, comeDown, hurt, show, trouble, report]);
+
+  /** Hurts the player: pieces fly, and with nothing left it is off to the nearest hospital. */
+  const hurtPlayer = useCallback(
+    (amount: number, push: { x: number; z: number }) => {
+      const walker = probe.current?.walker;
+      const state = live.current;
+      if (!walker || cut.current || amount <= 0 || state.health.left <= 0) return;
+      state.health = knocked(state.health, amount);
+      const gone = state.health.left <= 0;
+      rubble.burst(
+        walker,
+        gone ? [14, 14, 14, 4, 4, 1, 1, 0] : [4, 14, 1].slice(0, 1 + Math.ceil(amount * 4)),
+        push,
+        gone ? 0.8 : 0.4,
+      );
+      thwack(gone ? 1 : 0.3 + amount * 2);
+      jolt(gone ? 1 : 0.3 + amount * 2.5);
+      if (!gone) return;
+      report('hospital');
+      const bill = Math.round(state.studs * 0.05);
+      earn(-bill);
+      setJob(null);
+      cityRef.current.stop();
+      state.heat = calm();
+      pilots.callOff();
+      const ward = nearestSquare(HOSPITALS, toWorld(walker, frame));
+      const bed = toScene(forecourt(ward), frame);
+      moveTo(bed.x, CITY_LAYER * LAYER + 0.5, bed.z);
+      state.health = whole();
+      show({
+        title: 'Out of pieces',
+        text: `Reassembly General found nearly all of you. The leg is a loan. ${bill} studs, please.`,
+        tone: 'bad',
+      });
+    },
+    [probe, rubble, earn, setJob, pilots, frame, moveTo, show, cut, report, live, cityRef],
+  );
+  /** A bang: throws, hurts, knocks over and knocks down whatever is near. */
+  const loudUntil = useRef(0);
+  const detonate = (at: Place, walker: Place | null, but?: Vehicle, innocent = false) => {
+    const listener = probe.current?.walker ?? at;
+    const away = Math.hypot(listener.x - at.x, listener.z - at.z);
+    if (walker && !vehicles.some(({ driven }) => driven)) {
+      const out = 7 / Math.max(1, away);
+      hurtPlayer(blastHurt(away), { x: (walker.x - at.x) * out, z: (walker.z - at.z) * out });
+    }
+    pilots.blast(at, BLAST);
+    damage.blast(
+      at,
+      vehicles.filter((other) => other !== but && other.settled && !other.rail),
+    );
+    fireworks.explode(at);
+    boom(away);
+    jolt(1.1 / (1 + (away / 14) ** 2));
+    cityRef.current.frighten(at, 46, 900);
+    blasts.push({
+      hazard: { ...at, radius: 11, velocityX: 0, velocityZ: 0 },
+      until: performance.now() + 150,
+    });
+    breakWall(at, 6, 14, { x: 0, z: 0 });
+    // A chain of them is one offence, and somebody else's is none.
+    if (innocent || performance.now() < loudUntil.current) return;
+    loudUntil.current = performance.now() + 2500;
+    trouble('bumpSeparator');
+  };
+  /** Knocks bricks out round a spot, `half` studs either way and `high` plates up. */
+  const breakWall = (at: Place, half: number, high: number, push: { x: number; z: number }) => {
+    const centre = toWorld(at, frame);
+    // Never the ground itself.
+    const foot = Math.max(at.y / PLATE_HEIGHT - high / 2, CITY_LAYER * 3 + 0.5);
+    const fallen = smash(
+      {
+        minX: centre.x - half,
+        maxX: centre.x + half,
+        minZ: centre.z - half,
+        maxZ: centre.z + half,
+        minY: foot,
+        maxY: foot + high,
+      },
+      (structure) => BREAKABLE.test(structure),
+    );
+    if (fallen.length) comeDown(fallen, push, CITY_LAYER * LAYER);
+    return fallen.length;
+  };
+
+  /** A vehicle goes up, and takes what it can with it. */
+  const explode = (vehicle: Vehicle, walker: Place) => {
+    const at = { x: vehicle.x, y: vehicle.y, z: vehicle.z };
+    const mine = vehicle.driven;
+    const coat = vehicle.paint ?? 71;
+    const bits = Array.from({ length: 30 }, (_, i) => [coat, coat, 71, 0, 72, 47][i % 6]!);
+    // The player first, so that the car is nobody's when it goes.
+    if (mine) hurtPlayer(1, { x: 0, z: 0 });
+    pilots.wreck(vehicle);
+    detonate(at, mine ? null : walker, vehicle, vehicle.id.startsWith('actor'));
+    rubble.burst(at, bits, { x: 0, z: 0 }, 0.9);
+  };
+
+  return { hurt, hurtPlayer, detonate, breakWall, comeDown, explode };
+}
+export type Wrecks = ReturnType<typeof useWrecks>;

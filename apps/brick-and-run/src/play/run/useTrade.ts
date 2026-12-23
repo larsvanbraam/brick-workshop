@@ -1,0 +1,211 @@
+import { useCallback, useEffect, useRef } from 'react';
+import { chime } from '@brick-workshop/game/chime.ts';
+import { LAYER, toScene } from '@brick-workshop/game/frame.ts';
+import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
+import { CITY_LAYER, PAINT_SHOPS } from '../../world/map.ts';
+import { BLUEPRINTS } from '../build.ts';
+import { whole } from '../health.ts';
+import { calm, heatLevel } from '../heat.ts';
+import { VENUES, fitsGarage, offersAt, trade, venueAt, venueById } from '../trade.ts';
+import type { GaragedCar, Venue } from '../trade.ts';
+import { cycle, pickUp, ready, weaponById } from '../weapons.ts';
+import type { Building } from './useBuilding.ts';
+import type { Hands } from './useHands.ts';
+import type { Metro } from './useMetro.ts';
+import type { Run, Now } from './useRun.ts';
+
+const RESPRAY = 100;
+
+const SPRAYABLE: ReadonlySet<VehicleKind> = new Set(['car', 'racecar', 'supercar']);
+
+const PAINTS = [1, 2, 4, 5, 15, 27, 29, 226, 272, 320, 323, 378];
+
+/** Where studs go: counters and tills, houses with a drive, and paint shops. */
+export function useTrade(run: Run, { carry }: Hands, { drawUp }: Building, { travel }: Metro) {
+  const { host, frame, vehicles, setOwned, damage, live, pilots, earn, show, turnTo } = run;
+  const purse = () => {
+    const { studs: money, carried: now, owned: mine, tills } = live.current;
+    return { studs: money, carried: now, owned: mine, tills };
+  };
+  /** Takes up the offer picked at the counter. */
+  const accept = () => {
+    const state = live.current;
+    const venue = state.counter && venueById(state.counter.id);
+    const offer = venue && offersAt(venue, purse())[state.counter!.index];
+    if (!venue || !offer) return;
+    if (offer.no) {
+      chime('place');
+      return;
+    }
+    if (venue.kind === 'shop') {
+      const bought = weaponById(offer.id)!;
+      const next = pickUp(state.carried, bought);
+      if (!next) return;
+      earn(-offer.price);
+      carry(next, bought.id);
+      chime('pick');
+      return;
+    }
+    if (venue.kind === 'metro') {
+      if (offer.id === 'up' || offer.id === 'down')
+        return travel(venue.stop!, offer.id === 'up' ? 'street' : 'platform');
+      if (heatLevel(state.heat))
+        return show({
+          title: 'Not now',
+          text: 'The Separators are holding the doors.',
+          tone: 'bad',
+        });
+      earn(-offer.price);
+      chime('start');
+      return travel(Number(offer.id.slice(4)), 'street');
+    }
+    if (offer.id === 'buy') {
+      earn(-offer.price);
+      state.owned = new Set(state.owned).add(venue.id);
+      setOwned(state.owned);
+      turnTo({ id: venue.id, index: 0 });
+      chime('done');
+      show({
+        title: `${venue.name} is yours`,
+        text:
+          venue.kind === 'house'
+            ? 'Mind the floor. Leave a car on the drive and it will be there tomorrow.'
+            : 'The till fills while you are out. Come and empty it now and then.',
+        tone: 'good',
+      });
+    } else if (offer.id === 'collect') {
+      const taken = Math.floor(state.tills.get(venue.id) ?? 0);
+      state.tills = new Map(state.tills).set(venue.id, 0);
+      earn(taken);
+      chime('all');
+      show({ title: `${taken} studs`, text: 'Honest money, more or less.', tone: 'good' });
+    } else {
+      if (heatLevel(state.heat)) {
+        show({ title: 'Not now', text: 'Nobody sleeps through that siren.', tone: 'bad' });
+        return;
+      }
+      host.clock.set(offer.id === 'morning' ? 0.3 : 0.77);
+      state.health = whole();
+      chime('start');
+      show({
+        title: 'Slept like a brick',
+        text: 'All your pieces are where you left them.',
+        tone: 'good',
+      });
+    }
+  };
+  // A save game keeps where each vehicle stands, but not what is in a garage: that is told here.
+  useEffect(() => {
+    for (const [house, { kind, paint }] of Object.entries(live.current.garages)) {
+      const mine = vehicles.find(({ id }) => id === house.replace('house', 'kept'));
+      if (!mine) continue;
+      mine.kind = kind;
+      if (paint === undefined) delete mine.paint;
+      else mine.paint = paint;
+    }
+  }, [vehicles, live]);
+  /** Puts a house's car on its drive. */
+  const garage = useCallback(
+    (house: Venue, car: GaragedCar) => {
+      const mine = vehicles.find(({ id }) => id === house.id.replace('house', 'kept'));
+      if (!mine || !house.garage) return;
+      mine.kind = car.kind;
+      if (car.paint === undefined) delete mine.paint;
+      else mine.paint = car.paint;
+      pilots.park(mine, house.garage);
+      damage.mend(mine.id);
+    },
+    [vehicles, pilots, damage],
+  );
+  /** Another offer, blueprint or weapon, whichever is being picked from. */
+  const choose = (pick: { by: number } | { at: number }) => {
+    const drawn = live.current.drawing;
+    if (drawn !== null && !live.current.counter) {
+      const { length } = BLUEPRINTS;
+      const next = 'by' in pick ? (drawn + pick.by + length) % length : pick.at;
+      if (next < length) drawUp(next);
+      return;
+    }
+    const at = live.current.counter;
+    const venue = at && venueById(at.id);
+    if (venue) {
+      const { length } = offersAt(venue, purse());
+      const index = 'by' in pick ? (at.index + pick.by + length) % length : pick.at;
+      if (index < length) turnTo({ id: venue.id, index });
+      return;
+    }
+    const { carried: now, held: id } = live.current;
+    const next = 'by' in pick ? cycle(now, id, pick.by) : ready(now)[pick.at]?.id;
+    if (next && next !== id) carry(now, next);
+  };
+  /** Tills fill, and the marker stood in opens its counter. */
+  const step = (now: Now) => {
+    const { at, vehicle, speed, delta } = now;
+    const state = live.current;
+    state.tills = trade(state.tills, state.owned, delta);
+    const venue = vehicle ? null : venueAt(at.x, at.z);
+    if (venue?.id !== state.counter?.id) turnTo(venue && { id: venue.id, index: 0 });
+    for (const house of VENUES) {
+      const { garage: drive } = house;
+      if (!drive || !state.owned.has(house.id)) continue;
+      const mine = vehicles.find(({ id }) => id === house.id.replace('house', 'kept'))!;
+      const car = state.garages[house.id];
+      // Off the map still, on loading or after every vehicle was sent back to its spot.
+      if (car && !mine.driven && mine.x < -400) garage(house, car);
+      if (!vehicle || Math.abs(speed) > 1.5 || Math.hypot(drive.x - at.x, drive.z - at.z) > 5)
+        continue;
+      if (vehicle === mine) {
+        if (damage.level(mine.id)) damage.mend(mine.id);
+        continue;
+      }
+      if (!fitsGarage(vehicle.kind) || heatLevel(state.heat)) continue;
+      const { kind, paint } = vehicle;
+      state.garages = {
+        ...state.garages,
+        [house.id]: { kind, ...(paint === undefined ? {} : { paint }) },
+      };
+      const door = toScene(house, frame);
+      host.moveTo(door.x, CITY_LAYER * LAYER + 0.5, door.z);
+      pilots.wreck(vehicle);
+      garage(house, state.garages[house.id]!);
+      chime('all');
+      show({
+        title: 'Yours now',
+        text: 'Finders, keepers. It will be here when you come back.',
+        tone: 'good',
+      });
+      break;
+    }
+  };
+  const resprayed = useRef<string | null>(null);
+  /** Paint shops: roll in, stop, come out another colour. `near` is how far off the Separators are. */
+  const spray = (now: Now, near: number) => {
+    const { at, vehicle, speed } = now;
+    const state = live.current;
+    if (vehicle && Math.abs(speed) < 2 && SPRAYABLE.has(vehicle.kind))
+      for (const [i, { square }] of PAINT_SHOPS.entries()) {
+        const cost = state.owned.has(`paint${i}`) ? 0 : RESPRAY;
+        const inside = at.x > square.x0 && at.x < square.x1 && at.z > square.z0 && at.z < square.z1;
+        if (!inside || resprayed.current === vehicle.id) continue;
+        if (!heatLevel(state.heat) && damage.level(vehicle.id) < 0.1) continue;
+        if (near < 22 || state.studs < cost) continue;
+        resprayed.current = vehicle.id;
+        const others = PAINTS.filter((paint) => paint !== vehicle.paint);
+        vehicle.paint = others[Math.floor(Math.random() * others.length)]!;
+        earn(-cost);
+        damage.mend(vehicle.id);
+        state.heat = calm();
+        pilots.callOff();
+        chime('all');
+        show({
+          title: "Spray It Don't Say It",
+          text: `New colour, dents clicked out. ${cost ? `${cost} studs` : 'On the house'}, no questions.`,
+          tone: 'good',
+        });
+      }
+    if (Math.abs(speed) > 5) resprayed.current = null;
+  };
+
+  return { accept, choose, step, spray };
+}
+export type Trade = ReturnType<typeof useTrade>;
