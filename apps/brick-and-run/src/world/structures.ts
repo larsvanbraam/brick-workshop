@@ -105,6 +105,7 @@ import type { District, Square } from './map.ts';
 import { JOBS, LOST_BRICKS } from '../play/jobs.ts';
 import { STORY } from '../play/story.ts';
 import { STASH } from '../play/stash.ts';
+import { TURFS, standsOf } from '../play/gangs.ts';
 import { CLEARINGS } from './wild.ts';
 import {
   fountain,
@@ -145,6 +146,7 @@ import {
   tractorShed,
 } from './farmyard.ts';
 import { metroEntrance, metroStructures, railBridge } from './metro.ts';
+import { RAMPS, RAMP_SIZE, footprintOf, quartersOf, stuntRamp } from './ramps.ts';
 import { nearestRoad } from './roads.ts';
 import { POSTS } from './signals.ts';
 
@@ -239,6 +241,7 @@ const KEPT_CLEAR = [...JOBS, ...STORY]
   .concat(
     LOST_BRICKS,
     STASH,
+    TURFS.flatMap(standsOf),
     STORY.flatMap(({ steps }) => steps.filter(({ kind }) => kind === 'hold')),
   );
 
@@ -1355,6 +1358,13 @@ export function brickamiStructures(seed: number): readonly Structure[] {
   lamps(seed, lots);
   palms(seed, lots);
   bridgeTowers(lots);
+  // Where nothing else came to stand.
+  for (const ramp of RAMPS)
+    lots.add(
+      landmark(ramp.id, footprintOf(ramp), RAMP_SIZE, 14, stuntRamp, {
+        quarters: quartersOf(ramp),
+      }),
+    );
   const reserved = new Set(bridge.map(({ id }) => id));
   const built = lots.all.filter(({ id }) => !reserved.has(id));
   const structures = built.map((lot): Structure => {

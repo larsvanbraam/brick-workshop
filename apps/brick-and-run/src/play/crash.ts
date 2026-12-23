@@ -14,6 +14,7 @@ const MASS: Partial<Record<VehicleKind, number>> = {
   motorcycle: 0.35,
   helicopter: 1.5,
   tractor: 3,
+  ambulance: 1.8,
   airliner: 5,
   speedboat: 1.3,
   jetski: 0.4,

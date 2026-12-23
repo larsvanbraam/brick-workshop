@@ -1,5 +1,6 @@
 import { metroCars } from './metro-model';
 import { airlinerPlacements } from './airliner-model';
+import { ambulancePlacements } from './ambulance-model';
 import { jetskiPlacements, speedboatPlacements } from './boat-model';
 import { supercarPlacements } from './supercar-model';
 import { steamTrainCars } from './train-model';
@@ -310,6 +311,20 @@ const supercarModel = (): VehicleModel =>
     rider: { seat: [0, -78, 16], lean: 0, legs: -Math.PI / 2, arms: -1.1 },
   });
 
+/** The ambulance, on the same wheels. Its driver sits upright behind the big window. */
+let ambulance: VehicleModel | null = null;
+const ambulanceModel = (): VehicleModel =>
+  (ambulance ??= {
+    kind: 'ambulance',
+    body: [
+      ...ambulancePlacements(),
+      piece('4079', DARK_GREY, [0, -28, 14]),
+      piece('3829c01', BLACK, [0, -28, -26]),
+    ],
+    moving: supercarModel().moving,
+    rider: { seat: [0, -78, 16], lean: 0, legs: -Math.PI / 2, arms: -1.1 },
+  });
+
 /** The racing motorcycle's frame and fairing as LEGO sells it (18895c01), stood on its tyres. */
 const MOTORCYCLE_WHEEL = [
   piece('50862', DARK_GREY, [0, 0, 0], ACROSS),
@@ -553,6 +568,9 @@ export const MODELS: Readonly<Record<VehicleKind, VehicleModel>> = Object.freeze
   tractor: TRACTOR,
   get supercar() {
     return supercarModel();
+  },
+  get ambulance() {
+    return ambulanceModel();
   },
   helicopter: HELICOPTER,
   airplane: AIRPLANE,

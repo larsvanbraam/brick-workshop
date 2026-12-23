@@ -906,6 +906,8 @@ function People({
       positions={people?.positions}
       hazards={people?.hazards}
       onKnocked={people?.onKnocked}
+      scares={people?.scares}
+      onScared={people?.onScared}
       onHurt={people?.onHurt}
       onPunch={people?.onPunch}
     />

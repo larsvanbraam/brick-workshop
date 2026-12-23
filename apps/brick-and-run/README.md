@@ -68,7 +68,18 @@ by `Apron.tsx`). What stands about there is in `src/world/hangar.ts`, and one mo
 - **The Separators** come by car at first. From the second stud of heat they get out and run, from the
   third they block the road ahead, and at the fourth their helicopter finds you anywhere without a roof.
 - **Jobs** come from six people marked on the map (`N`). Talk to them with `T`.
-- **Yellow cabs** come with passengers: get in one and the fares start.
+- **Yellow cabs** come with passengers: get in one and the fares start. Stop beside whoever is waiting; the more
+  fares in a row, the better they tip.
+- **Shifts.** An ambulance stands outside each hospital: get in, and there are patients to fetch. In a patrol car,
+  once nobody is after you, Dispatch takes you for one of theirs (`src/play/shifts.ts`).
+- **Races** start where a car stops in a white marker: five over the roads against three others, one by boat and
+  one through rings in the air against the clock (`src/play/races.ts`).
+- **Stunt ramps**, twelve of them, 📐 on the map until they are jumped (`src/world/ramps.ts` for where they are,
+  `src/play/stunts.ts` for what counts). Nothing grows on the way up to one.
+- **Gangs.** The Knock-Offs and the Tile Set have three corners each. Hang about and they mind; take all four of them
+  apart and the corner is yours, with a cut of its takings (`src/play/gangs.ts`).
+- **Things happen.** People run from shots, bangs and cars on the pavement. Now and then there is a pickpocket to
+  catch, or a getaway car with a Separator behind it.
 - **Twenty lost bricks** lie about, to be found on foot, by foot.
 
 The north of the mainland is wild: Mount Brickmore, 60 bricks tall, with a road up to the lookout on its
@@ -82,6 +93,9 @@ The manor is for sale. The farm works the same way: `src/world/farm.ts` has its 
 
 Homes and shops come in a dozen kinds (`src/world/homes.ts`), mixed by district: stilt houses by the
 water, awnings and diners on the shopping mile. Hotels and factories do too (`src/world/works.ts`).
+
+What the city gets up to besides jobs (races, jumps, shifts, gangs, happenings) comes together in
+`src/play/city.tsx`; `brickAndRun.city()` in the console shows its state.
 
 `src/world` holds the map, ground, buildings and road network; `src/play` the jobs, heat and the
 pilots that drive traffic and patrol cars, wired in as an add-on.

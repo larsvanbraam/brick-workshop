@@ -50,6 +50,8 @@ export interface Wanderer {
   talking: number;
   /** Seconds left running from the player whatever its temper: it did not like being touched. */
   startled: number;
+  /** What it runs from while startled, if that is not the player: a bang, a fight, a car. */
+  scare: { x: number; z: number } | null;
   /** Seconds left of being out for the player, who had it coming. */
   angry: number;
   /** Seconds since its last punch began, and whether one lands this step. */
@@ -115,6 +117,7 @@ export function createWanderer(
     greeting: 0,
     talking: 0,
     startled: 0,
+    scare: null,
     angry: 0,
     punch: Infinity,
     landed: false,
@@ -146,6 +149,15 @@ function chooseHeading(npc: Wanderer, rules: WanderRules) {
   return npc.next() * Math.PI * 2;
 }
 
+/** Has somebody run from a spot for a while, unless they are out for a fight. Says whether it is news to them. */
+export function frighten(npc: Wanderer, from: { x: number; z: number }, seconds: number) {
+  if (npc.angry > 0) return false;
+  const fresh = npc.startled <= 0;
+  npc.startled = Math.max(npc.startled, seconds);
+  npc.scare = { x: from.x, z: from.z };
+  return fresh;
+}
+
 /**
  * Advances the wanderer by `delta` seconds: decides where to go and moves it there through the
  * world. `player` is where the player's minifigure stands, if anywhere; it keeps out of their way
@@ -167,12 +179,14 @@ export function stepWanderer(
   const gap = player ? Math.hypot(player.x - walker.x, player.z - walker.z) : Infinity;
   if (gap > GIVES_UP) npc.angry = 0;
   const fighting = npc.angry > 0 && player !== null;
-  // Nobody chats in the middle of a fight.
-  if (fighting) npc.talking = 0;
+  // Nobody chats in the middle of a fight, or running from one.
+  if (fighting || (npc.startled > 0 && npc.scare)) npc.talking = 0;
   const talking = npc.talking > 0 && player !== null;
   npc.talking = Math.max(0, npc.talking - delta);
-  const startled = npc.startled > 0 && player !== null;
+  const scare = npc.startled > 0 ? (npc.scare ?? player) : null;
+  const startled = scare !== null;
   npc.startled = Math.max(0, npc.startled - delta);
+  if (!npc.startled) npc.scare = null;
   // What the player's coming near sets off, if its temper reacts at all.
   const reaction = npc.temper === 'friendly' ? 'greet' : npc.temper === 'shy' ? 'flee' : null;
   if (fighting) {
@@ -233,8 +247,8 @@ export function stepWanderer(
     npc.heading = yawToward(walker, player!);
     npc.greeting += delta;
   } else if (npc.mode === 'flee') {
-    // Straight away from the player, swerving round what it may not cross.
-    const away = yawToward(player!, walker);
+    // Straight away from what scares it, swerving round what it may not cross.
+    const away = yawToward(scare ?? player!, walker);
     if (Math.abs(turn(npc.heading, away)) > 1.2) npc.heading = away;
     const target = ahead(walker, npc.heading, LOOK_AHEAD);
     if (!rules.canWalk(walker, target)) npc.heading += (npc.next() < 0.5 ? -1 : 1) * 0.9;

@@ -12,7 +12,7 @@ import { MINIFIG } from '@brick-workshop/walk/walk';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import { assembleAnimal, poseAnimal } from './animal';
 import type { AnimalPart, AnimalRig, Gait } from './animal';
-import { PUNCH_LANDS, WAVE_TIME, createWanderer, stepWanderer } from './wander';
+import { PUNCH_LANDS, WAVE_TIME, createWanderer, frighten, stepWanderer } from './wander';
 import type { Temper, WanderRules, Wanderer } from './wander';
 import { TALK_LEAVE, TALK_RANGE } from './talk';
 import { callFrom } from '@brick-workshop/audio/calls';
@@ -42,6 +42,10 @@ export interface WandererSpec {
   temper?: Temper;
   /** Goes for the player on sight, whatever its temper. */
   hostile?: boolean;
+  /** Stays where they are whatever goes off near them: they have business there. */
+  steady?: boolean;
+  /** Keeps this far away from the player, in studs, by running. */
+  bolts?: number;
   /** Strolling pace, a fraction of the walker's walking speed. */
   pace?: number;
   /** Rules of their own (a pen for farm animals) in place of the shared ones. */
@@ -69,6 +73,16 @@ export interface Hazard {
   harm?: number;
 }
 
+/** Something to run from, in scene units: a shot, a bang, a car up on the pavement. */
+export interface Scare {
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+}
+
+/** Seconds a fright lasts. */
+const FRIGHT = 4.5;
 /** Seconds someone knocked to pieces needs to put themselves back together. */
 const REBUILD = 3.5;
 /** Seconds somebody stays angry for after a blow. */
@@ -87,6 +101,8 @@ interface Person {
   home: number;
   talks: boolean;
   hostile: boolean;
+  steady: boolean;
+  bolts: number;
   pet: boolean;
   call?: AnimalCall;
   /** Its outlines, drawn only from near by. */
@@ -127,6 +143,8 @@ export function Wanderers({
   talk,
   positions,
   hazards,
+  scares,
+  onScared,
   onKnocked,
   onHurt,
   onPunch,
@@ -142,6 +160,10 @@ export function Wanderers({
   positions?: Map<string, { x: number; y: number; z: number }>;
   /** What knocks people to pieces, asked each frame. They put themselves back together. */
   hazards?: () => readonly Hazard[];
+  /** What people run from, asked each frame. */
+  scares?: () => readonly Scare[];
+  /** Somebody takes fright who was not frightened already. */
+  onScared?: (id: string, at: { x: number; y: number; z: number }) => void;
   onKnocked?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
   /** Somebody takes a blow and stays on their feet. */
   onHurt?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
@@ -184,7 +206,12 @@ export function Wanderers({
         chorus.forget(id);
       }
     for (const spec of specs) {
-      if (people.has(spec.id)) continue;
+      const about = people.get(spec.id);
+      if (about) {
+        // They may have changed their mind about the player.
+        about.hostile = spec.hostile ?? false;
+        continue;
+      }
       const from = spec.y ?? 0;
       const y = world.standingHeight(spec.x, spec.z, from);
       // Home is inside something built (a house on that ground): they would stand on its roof.
@@ -210,6 +237,8 @@ export function Wanderers({
         home: y,
         talks: spec.talks ?? (look.kind === 'minifig' || spec.pet !== undefined),
         hostile: spec.hostile ?? false,
+        steady: spec.steady ?? false,
+        bolts: spec.bolts ?? 0,
         pet: spec.pet !== undefined,
         call: spec.call,
         edges: new EdgeLod([rig.rig.root]),
@@ -236,6 +265,7 @@ export function Wanderers({
     let nearest = TALK_RANGE;
     let speaking = false;
     const dangers = hazards?.() ?? [];
+    const frights = scares?.() ?? [];
     for (const [id, person] of people) {
       const { npc } = person;
       const { walker } = npc;
@@ -274,6 +304,15 @@ export function Wanderers({
         continue;
       }
       if (person.hostile && at && distance < ON_SIGHT) npc.angry = GRUDGE;
+      if (person.rig.kind === 'minifig' && !person.hostile && !person.steady)
+        for (const fright of frights)
+          if (
+            Math.hypot(fright.x - walker.x, fright.z - walker.z) < fright.radius &&
+            Math.abs(fright.y - walker.y) < 12 &&
+            frighten(npc, fright, FRIGHT)
+          )
+            onScared?.(id, { x: walker.x, y: walker.y, z: walker.z });
+      if (at && distance < person.bolts) frighten(npc, at, 0.6);
       // Left alone, they pull themselves together again.
       if (npc.angry <= 0) person.left = Math.min(1, person.left + delta * 0.1);
       const speaker = talk?.speaker === id;
@@ -318,6 +357,13 @@ export function Wanderers({
           waving: npc.mode === 'greet' && npc.greeting < WAVE_TIME,
           look: npc.look,
         });
+        // Arms in the air, which is as far as they go.
+        if (npc.mode === 'flee') {
+          const { rig } = person.rig;
+          const wave = Math.sin(clock.elapsedTime * 14) * 0.25;
+          rig.rightArm?.rotation.set((2.7 + wave) * rig.forward, 0, 0);
+          rig.leftArm?.rotation.set((2.7 - wave) * rig.forward, 0, 0);
+        }
         // Fists up, and the right one out when it swings.
         if (npc.mode === 'fight') {
           const { rig } = person.rig;

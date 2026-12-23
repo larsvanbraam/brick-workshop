@@ -18,6 +18,7 @@ export type VehicleKind =
   | 'racecar'
   | 'tractor'
   | 'supercar'
+  | 'ambulance'
   | 'helicopter'
   | 'airplane'
   | 'airliner'
@@ -202,6 +203,28 @@ export const VEHICLES: Readonly<Record<VehicleKind, VehicleSpec>> = Object.freez
     turnSpeed: 5,
     lean: 0.02,
     follow: 18,
+  },
+  // Tall and heavy, and quicker than it looks.
+  ambulance: {
+    kind: 'ambulance',
+    name: 'ambulance',
+    handling: 'ground',
+    length: 15,
+    width: 6.4,
+    height: 9.6,
+    deck: 9,
+    wheelbase: 8,
+    track: 5.2,
+    step: CLIMB,
+    maxSpeed: 17,
+    reverseSpeed: 5,
+    acceleration: 9,
+    braking: 22,
+    drag: 5,
+    turnRate: 1.9,
+    turnSpeed: 4,
+    lean: 0.07,
+    follow: 21,
   },
   helicopter: {
     kind: 'helicopter',
@@ -923,6 +946,8 @@ function stepGround(
   input: DriveInput,
   dt: number,
 ) {
+  // Coming down with its nose up is not taking off.
+  const flying = !vehicle.grounded;
   vehicle.speed = accelerate(spec, vehicle, input, dt);
   vehicle.steer = ease(vehicle.steer, input.steer, 8, dt);
   const yaw = vehicle.yaw + turning(spec, vehicle) * (vehicle.grounded ? 1 : 0.4) * dt;
@@ -947,9 +972,14 @@ function stepGround(
   fall(world, spec, vehicle, dt);
   const tilt = vehicle.grounded
     ? groundTilt(world, spec, vehicle)
-    : { pitch: vehicle.pitch, roll: 0 };
+    : // In the air the nose follows where it is going, up and then down.
+      {
+        pitch: clamp(Math.atan2(vehicle.velocityY, Math.abs(vehicle.speed) + 8), -0.4, 0.5),
+        roll: 0,
+      };
   // Over the end of a ramp the ground under its nose falls away while it still points up: off it goes.
   if (
+    !flying &&
     vehicle.grounded &&
     vehicle.speed > RAMP.speed &&
     vehicle.pitch > RAMP.pitch &&
@@ -960,7 +990,7 @@ function stepGround(
     vehicle.y += PROBE * 2;
     return hit;
   }
-  vehicle.pitch = ease(vehicle.pitch, tilt.pitch, 10, dt);
+  vehicle.pitch = ease(vehicle.pitch, tilt.pitch, vehicle.grounded ? 10 : 4, dt);
   // Single-track vehicles lean into the turn; four wheels roll with the ground.
   const lean = spec.track
     ? tilt.roll
@@ -1419,6 +1449,7 @@ const WHEEL_RADIUS: Readonly<Record<VehicleKind, number>> = {
   // Its big rear wheels: the front ones are geared to these (see `Moving.gear`).
   tractor: 2.7,
   supercar: 1.5,
+  ambulance: 1.5,
   helicopter: 1,
   airplane: 0.9,
   airliner: 1.2,

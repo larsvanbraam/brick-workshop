@@ -20,6 +20,7 @@ import {
 import type { Square } from './map.ts';
 import { castleGround } from './castle.ts';
 import { AIRFIELD, ROUNDS, STANDS, offAirfield } from './airside.ts';
+import { onRun } from './ramps.ts';
 import { wildGround } from './wild.ts';
 import { nearestRoad } from './roads.ts';
 import { estateGround } from './estate.ts';
@@ -232,6 +233,9 @@ export function brickamiColumn(seed: number, x: number, z: number): Column {
     height = CITY_LAYER;
     ({ biome, paint } = tarmac);
   }
+
+  // Nothing grows where cars take off and land.
+  if ((biome === 'meadow' || biome === 'forest') && onRun(x, z)) biome = 'field';
 
   let made: ReturnType<typeof farmGround> = null;
   if (district === 'estate' && coast > beach) made = estateGround(x, z);

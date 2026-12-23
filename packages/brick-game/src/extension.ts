@@ -3,7 +3,7 @@ import type { PerspectiveCamera } from 'three';
 import type { Brick } from '@brick-workshop/engine';
 import type { VoiceTraits } from '@brick-workshop/audio/voice';
 import type { Vehicle } from '@brick-workshop/vehicles/vehicle';
-import type { Hazard, WandererSpec } from '@brick-workshop/npc/wanderers';
+import type { Hazard, Scare, WandererSpec } from '@brick-workshop/npc/wanderers';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { WalkWorld } from '@brick-workshop/walk/walk';
 import type { WalkProbe } from '@brick-workshop/walk/walk-view';
@@ -110,6 +110,9 @@ export interface Addon {
     specs: (context: PeopleContext) => WandererSpec[];
     /** What knocks people to pieces this frame, and what then happens (see `Wanderers`). */
     hazards?: () => readonly Hazard[];
+    /** What people run from this frame, and who has just taken fright. */
+    scares?: () => readonly Scare[];
+    onScared?: (id: string, at: { x: number; y: number; z: number }) => void;
     onKnocked?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
     onHurt?: (id: string, at: { x: number; y: number; z: number }, by: Hazard) => void;
     onPunch?: (id: string, at: { x: number; y: number; z: number }) => void;

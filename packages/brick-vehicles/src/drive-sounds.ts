@@ -507,6 +507,7 @@ const TONES: Record<VehicleKind, { idle: number; top: number; bright: number; vo
   motorcycle: { idle: 70, top: 230, bright: 1400, volume: 0.2 },
   racecar: { idle: 90, top: 320, bright: 1800, volume: 0.2 },
   supercar: { idle: 74, top: 350, bright: 2100, volume: 0.21 },
+  ambulance: { idle: 40, top: 105, bright: 600, volume: 0.23 },
   helicopter: { idle: 30, top: 55, bright: 400, volume: 0.15 },
   tractor: { idle: 30, top: 62, bright: 420, volume: 0.24 },
   airplane: { idle: 60, top: 130, bright: 900, volume: 0.2 },

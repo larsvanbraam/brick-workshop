@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { WalkWorld } from '@brick-workshop/walk/walk';
 import type { Brick } from '@brick-workshop/engine';
-import { FLEE_RANGE, GREET_RANGE, createWanderer, stepWanderer, yawToward } from './wander';
+import {
+  FLEE_RANGE,
+  GREET_RANGE,
+  createWanderer,
+  frighten,
+  stepWanderer,
+  yawToward,
+} from './wander';
 import type { WanderRules } from './wander';
 
 const SIZE = 64;
@@ -177,5 +184,23 @@ describe('wanderers', () => {
     for (let t = 0; t < 1; t += 1 / 30)
       stepWanderer(world, calm, { leash: 30, canWalk: () => true }, player, 1 / 30);
     expect(calm.mode).not.toBe('flee');
+  });
+
+  it('runs from a bang, not from the player, and forgets about it', () => {
+    const world = new WalkWorld([], SIZE, Infinity);
+    const rules = { leash: 30, canWalk: () => true };
+    const npc = createWanderer({ x: 0, y: 0, z: 0, velocityY: 0, grounded: true }, seeded(3));
+    // The player stands on the side it runs to.
+    const player = { x: 9, y: 0, z: 0 };
+    expect(frighten(npc, { x: -4, z: 0 }, 1)).toBe(true);
+    expect(frighten(npc, { x: -4, z: 0 }, 1)).toBe(false);
+    for (let t = 0; t < 0.9; t += 1 / 30) stepWanderer(world, npc, rules, player, 1 / 30);
+    expect(npc.mode).toBe('flee');
+    expect(npc.walker.x).toBeGreaterThan(2);
+    for (let t = 0; t < 0.5; t += 1 / 30) stepWanderer(world, npc, rules, player, 1 / 30);
+    expect(npc.scare).toBeNull();
+    expect(npc.mode).not.toBe('flee');
+    npc.angry = 5;
+    expect(frighten(npc, { x: -4, z: 0 }, 1)).toBe(false);
   });
 });

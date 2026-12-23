@@ -544,6 +544,14 @@ const PARKED: readonly VehicleSpawn[] = [
   { id: 'airplane2', kind: 'airplane', x: 1778, z: 125, heading: 'west' },
   { id: 'airplane', kind: 'airplane', ...spot(1090, 1670), heading: 'west' },
   ...FANCY_CARS,
+  // One outside each hospital, with its nose to the street.
+  ...HOSPITALS.map((yard, i): VehicleSpawn => ({
+    id: `ambulance${i}`,
+    kind: 'ambulance',
+    x: yard.x1 - 5,
+    z: yard.z1 - 7,
+    heading: 'south',
+  })),
   ...BOATS,
 ];
 

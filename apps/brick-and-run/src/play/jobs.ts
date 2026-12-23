@@ -49,6 +49,12 @@ export interface Step extends Spot {
   hold?: number;
   /** Where its guards stand. */
   guards?: readonly Spot[];
+  /** Only counts at a standstill: somebody has to get in. */
+  halt?: boolean;
+  /** Who gets in there, and where they wait. */
+  rider?: Spot & { outfit: MinifigOutfit };
+  /** What they say once they are in. */
+  says?: string;
   /** What somebody says as it starts, by phone: who, and what. */
   call?: readonly [who: string, line: string];
 }
@@ -301,6 +307,7 @@ export function howTo(step: Step, at: { driving: boolean; heat: number }): strin
     default:
       if (step.by === 'wheels' && !at.driving) return 'Any car will do. Stand by one to get in';
       if (step.by === 'foot' && at.driving) return 'Get out of the car first';
+      if (step.halt) return 'Stop right beside them';
       return 'Follow the sign, or the arrow round the map';
   }
 }
@@ -310,6 +317,8 @@ export type Outcome = 'going' | 'step' | 'done' | 'late' | 'seen' | 'lost' | 'wr
 export interface Whereabouts extends Spot {
   driving: boolean;
   heat: number;
+  /** Studs a second. */
+  speed?: number;
   /** The car the step is about, once there is one. */
   lead?: Lead | null;
   /** How many of the step's guards are in pieces. */
@@ -350,7 +359,8 @@ function carryOn(step: Step, meter: number, at: Whereabouts, delta: number): [Ou
       const there =
         near &&
         (step.by === undefined || (step.by === 'wheels') === at.driving) &&
-        !(step.clean && at.heat > 0);
+        !(step.clean && at.heat > 0) &&
+        !(step.halt && Math.abs(at.speed ?? 0) > 3);
       return [there ? 'step' : 'going', 0];
     }
   }
@@ -403,28 +413,54 @@ export interface Fare {
 export const isCab = (vehicle: { paint?: number; kind: string; id: string } | null) =>
   vehicle?.kind === 'car' && vehicle.paint === CAB_PAINT && vehicle.id.startsWith('traffic');
 
-/** The next cab fare: someone a few blocks from here, going somewhere further. */
-export function nextFare(here: Spot, dice: () => number): Fare {
-  const kerbside = (near: number, far: number, from: Spot): Spot => {
-    // Nobody hails a cab up a mountain.
-    const options = JUNCTIONS.filter(({ x, z }) => districtOf(x, z) !== 'wild')
-      .flatMap(({ id, next }) =>
-        next
-          .filter((to) => roadLength(id, to) > 40)
-          .map((to) => laneSpot(id, to, roadLength(id, to) / 2)),
-      )
-      .filter(({ x, z }) => {
-        const away = Math.hypot(x - from.x, z - from.z);
-        return away > near && away < far;
-      });
-    return options[Math.floor(dice() * options.length)] ?? START;
+/** Somewhere at the kerb of a road between two distances from a spot, and where to wait on its pavement. */
+export function kerbside(
+  near: number,
+  far: number,
+  from: Spot,
+  dice: () => number,
+): Spot & { stand: Spot } {
+  // Nobody hails a cab up a mountain.
+  const options = JUNCTIONS.filter(({ x, z }) => districtOf(x, z) !== 'wild')
+    .flatMap(({ id, next }) =>
+      next
+        .filter((to) => roadLength(id, to) > 40)
+        .map((to) => laneSpot(id, to, roadLength(id, to) / 2)),
+    )
+    .filter(({ x, z }) => {
+      const away = Math.hypot(x - from.x, z - from.z);
+      return away > near && away < far;
+    });
+  const { x, z, dx, dz } = options[Math.floor(dice() * options.length)] ?? {
+    ...START,
+    dx: 0,
+    dz: 1,
   };
-  const pickup = kerbside(35, 170, here);
-  const drop = kerbside(150, 520, pickup);
+  // On to the pavement, on the lane's own side.
+  return { x, z, stand: { x: x + dz * 5, z: z - dx * 5 } };
+}
+
+/**
+ * The next cab fare: someone a few blocks from here, going somewhere further. The longer the run of
+ * fares, the better they tip.
+ */
+export function nextFare(here: Spot, dice: () => number, run = 0, rider?: MinifigOutfit): Fare {
+  const pickup = kerbside(35, 170, here, dice);
+  const drop = kerbside(150, 520, pickup, dice);
   const distance = Math.hypot(drop.x - pickup.x, drop.z - pickup.z);
+  const line = FARES[Math.floor(dice() * FARES.length)]!;
   return {
     steps: [
-      { x: pickup.x, z: pickup.z, text: 'Pick up your passenger', by: 'wheels' },
+      {
+        x: pickup.x,
+        z: pickup.z,
+        text: 'Pick up your passenger',
+        sign: 'Passenger',
+        by: 'wheels',
+        halt: true,
+        says: `“${line}”`,
+        ...(rider ? { rider: { ...pickup.stand, outfit: rider } } : {}),
+      },
       {
         x: drop.x,
         z: drop.z,
@@ -433,8 +469,8 @@ export function nextFare(here: Spot, dice: () => number): Fare {
         seconds: Math.round(20 + distance / 9),
       },
     ],
-    pay: Math.round((30 + distance / 3) / 5) * 5,
-    line: FARES[Math.floor(dice() * FARES.length)]!,
+    pay: Math.round(((30 + distance / 3) * (1 + Math.min(run, 10) * 0.1)) / 5) * 5,
+    line,
   };
 }
 

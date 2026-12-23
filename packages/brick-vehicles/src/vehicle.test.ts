@@ -63,6 +63,37 @@ describe('a car under a roof', () => {
   });
 });
 
+describe('a jump', () => {
+  it('ends where it lands: the car does not bounce off again', () => {
+    const on = new WalkWorld([], 128, Infinity);
+    const steps = Array.from({ length: 5 }, (_, i) => ({
+      minX: -4,
+      maxX: 4,
+      minY: 0,
+      maxY: 1.2 * (i + 1),
+      minZ: 38 - i * 2,
+      maxZ: 40 - i * 2,
+    }));
+    on.setBoxes('ramp', [
+      { minX: -60, maxX: 60, minY: -1, maxY: 0, minZ: -64, maxZ: 64 },
+      ...steps,
+    ]);
+    const car = parkVehicle('jumper', 'racecar', 0, 52, 0);
+    settleVehicle(on, car);
+    car.driven = true;
+    car.speed = 21;
+    let flights = 0;
+    for (let i = 0; i < 260 && car.z > -50; i++) {
+      const was = car.grounded;
+      stepVehicle(on, car, { ...IDLE, throttle: 1 }, 1 / 60);
+      if (was && !car.grounded) flights++;
+      if (!car.grounded && car.velocityY < -10) expect(car.pitch).toBeLessThan(0.3);
+    }
+    expect(car.z).toBeLessThan(0);
+    expect(flights).toBe(1);
+  });
+});
+
 describe('a ramp', () => {
   it('launches a car that takes it at speed, and not one that creeps up it', () => {
     const jump = (speed: number) => {

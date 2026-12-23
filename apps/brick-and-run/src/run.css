@@ -1,9 +1,18 @@
 /* Brick & Run: the job in hand, the heat and what just happened. */
-.job-card {
+/* Everything there is to say stays up here, out of the way of what is going on. */
+.run-top {
   position: fixed;
   top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.job-card {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -45,9 +54,10 @@
   color: #ff8a5c;
 }
 
-/* Each new step comes in large, in the middle of the view, and goes up to its place. */
+/* Each new step comes in a little large, and lit, so that it is seen. */
 .job-card {
-  animation: objective 3.2s cubic-bezier(0.3, 0, 0.2, 1);
+  transform-origin: top;
+  animation: objective 2.4s cubic-bezier(0.3, 0, 0.2, 1);
 }
 
 .job-card.plain {
@@ -69,13 +79,14 @@
 @keyframes objective {
   0% {
     opacity: 0;
-    transform: translateX(-50%) translateY(13vh) scale(1.2);
+    transform: translateY(-16px) scale(1.08);
   }
 
   10%,
-  72% {
+  70% {
     opacity: 1;
-    transform: translateX(-50%) translateY(13vh) scale(1.4);
+    box-shadow: 0 0 0 2px #ffd83d;
+    transform: scale(1.08);
   }
 }
 
@@ -208,10 +219,7 @@
 }
 
 .heat {
-  position: fixed;
-  top: 128px;
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -254,28 +262,47 @@
 }
 
 .run-card {
-  position: fixed;
-  top: 42%;
-  left: 50%;
-  transform: translateX(-50%);
-  display: grid;
-  gap: 4px;
-  max-width: min(460px, calc(100vw - 32px));
-  padding: 14px 22px;
-  border-radius: 12px;
+  max-width: min(480px, 42vw);
+  padding: 8px 14px;
+  border-left: 4px solid #8fe0c8;
+  border-radius: 8px;
   background: var(--panel);
   color: var(--ink);
-  text-align: center;
-  pointer-events: none;
+  font-size: 14px;
+  line-height: 1.35;
+  animation: toast 0.25s ease-out;
 }
 
 .run-card strong {
+  margin-right: 8px;
   color: #8fe0c8;
-  font-size: 26px;
+}
+
+.run-card.bad {
+  border-color: #ff9a6b;
 }
 
 .run-card.bad strong {
   color: #ff9a6b;
+}
+
+@keyframes toast {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+
+@media (max-width: 760px) {
+  .run-card {
+    max-width: calc(100vw - 32px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-card {
+    animation: none;
+  }
 }
 
 .status .studs {
@@ -593,5 +620,31 @@
   .cut-title,
   .cut-title li {
     animation-name: none;
+  }
+}
+
+/* Three, two, one. */
+.countdown {
+  position: fixed;
+  top: 26%;
+  left: 50%;
+  color: #ffd83d;
+  font-size: 110px;
+  font-weight: 800;
+  text-shadow: 0 6px 0 rgb(0 0 0 / 0.45);
+  transform: translateX(-50%);
+  animation: countdown 0.9s ease-out both;
+  pointer-events: none;
+}
+
+@keyframes countdown {
+  from {
+    transform: translateX(-50%) scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .countdown {
+    animation: none;
   }
 }

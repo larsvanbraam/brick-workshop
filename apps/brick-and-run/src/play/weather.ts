@@ -10,7 +10,7 @@ export type WeatherKind = 'clear' | 'cloudy' | 'rain' | 'storm' | 'mist';
 
 /** Seconds a spell lasts: at least and at most. */
 const LASTS: Record<WeatherKind, readonly [number, number]> = {
-  clear: [270, 510],
+  clear: [300, 490],
   cloudy: [60, 120],
   rain: [60, 130],
   storm: [50, 100],
@@ -27,8 +27,8 @@ const LOOKS: Record<WeatherKind, Omit<Weather, 'flash'>> = {
 const NEXT: Record<WeatherKind, readonly (readonly [WeatherKind, number])[]> = {
   clear: [['cloudy', 1]],
   cloudy: [
-    ['clear', 0.65],
-    ['rain', 0.35],
+    ['clear', 0.61],
+    ['rain', 0.39],
   ],
   rain: [
     ['cloudy', 0.7],

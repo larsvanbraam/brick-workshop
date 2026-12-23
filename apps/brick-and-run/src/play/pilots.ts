@@ -74,6 +74,8 @@ export interface Role {
   waits?: number;
   /** The car it is out to wreck, once that comes near. */
   prey?: string;
+  /** How far along its first road it stands to begin with, in studs. */
+  out?: number;
 }
 
 interface Part extends Role {
@@ -370,7 +372,7 @@ export class Pilots {
     const from = nearestJunction(at.x, at.z);
     const goal = role.goals.find((each) => each !== from) ?? JUNCTIONS[from]!.next[0]!;
     const to = towards(from, goal);
-    const along = Math.min(14, roadLength(from, to) / 2);
+    const along = Math.min(role.out ?? 14, roadLength(from, to) * (role.out ? 0.9 : 0.5));
     this.events.onFresh?.(state.vehicle);
     state.role = { ...role, at: 0, arrived: false, gone: false, rest: 0 };
     state.taken = false;
@@ -389,9 +391,9 @@ export class Pilots {
   part(id: string) {
     const state = this.states.get(id);
     if (!state?.role) return null;
-    const { arrived, gone, prey, waiting } = state.role;
+    const { arrived, gone, prey, waiting, at } = state.role;
     const hunting = prey !== undefined && !waiting;
-    return { vehicle: state.vehicle, arrived, gone: gone || state.taken, hunting };
+    return { vehicle: state.vehicle, at, arrived, gone: gone || state.taken, hunting };
   }
 
   /** The job is over: its cars leave, but for one the player is in. */
@@ -866,6 +868,7 @@ export class Pilots {
     const { vehicle } = state;
     if (role.gone) return;
     vehicle.occupied = true;
+    vehicle.siren = state.separator && role.prey !== undefined;
     if (role.prey) return this.hunt(state, role, player, delta);
     const goal = role.goals[role.at]!;
     const here = this.toWorld(vehicle.x, vehicle.z);

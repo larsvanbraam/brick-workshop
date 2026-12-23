@@ -48,6 +48,8 @@ import { Apron } from './Apron.tsx';
 import { Arsenal } from './Arsenal.tsx';
 import { BLUEPRINTS, Buildings, MOST_KEPT, POCKETS, lotFor, salvage } from './build.ts';
 import { brickamiStructuresIn } from '../world/structures.ts';
+import { useCity } from './city.tsx';
+import { stranger } from './shifts.ts';
 import { useDirector } from './Director.tsx';
 import { INTRO, bow, ending } from './scenes.ts';
 import { Ghost } from './Ghost.tsx';
@@ -145,6 +147,8 @@ interface Kept {
   estate?: unknown;
   bricks?: unknown;
   buildings?: unknown;
+  /** Races, jumps, corners and shifts (see `readCity`). */
+  city?: unknown;
 }
 
 const isKept = (value: unknown): value is Kept => {
@@ -266,6 +270,8 @@ export function useRunAddon(host: AddonHost): Addon {
     heat: calm() as Heat,
     health: whole(),
     fare: null as Fare | null,
+    /** Fares paid since the player got into the cab. */
+    fares: 0,
     /** Whether the train the player drives has moved since they got in. */
     rides: false,
     /** Which of the step's guards are in pieces. */
@@ -392,6 +398,8 @@ export function useRunAddon(host: AddonHost): Addon {
         arm: () => carry(everything()),
         wield: (id: string) => carry(live.current.carried, id),
         talk: (id: string) => talkRef.current(id),
+        /** Races, jumps, corners, shifts and whatever is happening in the street. */
+        city: () => cityRef.current.dev,
         /** The cut scene that is on. */
         cut,
         /** Shows a cut scene: `intro`, `ending`, or a story job's by its ID. */
@@ -419,6 +427,19 @@ export function useRunAddon(host: AddonHost): Addon {
     },
     [pilots, vehicles, show],
   );
+  const city = useCity({
+    host,
+    pilots,
+    positions,
+    saved: kept?.city,
+    earn,
+    show,
+    setCall: (call) => setJob(call && { job: call, progress: begin(call) }),
+  });
+  const cityRef = useRef(city);
+  useEffect(() => {
+    cityRef.current = city;
+  });
   const trouble = useCallback(
     (kind: Parameters<typeof cause>[1]) => {
       if (cut.current) return;
@@ -463,7 +484,10 @@ export function useRunAddon(host: AddonHost): Addon {
       if (vehicle.id.startsWith('actor')) {
         // Cars in a job are there to be rammed: a few good ones do it, and nobody calls it in.
         const wanted = live.current.active?.job.steps[live.current.active.progress.step];
+        // Rivals in a race can take a knock.
+        if (cityRef.current.busy()) return;
         if (fault && !(wanted?.kind === 'guard' && vehicle.id === 'actor0')) hurt(vehicle, 0.2);
+        if (fault) cityRef.current.onHelp(vehicle.id);
         return;
       }
       if (!fault || now < quiet) return;
@@ -577,6 +601,7 @@ export function useRunAddon(host: AddonHost): Addon {
       const bill = Math.round(state.studs * 0.05);
       earn(-bill);
       setJob(null);
+      cityRef.current.stop();
       state.heat = calm();
       pilots.callOff();
       const bed = forecourt(nearestSquare(HOSPITALS, toWorld(walker, frame)));
@@ -592,7 +617,7 @@ export function useRunAddon(host: AddonHost): Addon {
   );
   /** A bang: throws, hurts, knocks over and knocks down whatever is near. */
   const loudUntil = useRef(0);
-  const detonate = (at: Place, walker: Place | null, but?: Vehicle) => {
+  const detonate = (at: Place, walker: Place | null, but?: Vehicle, innocent = false) => {
     const listener = probe.current?.walker ?? at;
     const away = Math.hypot(listener.x - at.x, listener.z - at.z);
     if (walker && !vehicles.some(({ driven }) => driven)) {
@@ -606,13 +631,14 @@ export function useRunAddon(host: AddonHost): Addon {
     );
     fireworks.explode(at);
     boom(away);
+    cityRef.current.frighten(at, 46, 900);
     blasts.push({
       hazard: { ...at, radius: 11, velocityX: 0, velocityZ: 0 },
       until: performance.now() + 150,
     });
     breakWall(at, 6, 14, { x: 0, z: 0 });
-    // A chain of them is one offence.
-    if (performance.now() < loudUntil.current) return;
+    // A chain of them is one offence, and somebody else's is none.
+    if (innocent || performance.now() < loudUntil.current) return;
     loudUntil.current = performance.now() + 2500;
     trouble('bumpSeparator');
   };
@@ -681,6 +707,7 @@ export function useRunAddon(host: AddonHost): Addon {
     };
     const push = { x: way.x * used.push, z: way.z * used.push };
     if (struck.kind === 'person') {
+      cityRef.current.frighten(struck.at, 12);
       blasts.push({
         hazard: {
           ...struck.at,
@@ -751,6 +778,8 @@ export function useRunAddon(host: AddonHost): Addon {
     const left = live.current.carried.get(used.id) ?? 0;
     if (used.ammo) carry(new Map(live.current.carried).set(used.id, left - 1));
     chime(used.kind === 'throw' ? 'pick' : 'place');
+    const walker = probe.current?.walker;
+    if (walker && used.kind === 'shoot') cityRef.current.frighten(walker, 28);
   };
   const purse = () => {
     const { studs: money, carried: now, owned: mine, tills } = live.current;
@@ -964,7 +993,7 @@ export function useRunAddon(host: AddonHost): Addon {
     // The player first, so that the car is nobody's when it goes.
     if (mine) hurtPlayer(1, { x: 0, z: 0 });
     pilots.wreck(vehicle);
-    detonate(at, mine ? null : walker, vehicle);
+    detonate(at, mine ? null : walker, vehicle, vehicle.id.startsWith('actor'));
     rubble.burst(at, bits, { x: 0, z: 0 }, 0.9);
   };
 
@@ -1001,6 +1030,7 @@ export function useRunAddon(host: AddonHost): Addon {
         setOfficers((now) => now.filter((each) => each.id !== id));
         return trouble('bumpSeparator');
       }
+      if (cityRef.current.onBlow(id, true)) return;
       if (id.startsWith(GUARD)) {
         live.current.beaten = new Set(live.current.beaten).add(id);
         setBeaten(live.current.beaten);
@@ -1021,6 +1051,7 @@ export function useRunAddon(host: AddonHost): Addon {
     (id: string, at: { x: number; y: number; z: number }, by: Hazard) => {
       rubble.burst(at, [14, 4], { x: by.velocityX * 0.5, z: by.velocityZ * 0.5 }, 0.35);
       chime('place');
+      if (cityRef.current.onBlow(id, false)) return;
       const now = performance.now();
       if (id.startsWith(GUARD) || id.startsWith(OFFICER) || now < crossUntil.current) return;
       crossUntil.current = now + 5000;
@@ -1033,12 +1064,15 @@ export function useRunAddon(host: AddonHost): Addon {
 
   /** Someone angry lands one. In a car it is the car that takes it. */
   const onPunch = useCallback(
-    (_id: string, at: { x: number; y: number; z: number }) => {
+    (id: string, at: { x: number; y: number; z: number }) => {
       const walker = probe.current?.walker;
       if (!walker) return;
       const vehicle = vehicles.find(({ driven }) => driven);
       if (vehicle) return hurt(vehicle, 0.01);
-      hurtPlayer(PUNCH, { x: (walker.x - at.x) * 2, z: (walker.z - at.z) * 2 });
+      hurtPlayer(id.startsWith('gang') ? PUNCH / 2 : PUNCH, {
+        x: (walker.x - at.x) * 2,
+        z: (walker.z - at.z) * 2,
+      });
     },
     [probe, vehicles, hurt, hurtPlayer],
   );
@@ -1072,10 +1106,11 @@ export function useRunAddon(host: AddonHost): Addon {
         tone: 'good',
       });
     }
+    if (!isCab(vehicle)) state.fares = 0;
     if (isCab(vehicle) && !state.active) {
       const walker = probe.current?.walker;
       if (walker) {
-        state.fare = nextFare(toWorld(walker, frame), Math.random);
+        state.fare = nextFare(toWorld(walker, frame), Math.random, 0, stranger(Math.random));
         setJob(fareJob(state.fare));
       }
     } else if (!isCab(vehicle) && state.active?.job.id === 'fare') setJob(null);
@@ -1170,6 +1205,7 @@ export function useRunAddon(host: AddonHost): Addon {
     });
     state.heat = result.heat;
     if (result.separated) {
+      city.stop();
       const fine = Math.round(state.studs * 0.1);
       earn(-fine);
       setJob(null);
@@ -1198,6 +1234,7 @@ export function useRunAddon(host: AddonHost): Addon {
           ...at,
           driving: vehicle !== null,
           heat: pilots.wanted,
+          speed,
           lead: job.job.steps[job.progress.step]!.car ? leadOf(pilots, damage, frame) : null,
           beaten: state.beaten.size,
         },
@@ -1206,10 +1243,10 @@ export function useRunAddon(host: AddonHost): Addon {
       if (next.outcome === 'going') job.progress = next.progress;
       else if (next.outcome === 'step') {
         if (setsOffAlarm(job.job.id, job.progress.step)) trouble('job');
+        const { says } = job.job.steps[job.progress.step]!;
         setJob({ ...job, progress: next.progress });
         chime('pick');
-        if (job.job.id === 'fare' && state.fare)
-          show({ title: 'Passenger aboard', text: `“${state.fare.line}”`, tone: 'good' });
+        if (says) show({ title: 'All aboard', text: says, tone: 'good' });
       } else if (next.outcome === 'done') finish(job, at);
       else {
         setJob(null);
@@ -1217,6 +1254,12 @@ export function useRunAddon(host: AddonHost): Addon {
         show({ ...FAILED[next.outcome], tone: 'bad' });
       }
     }
+
+    if (!result.separated)
+      city.step(
+        { walker, at, vehicle, heat: pilots.wanted, job: state.active?.job.id ?? null },
+        delta,
+      );
 
     // What is drawn up goes a step ahead of the player, wherever they look.
     if (vehicle && state.drawing !== null) drawUp(null);
@@ -1470,13 +1513,14 @@ export function useRunAddon(host: AddonHost): Addon {
     if (current.job.id === 'fare') {
       show({
         title: `Fare paid: ${current.job.pay} studs`,
-        text: 'Five studs out of five.',
+        text: `Five studs out of five.${live.current.fares ? ` That is ${live.current.fares + 1} in a row, and they tip for that.` : ''}`,
         tone: 'good',
       });
-      const fare = nextFare(at, Math.random);
+      const fare = nextFare(at, Math.random, ++live.current.fares, stranger(Math.random));
       live.current.fare = fare;
       return setJob(fareJob(fare));
     }
+    if (city.finish(current.job, at)) return;
     const job = jobById(current.job.id)!;
     live.current.done = new Set(live.current.done).add(job.id);
     setDone(live.current.done);
@@ -1508,6 +1552,7 @@ export function useRunAddon(host: AddonHost): Addon {
   const onFrame = useCallback((delta: number) => stepRef.current(delta), []);
 
   const talkTo = (id: string) => {
+    if (city.owns(id)) return city.talkTo(id);
     const job = jobsOpen(live.current.done).find((each) => giverId(each) === id);
     if (!job) return;
     const { giver } = job;
@@ -1516,7 +1561,7 @@ export function useRunAddon(host: AddonHost): Addon {
     const state = live.current;
     if (state.active?.job.id === job.id)
       return say(`${job.steps[state.active.progress.step]!.text}. Off you pop.`);
-    if (state.active) return say('You look busy. Come back when you are done.');
+    if (state.active || city.busy()) return say('You look busy. Come back when you are done.');
     if (state.done.has(job.id)) return say(job.thanks);
     // Whoever has heard it all before, and made a mess of it, is only told the last of it.
     const count = asked.get(id) ?? 0;
@@ -1542,7 +1587,7 @@ export function useRunAddon(host: AddonHost): Addon {
   const marks = (): readonly Mark[] => {
     const now = live.current.active;
     const step = now?.job.steps[now.progress.step];
-    if (!step) return [];
+    if (!step) return city.marks();
     if (step.kind === 'fight')
       return [...positions]
         .filter(([id]) => id.startsWith(GUARD))
@@ -1611,8 +1656,9 @@ export function useRunAddon(host: AddonHost): Addon {
               : { x: goal.x, z: goal.z, icon: '📍', target: true },
           ]
         : []),
+      ...city.pins,
     ],
-    [done, active, goal, doing, quarry, owned],
+    [done, active, goal, doing, quarry, owned, city.pins],
   );
   const venue = counter && venueById(counter.id);
   const offers = venue
@@ -1625,13 +1671,28 @@ export function useRunAddon(host: AddonHost): Addon {
         ...giverSpecs(jobsOpen(done), context),
         ...guardSpecs(active?.job.steps[active.progress.step], beaten, context),
         ...officerSpecs(officers, context),
+        ...cityRef.current.specs(context, active?.job.steps ?? [], active?.progress.step ?? 0),
       ],
       hazards,
+      scares: city.scares,
+      onScared: (id: string) => cityRef.current.onScared(id),
       onKnocked,
       onHurt,
       onPunch,
     }),
-    [positions, hazards, onKnocked, onHurt, onPunch, done, active, beaten, officers],
+    [
+      positions,
+      hazards,
+      onKnocked,
+      onHurt,
+      onPunch,
+      done,
+      active,
+      beaten,
+      officers,
+      city.scares,
+      city.revision,
+    ],
   );
 
   return {
@@ -1667,12 +1728,13 @@ export function useRunAddon(host: AddonHost): Addon {
           bare={director.cutscene !== null}
         />
         {director.scene}
+        {city.scene}
         <Ghost plan={planned} frame={frame} />
         <Debris rubble={rubble} />
         <Apron frame={frame} probe={probe} vehicles={vehicles} walk={walk} />
         <Toppled fallen={fallenOver} frame={frame} />
         <TrafficLights frame={frame} probe={probe} time={signalTime} broken={broken} />
-        {playing && active && !director.cutscene && <Markers marks={marks} />}
+        {playing && !director.cutscene && <Markers marks={marks} />}
         <Skyhook pilots={pilots} probe={probe} covered={sheltered} />
         <Windmill frame={frame} probe={probe} broken={broken} />
         <Blasts fireworks={fireworks} damage={damage} vehicles={vehicles} />
@@ -1702,55 +1764,65 @@ export function useRunAddon(host: AddonHost): Addon {
       playing &&
       (director.overlay ?? (
         <>
-          {active && goal && (
-            <JobCard
-              // Anew for every step, so that each comes in where it is seen.
-              key={`${active.job.id}${active.progress.step}`}
-              driving={driving !== null}
-              away={hud.away}
-              icon={active.job.icon}
-              name={active.job.name}
-              step={goal}
-              left={hud.left}
-              heat={hud.level}
-              meter={hud.meter}
-            />
-          )}
-          {!active && hud.line && (
-            <div className="job-card plain" role="status">
-              <span aria-hidden>🚇</span>
-              <div>
-                <small>Brickami Metro</small>
-                <strong>{hud.line}</strong>
-              </div>
-            </div>
-          )}
           {(dark || hops > 0) && (
             <div key={dark ? 'dark' : hops} className={dark ? 'hop dark' : 'hop'} aria-hidden />
           )}
-          {hud.level > 0 && (
-            <div className={hud.cooling ? 'heat cooling' : 'heat'} role="status">
-              <span aria-label={`Heat ${hud.level} of ${MAX_HEAT}`}>
-                {Array.from({ length: MAX_HEAT }, (_, i) => (
-                  <i key={i} className={i < hud.level ? 'on' : undefined} />
-                ))}
-              </span>
-              <strong>
-                {hud.held > 0
-                  ? 'Move! They are pulling!'
-                  : hud.cooling
-                    ? 'Lying low…'
-                    : [
-                        '',
-                        'Separators!',
-                        'On foot, too!',
-                        'Roads are blocked!',
-                        'Get under cover!',
-                      ][hud.level]}
-              </strong>
-              {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
-            </div>
-          )}
+          {/* What to do, who is after you and what just happened, one under the other. */}
+          <div className="run-top">
+            {active && goal && (
+              <JobCard
+                // Anew for every step, so that each comes in where it is seen.
+                key={`${active.job.id}${active.progress.step}`}
+                driving={driving !== null}
+                away={hud.away}
+                icon={active.job.icon}
+                name={active.job.name}
+                step={goal}
+                left={hud.left}
+                heat={hud.level}
+                meter={hud.meter}
+              />
+            )}
+            {!active && city.overlay}
+            {!active && !city.overlay && hud.line && (
+              <div className="job-card plain" role="status">
+                <span aria-hidden>🚇</span>
+                <div>
+                  <small>Brickami Metro</small>
+                  <strong>{hud.line}</strong>
+                </div>
+              </div>
+            )}
+            {hud.level > 0 && (
+              <div className={hud.cooling ? 'heat cooling' : 'heat'} role="status">
+                <span aria-label={`Heat ${hud.level} of ${MAX_HEAT}`}>
+                  {Array.from({ length: MAX_HEAT }, (_, i) => (
+                    <i key={i} className={i < hud.level ? 'on' : undefined} />
+                  ))}
+                </span>
+                <strong>
+                  {hud.held > 0
+                    ? 'Move! They are pulling!'
+                    : hud.cooling
+                      ? 'Lying low…'
+                      : [
+                          '',
+                          'Separators!',
+                          'On foot, too!',
+                          'Roads are blocked!',
+                          'Get under cover!',
+                        ][hud.level]}
+                </strong>
+                {hud.held > 0 && <em style={{ width: `${hud.held * 100}%` }} />}
+              </div>
+            )}
+            {card && (
+              <div key={card.title + card.text} className={`run-card ${card.tone}`} role="status">
+                <strong>{card.title}</strong>
+                <span>{card.text}</span>
+              </div>
+            )}
+          </div>
           {hud.health < 1 && (
             <div className={hud.health < 0.35 ? 'grip health low' : 'grip health'} role="status">
               <strong>Holding together</strong>
@@ -1795,12 +1867,6 @@ export function useRunAddon(host: AddonHost): Addon {
               </div>
             </>
           )}
-          {card && (
-            <div className={`run-card ${card.tone}`} role="status">
-              <strong>{card.title}</strong>
-              <span>{card.text}</span>
-            </div>
-          )}
         </>
       )),
     status: (
@@ -1810,6 +1876,8 @@ export function useRunAddon(host: AddonHost): Addon {
         story {STORY.filter(({ id }) => done.has(id)).length}/{STORY.length} · jobs{' '}
         {JOBS.filter(({ id }) => done.has(id)).length}/{JOBS.length} · lost bricks {found.size}/
         {LOST_BRICKS.length} · weapons {carried.size}/{WEAPONS.length - 1}
+        <br />
+        {city.status}
       </span>
     ),
     pins,
@@ -1826,15 +1894,17 @@ export function useRunAddon(host: AddonHost): Addon {
         held: live.current.held,
         bricks: live.current.bricks,
         buildings: buildings.save(),
+        city: city.save(),
         estate: {
           owned: [...live.current.owned],
           tills: Object.fromEntries(live.current.tills),
           garages: live.current.garages,
         },
       }) satisfies Kept,
-    owns: (id) => id.startsWith('job:') || id.startsWith(GUARD) || id.startsWith(OFFICER),
+    owns: (id) =>
+      city.owns(id) || id.startsWith('job:') || id.startsWith(GUARD) || id.startsWith(OFFICER),
     talkTo,
-    nameOf: (id) => jobById(id.replace('job:', ''))?.giver.name ?? null,
+    nameOf: (id) => city.nameOf(id) ?? jobById(id.replace('job:', ''))?.giver.name ?? null,
     action: () => null,
     changeHat: () => false,
   };
@@ -1974,6 +2044,7 @@ function giverSpecs(
       look: { kind: 'minifig', outfit: job.giver.outfit },
       seed: job.pay,
       temper: 'friendly',
+      steady: true,
       pace: 0.25,
       rules: { leash: 1.5, canWalk },
     }));
