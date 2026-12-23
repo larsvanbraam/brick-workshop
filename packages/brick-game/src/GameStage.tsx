@@ -19,6 +19,8 @@ import {
   SphereGeometry,
   Vector2,
   Vector3,
+  Vector4,
+  MathUtils,
 } from 'three';
 import {
   AMBIENT_OCCLUSION,
@@ -26,6 +28,7 @@ import {
   VIGNETTE_OFFSET,
   createStudioEnvironment,
 } from '@brick-workshop/render/cinematic-look';
+import { GradeEffect } from '@brick-workshop/render/grade';
 import { MotionBlurEffect } from '@brick-workshop/render/motion-blur';
 import { TiltShiftEffect } from '@brick-workshop/render/tilt-shift';
 import type { TiltShiftMode } from '@brick-workshop/render/tilt-shift';
@@ -37,6 +40,7 @@ import { PLATE_HEIGHT } from '@brick-workshop/engine';
 import { SHADOW_INTERVAL, requestShadows, takeShadowRequest } from './shadows.ts';
 import { cloudShades, fogRange, overcast, skyAt } from './sky.ts';
 import type { DayClock, Weather } from './sky.ts';
+import { game } from './game.ts';
 import type { Glow } from './world/glows.ts';
 import type { Volcano } from './world/terrain.ts';
 
@@ -65,6 +69,8 @@ const SKY_SHADER = {
     uniform vec3 moon;
     uniform vec3 sunColor;
     uniform float sunDisc;
+    uniform float arcadeSun;
+    uniform vec4 band;
     uniform float moonDisc;
     uniform float cloud;
     uniform vec3 cloudLit;
@@ -83,11 +89,26 @@ const SKY_SHADER = {
       float height = direction.y;
       // Horizon colour low down, zenith colour overhead; under the horizon stays horizon-dark.
       vec3 color = mix(horizon, zenith, smoothstep(0.0, 0.55, max(height, 0.0)));
+      color = mix(color, band.rgb, band.a * smoothstep(0.0, 0.16, height) * (1.0 - smoothstep(0.16, 0.5, height)));
       color = mix(color, horizon * 0.55, smoothstep(0.0, -0.25, height));
       // The sun: a bright disc in a soft glow that warms the sky round it.
       float toSun = max(dot(direction, sun), 0.0);
       color += sunColor * (pow(toSun, 600.0) * 3.0 + pow(toSun, 12.0) * 0.25) * sunDisc;
-      color = mix(color, vec3(1.0, 0.98, 0.9) * 4.0, smoothstep(0.9993, 0.9996, toSun) * sunDisc);
+      color = mix(color, vec3(1.0, 0.98, 0.9) * 4.0, smoothstep(0.9993, 0.9996, toSun) * sunDisc * (1.0 - arcadeSun));
+      // The arcade's sun: yellow into pink, with bars across its lower half that thin out upwards.
+      if (arcadeSun > 0.0) {
+        const float size = 0.15;
+        float across = acos(min(toSun, 1.0)) / size;
+        float up = (height - sun.y) / size;
+        float gap = 0.62 * smoothstep(0.25, -0.95, up);
+        float at = fract(up * 4.5);
+        float soft = fwidth(up * 4.5);
+        float bar = gap > 0.02 ? smoothstep(gap - soft, gap + soft, at) : 1.0;
+        vec3 face = mix(vec3(1.0, 0.04, 0.22), vec3(1.0, 0.56, 0.03), smoothstep(-0.8, 0.5, up)) * 1.5;
+        float edge = fwidth(across);
+        float inside = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, across);
+        color = mix(color, face, inside * bar * arcadeSun * sunDisc);
+      }
       // The moon: a pale disc with a faint halo.
       float toMoon = max(dot(direction, moon), 0.0);
       color += vec3(0.6, 0.7, 0.9) * pow(toMoon, 300.0) * 0.4 * moonDisc;
@@ -223,6 +244,8 @@ export function GameStage({
         moon: { value: new Vector3() },
         sunColor: { value: new Color() },
         sunDisc: { value: 1 },
+        arcadeSun: { value: 0 },
+        band: { value: new Vector4() },
         moonDisc: { value: 0 },
         cloud: { value: 0 },
         cloudLit: { value: new Color() },
@@ -338,7 +361,7 @@ export function GameStage({
   useFrame(({ camera }, delta) => {
     clock.advance(delta);
     const now = weather?.current;
-    const clearSky = skyAt(clock.time);
+    const clearSky = skyAt(clock.time, game().sky);
     const sky = overcast(clearSky, now);
     const { key, target, fill, dome, stars, fog } = rig;
     // The light's shadows are centred on the walker in steps of a few studs, so they do not
@@ -368,6 +391,8 @@ export function GameStage({
     uniforms.moon.value.copy(sky.moon);
     uniforms.sunColor.value.copy(sky.key.color);
     uniforms.sunDisc.value = sky.sunDisc;
+    uniforms.arcadeSun.value = sky.arcadeSun;
+    uniforms.band.value.set(sky.band.color.r, sky.band.color.g, sky.band.color.b, sky.band.amount);
     uniforms.moonDisc.value = sky.moonDisc;
     uniforms.cloud.value = now?.cloud ?? 0;
     if (now?.cloud) {
@@ -433,6 +458,7 @@ export function GameStage({
         {tiltShift !== 'off' && <TiltShift key={tiltShift} mode={tiltShift} probe={probe} />}
         {motionBlur > 0 && <MotionBlur intensity={motionBlur} />}
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        {game().grade && <Graded clock={clock} />}
         {/* The studio's outdoor vignette; it shares the tone mapping's pass, so it costs next to nothing. */}
         <Vignette offset={VIGNETTE_OFFSET} darkness={DAYLIGHT.vignette} />
       </EffectComposer>
@@ -456,6 +482,17 @@ function plainOcclusion(instance: unknown) {
   if (!pass) return;
   pass.autoDetectTransparency = false;
   pass.configuration.transparencyAware = false;
+}
+
+/** The game's own colouring of the picture, for a game that has one. */
+function Graded({ clock }: { clock: DayClock }) {
+  const effect = useMemo(() => {
+    const { dark, sunny } = game().grade!;
+    return new GradeEffect(dark, sunny);
+  }, []);
+  useFrame(() => effect.setSun(MathUtils.smoothstep(skyAt(clock.time).elevation, 0.3, 0.62)));
+  useEffect(() => () => effect.dispose(), [effect]);
+  return <primitive object={effect} dispose={null} />;
 }
 
 /** Camera motion blur in the effect chain; the intensity changes without rebuilding the chain. */

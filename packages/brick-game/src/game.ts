@@ -1,5 +1,8 @@
+import type { ComponentType } from 'react';
 import type { Spot } from './frame.ts';
+import type { SkyPalette } from './sky.ts';
 import type { RailPath, RailSpec } from '@brick-workshop/vehicles/rail';
+import type { Grade } from '@brick-workshop/render/grade';
 import type { MinifigOutfit } from '@brick-workshop/walk/minifig';
 import type { VehicleKind } from '@brick-workshop/vehicles/vehicle';
 import type { Pasture } from './animals.ts';
@@ -66,6 +69,8 @@ export interface GameMap {
    * further to the left they face on the map than they do.
    */
   locate?: (x: number, z: number) => { x: number; z: number; span?: number; turn?: number };
+  /** The colour of the line to where the player is going; purple if left out. */
+  way?: string;
   landmarks: readonly Landmark[];
   /** The kinds of pin that can be hidden. */
   filters?: readonly MapFilter[];
@@ -112,6 +117,21 @@ export interface GameConfig {
   building: boolean;
   /** A time of day to stay at (0.5 is noon), for a game without day and night. */
   fixedTime?: number;
+  /** The colours of its days and nights; natural ones if left out. */
+  sky?: SkyPalette;
+  /**
+   * How the finished picture is coloured in the dark and while the sun is low, and with the sun high;
+   * left as it is without one.
+   */
+  grade?: { dark: Grade; sunny: Grade };
+  /** The time of day a new game starts at; a bright morning if left out. */
+  startTime?: number;
+  /** How much quicker or slower than usual time goes by at a time of day. */
+  dayPace?: (time: number) => number;
+  /** Its own logo, in place of its name in coloured bricks. */
+  Logo?: ComponentType;
+  /** A picture behind the title screen, in place of the world; `title-screen.leaving` clears it away. */
+  TitleArt?: ComponentType;
   /** A map of the world in the corner, with its landmarks (`N` opens it full). */
   map?: GameMap;
   /**

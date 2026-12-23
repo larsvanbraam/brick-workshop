@@ -65,6 +65,7 @@ describe('houses and businesses', () => {
       'morning',
       'evening',
       // And what they have on.
+      'wear:palms',
       'wear:classic',
     ]);
   });

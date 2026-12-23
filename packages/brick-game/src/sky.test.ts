@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { DAY_SECONDS, DayClock, clockTime, fogRange, isDaytime, overcast, skyAt } from './sky.ts';
+import {
+  DAY_SECONDS,
+  DayClock,
+  NATURAL_SKY,
+  clockTime,
+  fogRange,
+  isDaytime,
+  overcast,
+  skyAt,
+} from './sky.ts';
 import type { SkyState } from './sky.ts';
 
 describe('the sky', () => {
@@ -117,5 +126,29 @@ describe('the weather in the sky', () => {
     const thick = fogRange(200, 1);
     expect(thick.far).toBe(100);
     expect(thick.near).toBeLessThan(fogRange(200).near);
+  });
+});
+
+describe('a sky of a game’s own', () => {
+  const look = { ...NATURAL_SKY, reach: 0.5, band: '#ff2f8e', arcadeSun: true };
+
+  it('puts a band and a big sun up in the evening, and neither at noon', () => {
+    expect(skyAt(0.74, look).band.amount).toBeGreaterThan(0.5);
+    expect(skyAt(0.74, look).arcadeSun).toBe(1);
+    expect(skyAt(0.5, look).band.amount).toBe(0);
+    expect(skyAt(0.5, look).arcadeSun).toBe(0);
+    expect(skyAt(0.74)).toMatchObject({ band: { amount: 0 }, arcadeSun: 0 });
+  });
+
+  it('loses the band behind the clouds', () => {
+    const evening = overcast(skyAt(0.74, look), { cloud: 1, rain: 0, fog: 0, flash: 0 });
+    expect(evening.band.amount).toBe(0);
+  });
+
+  it('lets time go by at a pace of its own', () => {
+    const clock = new DayClock(0.7);
+    clock.pace = (time) => (time > 0.6 ? 0.5 : 1);
+    clock.advance(DAY_SECONDS * 0.1);
+    expect(clock.time).toBeCloseTo(0.75);
   });
 });

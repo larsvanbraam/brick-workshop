@@ -644,7 +644,8 @@ function Game({
   // The world's day: carries on from the last visit, kept every few seconds.
   const [clock] = useState(() => {
     const fixed = game().fixedTime;
-    const created = new DayClock(fixed ?? loadTime() ?? START_TIME);
+    const created = new DayClock(fixed ?? loadTime() ?? game().startTime ?? START_TIME);
+    created.pace = game().dayPace ?? created.pace;
     created.paused = fixed !== undefined;
     return created;
   });

@@ -9,6 +9,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
+import { NEON_SKY } from '../../look/sky.ts';
 import { fogRange, overcast, skyAt } from '@brick-workshop/game/sky.ts';
 import type { DayClock, Weather } from '@brick-workshop/game/sky.ts';
 import { LAYER, toScene, topOf } from '@brick-workshop/game/frame.ts';
@@ -138,7 +139,7 @@ export function Skyline({
   }, [seed, frame]);
   useFrame(({ scene }) => {
     const { uniforms } = mesh.material;
-    const sky = overcast(skyAt(clock.time), weather.current);
+    const sky = overcast(skyAt(clock.time, NEON_SKY), weather.current);
     const { cloud, fog } = weather.current;
     uniforms.horizon!.value.copy(sky.horizon);
     uniforms.veil!.value = Math.max(fog, cloud * 0.6);

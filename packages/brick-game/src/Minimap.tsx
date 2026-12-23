@@ -183,7 +183,7 @@ function drawWay(
   context.lineJoin = context.lineCap = 'round';
   for (const [color, wide] of [
     ['rgb(30 10 60 / 0.75)', width + 3],
-    ['#c14dff', width],
+    [game().map?.way ?? '#c14dff', width],
   ] as const) {
     context.beginPath();
     line.forEach(({ x, z }, i) => context[i ? 'lineTo' : 'moveTo'](to.toX(x), to.toY(z)));

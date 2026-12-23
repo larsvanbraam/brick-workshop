@@ -1,4 +1,6 @@
 import type { GameConfig } from '@brick-workshop/game/game.ts';
+import { PosterArt, PosterLogo } from './look/poster.tsx';
+import { NEON_SKY, POSTER_GRADE, eveningPace } from './look/sky.ts';
 import { useRunAddon } from './play/addon.tsx';
 import { PASTURES } from './world/places/farm.ts';
 import { LANDMARKS, MAP_FILTERS, VEHICLE_SPAWNS } from './world/map/map.ts';
@@ -14,7 +16,14 @@ import { BRICKAMI_SOURCE } from './world/source.ts';
 export const BRICK_AND_RUN: GameConfig = {
   title: 'Brick & Run',
   tagline: 'Welcome to Brickami. Nobody locks their car. Nobody has hands for keys.',
+  Logo: PosterLogo,
+  TitleArt: PosterArt,
   source: BRICKAMI_SOURCE,
+  sky: NEON_SKY,
+  grade: POSTER_GRADE,
+  // The golden hour, with the whole evening still to come.
+  startTime: 0.69,
+  dayPace: eveningPace,
   createWorker: () => new Worker(new URL('./world/worker.ts', import.meta.url), { type: 'module' }),
   // The city was turned the right way round after its first saves, which would now end up in the bay.
   savePrefix: 'brick-and-run-2',
@@ -27,6 +36,7 @@ export const BRICK_AND_RUN: GameConfig = {
     step: MAP_STEP,
     draw: drawBrickami,
     locate,
+    way: '#ffd23f',
     landmarks: LANDMARKS,
     filters: MAP_FILTERS,
     route: routeTo,

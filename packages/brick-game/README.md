@@ -34,19 +34,22 @@ All of it lives in `src/`:
 
 The game package has no game in it. An app passes a `GameConfig` to `startGame`:
 
-| Setting        | What it is                                                                                |
-| -------------- | ----------------------------------------------------------------------------------------- |
-| `source`       | The `WorldSource` that shapes the world: endless land from any seed, or one drawn map.    |
-| `createWorker` | Starts the worker that builds chunks, a file in the app that calls `serveChunks(source)`. |
-| `building`     | Whether the player builds: the hotbar, the brick box, placing and taking off pieces.      |
-| `fixedTime`    | A time of day to stay at, for a game without day and night.                               |
-| `map`          | A map in the corner: its picture, its bounds and its landmarks (`N` opens it full).       |
-| `saveSlots`    | Save games that remember where you were, instead of worlds each with their building.      |
-| `vehicles`     | Vehicles parked round the world to drive.                                                 |
-| `pastures`     | Where farm animals graze.                                                                 |
-| `chat`         | Extra lines for people to say about the game's place.                                     |
-| `controls`     | Keys the game adds to the controls page.                                                  |
-| `useAddon`     | A hook for what the game adds on top, below.                                              |
+| Setting                | What it is                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `source`               | The `WorldSource` that shapes the world: endless land from any seed, or one drawn map.    |
+| `createWorker`         | Starts the worker that builds chunks, a file in the app that calls `serveChunks(source)`. |
+| `building`             | Whether the player builds: the hotbar, the brick box, placing and taking off pieces.      |
+| `fixedTime`            | A time of day to stay at, for a game without day and night.                               |
+| `sky`, `grade`         | The colours of its days and nights (`SkyPalette`), and of the finished picture (`Grade`). |
+| `startTime`, `dayPace` | When a new game starts, and how quickly time goes by through the day.                     |
+| `Logo`, `TitleArt`     | Its own logo, and a picture behind the title screen in place of the world.                |
+| `map`                  | A map in the corner: its picture, its bounds and its landmarks (`N` opens it full).       |
+| `saveSlots`            | Save games that remember where you were, instead of worlds each with their building.      |
+| `vehicles`             | Vehicles parked round the world to drive.                                                 |
+| `pastures`             | Where farm animals graze.                                                                 |
+| `chat`                 | Extra lines for people to say about the game's place.                                     |
+| `controls`             | Keys the game adds to the controls page.                                                  |
+| `useAddon`             | A hook for what the game adds on top, below.                                              |
 
 Saves live in the browser under each game's own prefix, so games never read each other's.
 

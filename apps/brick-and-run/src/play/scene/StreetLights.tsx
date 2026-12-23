@@ -41,7 +41,17 @@ const PULL = 50;
 const FOLLOW = 5;
 /** The colour of a blast, which takes the real light for as long as it flashes. */
 const BLAZE = new Color('#ffb35c');
-const WARM = '#ffc878';
+const WARM = new Color('#ffc878');
+/** What the lampposts glow in: warm mostly, with a street in pink, teal or violet here and there. */
+const [PINK, TEAL, VIOLET] = [new Color('#ff3f9f'), new Color('#2fdfe8'), new Color('#a06bff')];
+const NEON = [WARM, PINK, WARM, TEAL, WARM, VIOLET, WARM, TEAL] as const;
+/** A light's own colour, the same every night; whole streets of them have one. */
+function tintOf({ kind, x, z }: StreetLight) {
+  if (kind === 'flood') return WARM;
+  if (kind === 'tower') return TEAL;
+  const at = Math.floor(x / 90) * 7 + Math.floor(z / 90) * 13;
+  return NEON[((at % NEON.length) + NEON.length) % NEON.length]!;
+}
 const DARK = new Color(0, 0, 0);
 const POOL = { lamp: 12, tower: 10, flood: 28, glim: 13 } as const;
 
@@ -68,7 +78,7 @@ export function StreetLights({
   const rig = useMemo(() => {
     const group = new Group();
     const glow = new MeshBasicMaterial({
-      color: WARM,
+      color: '#ffffff',
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -99,7 +109,7 @@ export function StreetLights({
     // One, and always in the scene, dark by day: every light is worked out for every pixel, lit or
     // not (six of these took the game from sixty frames a second to ten), and adding one later
     // would recompile every material.
-    const real = new PointLight(new Color(WARM), 0, 60, 1.5);
+    const real = new PointLight(WARM, 0, 60, 1.5);
     group.add(real);
     return { group, bulbs, pools, glow, pool, real };
   }, []);
@@ -108,9 +118,12 @@ export function StreetLights({
     [],
   );
   const matrix = useMemo(() => new Matrix4(), []);
-  const shade = useMemo(() => new Color(), []);
+  const [shade, nearest] = useMemo(() => [new Color(), new Color()], []);
   /** Where the real light is heading and how strong it is there, eased from frame to frame. */
-  const glide = useMemo(() => ({ at: new Vector3(), to: new Vector3(), strength: 0 }), []);
+  const glide = useMemo(
+    () => ({ at: new Vector3(), to: new Vector3(), strength: 0, color: new Color() }),
+    [],
+  );
   /** Frames drawn empty at first, so that rain by day finds the shaders ready. */
   const warming = useRef(30);
   useFrame((_, delta) => {
@@ -162,12 +175,13 @@ export function StreetLights({
       }
     }
     // Every frame, so that no light is seen to switch on or off.
-    let pull = 0;
+    let [pull, strongest] = [0, 0];
     glide.to.set(0, 0, 0);
     seen.near.forEach((light, index) => {
       const away = Math.hypot(light.x - x, light.z - z);
       const shown = MathUtils.smoothstep(SEEN - away, 0, SEEN - FULL);
-      shade.setScalar(shown);
+      const tint = tintOf(light);
+      shade.copy(tint).multiplyScalar(shown);
       rig.bulbs.setColorAt(index, shade);
       // Those on the pitch lie over one another.
       if (light.pool) shade.multiplyScalar(0.16);
@@ -175,6 +189,11 @@ export function StreetLights({
       if (away >= PULL) return;
       const weight = (1 - away / PULL) ** 3;
       pull += weight;
+      // The nearest one's own colour: a mix of a few would be a dull grey.
+      if (weight > strongest) {
+        strongest = weight;
+        nearest.copy(tint);
+      }
       const { x: lx, z: lz } = toScene(light, frame);
       glide.to.x += lx * weight;
       glide.to.y += (light.top * PLATE_HEIGHT + 0.6) * weight;
@@ -185,12 +204,17 @@ export function StreetLights({
     if (pull > 0) {
       glide.to.divideScalar(pull);
       // Out of the dark it starts where it belongs; after that it only glides.
-      if (glide.strength < 0.01) glide.at.copy(glide.to);
-      else glide.at.lerp(glide.to, ease);
+      if (glide.strength < 0.01) {
+        glide.at.copy(glide.to);
+        glide.color.copy(nearest);
+      } else {
+        glide.at.lerp(glide.to, ease);
+        glide.color.lerp(nearest, ease);
+      }
     }
     glide.strength += (Math.min(1, pull * 1.6) - glide.strength) * ease;
     if (blazing) return;
-    rig.real.color.set(WARM);
+    rig.real.color.copy(glide.color);
     rig.real.position.copy(glide.at);
     rig.real.intensity = dusk * 170 * glide.strength;
   });

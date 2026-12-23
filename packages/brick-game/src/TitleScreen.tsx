@@ -39,7 +39,7 @@ export interface TitleScreenProps extends MenuProps {
  */
 export function TitleScreen(props: TitleScreenProps) {
   const { leaving, onGone, onPlay, save } = props;
-  const [full] = useState(() => !introShown);
+  const [full, setFull] = useState(() => !introShown);
   useEffect(() => {
     introShown = true;
   }, []);
@@ -72,7 +72,7 @@ export function TitleScreen(props: TitleScreenProps) {
     return () => clearTimeout(timer);
   }, [leaving, onGone]);
 
-  const { title, tagline } = game();
+  const { title, tagline, TitleArt } = game();
   const subtitle =
     game().seed === undefined
       ? `World ${props.seed}`
@@ -95,11 +95,13 @@ export function TitleScreen(props: TitleScreenProps) {
         'title-screen',
         full ? 'intro' : 'quick',
         leaving ? 'leaving' : '',
+        TitleArt ? 'pictured' : '',
         page ? 'paged' : '',
       ].join(' ')}
       style={{ '--letters': logoLetters(title) } as CSSProperties}
       inert={leaving}
     >
+      {TitleArt && <TitleArt />}
       <div className="title-shade" aria-hidden />
       <div className="title-main">
         <Logo title={title} />
@@ -128,7 +130,11 @@ export function TitleScreen(props: TitleScreenProps) {
               className={page === name ? 'title-item selected' : 'title-item'}
               aria-expanded={page === name}
               style={step()}
-              onClick={() => setPage((current) => (current === name ? null : name))}
+              onClick={() => {
+                // The menu comes back at once when the page closes, without the whole entrance.
+                setFull(false);
+                setPage((current) => (current === name ? null : name));
+              }}
             >
               {PAGE_TITLES[name]}
             </button>

@@ -33,6 +33,10 @@ export interface SkyState {
   fill: { sky: Color; ground: Color; intensity: number };
   zenith: Color;
   horizon: Color;
+  /** A band of another colour between the two, and how strong it is, from 0 to 1. */
+  band: { color: Color; amount: number };
+  /** How much of the sun is a big barred one out of an old arcade game, from 0 to 1. */
+  arcadeSun: number;
   /** Reflections of the plastic, brightest at noon. */
   environment: number;
   /**
@@ -54,6 +58,41 @@ const smoothstep = (edge0: number, edge1: number, value: number) => {
 
 const mix = (a: string, b: string, t: number) => new Color(a).lerp(new Color(b), t);
 
+/** The colours a game's days and nights are painted in. */
+export interface SkyPalette {
+  /** Overhead and low down, by day, by night, and while the sun is near the horizon. */
+  zenith: { day: string; night: string; glow: string };
+  horizon: { day: string; night: string; glow: string };
+  /** How far the glow's colours take over, overhead and low down. */
+  glow: { zenith: number; horizon: number };
+  /** How high the sun still colours the sky, as a sine; higher makes for longer evenings. */
+  reach: number;
+  /** The light of the sun while low and while high, and of the moon. */
+  light: { low: string; high: string; moon: string };
+  /** What falls from all round: from the sky, with how far the glow tints it, and off the ground. */
+  fill: { day: string; night: string; glow: string; tint: number };
+  ground: { day: string; night: string };
+  /** A band of colour between the horizon and overhead while the sun is low; none if left out. */
+  band?: string;
+  /**
+   * What the glow and the band are instead in the morning, and in the evening until the sun is nearly
+   * down; the same throughout if left out.
+   */
+  golden?: { zenith: string; horizon: string; fill: string; band: string; light: string };
+  /** Whether the low sun is a big barred one. */
+  arcadeSun?: boolean;
+}
+
+export const NATURAL_SKY: SkyPalette = {
+  zenith: { day: '#4b8ad3', night: '#03060f', glow: '#3a4a86' },
+  horizon: { day: '#bcd7ec', night: '#141d35', glow: '#f0a066' },
+  glow: { zenith: 0.35, horizon: 0.75 },
+  reach: 0.32,
+  light: { low: '#ff9b5c', high: '#fff1dc', moon: '#a9bfff' },
+  fill: { day: '#d6e9ff', night: '#2b3a62', glow: '#ffc59a', tint: 0.3 },
+  ground: { day: '#6b5b47', night: '#121318' },
+};
+
 /** The sun's path tilts toward the south (-z), so noon shadows fall north and faces shade. */
 const TILT = 0.45;
 
@@ -61,7 +100,7 @@ const TILT = 0.45;
  * Sky colours and lights for a time of day. Day blends in from a warm dawn, night from a cool
  * dusk; the sun's warmth peaks while it is low. The moon stands opposite the sun.
  */
-export function skyAt(time: TimeOfDay): SkyState {
+export function skyAt(time: TimeOfDay, look: SkyPalette = NATURAL_SKY): SkyState {
   const angle = (time - 0.25) * Math.PI * 2;
   const sun = new Vector3(Math.cos(angle), Math.sin(angle), -TILT).normalize();
   const moon = sun.clone().negate();
@@ -71,7 +110,11 @@ export function skyAt(time: TimeOfDay): SkyState {
   const day = smoothstep(-0.12, 0.28, elevation);
   const night = 1 - smoothstep(-0.25, 0.02, elevation);
   // Warm light while the sun is low on either side of the horizon.
-  const glow = Math.max(0, 1 - Math.abs(elevation) / 0.32) * (1 - night * 0.6);
+  const glow = Math.max(0, 1 - Math.abs(elevation) / look.reach) * (1 - night * 0.6);
+
+  // Gold all morning, and in the evening until the sun has nearly gone.
+  const gold = !look.golden ? 0 : time < 0.5 ? 1 : smoothstep(0.1, 0.3, elevation);
+  const low = mix(look.light.low, look.golden?.light ?? look.light.low, gold);
 
   const sunUp = elevation > -0.02;
   const sunLight = smoothstep(-0.02, 0.18, elevation);
@@ -79,17 +122,17 @@ export function skyAt(time: TimeOfDay): SkyState {
   const key = sunUp
     ? {
         direction: sun.clone(),
-        color: mix('#ff9b5c', '#fff1dc', smoothstep(0.05, 0.45, elevation)),
+        color: low.lerp(new Color(look.light.high), smoothstep(0.05, look.reach + 0.13, elevation)),
         intensity: 2.6 * sunLight,
       }
-    : { direction: moon.clone(), color: new Color('#a9bfff'), intensity: 0.55 * moonLight };
+    : { direction: moon.clone(), color: new Color(look.light.moon), intensity: 0.55 * moonLight };
 
-  const dayZenith = '#4b8ad3';
-  const dayHorizon = '#bcd7ec';
-  const nightZenith = '#03060f';
-  const nightHorizon = '#141d35';
-  const zenith = mix(nightZenith, dayZenith, day).lerp(new Color('#3a4a86'), glow * 0.35);
-  const horizon = mix(nightHorizon, dayHorizon, day).lerp(new Color('#f0a066'), glow * 0.75);
+  const tone = (of: 'zenith' | 'horizon' | 'fill', amount: number) => {
+    const { day: high, night: dark, glow: warm } = look[of];
+    return mix(dark, high, day).lerp(mix(warm, look.golden?.[of] ?? warm, gold), glow * amount);
+  };
+  const zenith = tone('zenith', look.glow.zenith);
+  const horizon = tone('horizon', look.glow.horizon);
 
   return {
     sun,
@@ -97,12 +140,17 @@ export function skyAt(time: TimeOfDay): SkyState {
     elevation,
     key,
     fill: {
-      sky: mix('#2b3a62', '#d6e9ff', day).lerp(new Color('#ffc59a'), glow * 0.3),
-      ground: mix('#121318', '#6b5b47', day),
+      sky: tone('fill', look.fill.tint),
+      ground: mix(look.ground.night, look.ground.day, day),
       intensity: 0.45 + 0.65 * day,
     },
     zenith,
     horizon,
+    band: {
+      color: mix(look.band ?? '#000000', look.golden?.band ?? look.band ?? '#000000', gold),
+      amount: look.band ? glow : 0,
+    },
+    arcadeSun: look.arcadeSun ? 1 - smoothstep(0.26, 0.4, elevation) : 0,
     environment: 0.06 + 0.29 * day,
     unlit: 0.18 + 0.82 * day,
     stars: night,
@@ -168,6 +216,7 @@ export function overcast(sky: SkyState, weather?: Weather | null): SkyState {
     ...sky,
     zenith,
     horizon,
+    band: { color: sky.band.color, amount: sky.band.amount * Math.max(0, 1 - cloud - fog) },
     fill,
     key: {
       direction: sky.key.direction,
@@ -211,6 +260,8 @@ export class DayClock {
   time: TimeOfDay;
   speed = 1 / DAY_SECONDS;
   paused = false;
+  /** How much quicker or slower than usual it runs at a time of day. */
+  pace: (time: TimeOfDay) => number = () => 1;
   private readonly listeners = new Set<() => void>();
   private shown = '';
 
@@ -221,7 +272,7 @@ export class DayClock {
 
   advance(seconds: number) {
     if (this.paused) return;
-    this.set(this.time + seconds * this.speed);
+    this.set(this.time + seconds * this.speed * this.pace(this.time));
   }
 
   set(time: TimeOfDay) {

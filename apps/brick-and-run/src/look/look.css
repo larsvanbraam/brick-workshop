@@ -1,0 +1,736 @@
+/*
+ * What the game's poster looks like, on everything over the picture: ink cards cut on a slant, pink,
+ * teal and yellow edges, and headings in a condensed italic. Laid over the shared game's own styles
+ * (game.css, title.css) and the ones in run.css, which say where things go.
+ */
+
+:root {
+  --ink: #fff3d8;
+  --muted: #d9b8e6;
+  --night: #0b0514;
+  --panel: rgb(17 7 33 / 0.84);
+  --line: rgb(255 47 142 / 0.35);
+  --accent: #ffd23f;
+  --bad: #ff5a6a;
+  --pink: #ff2f8e;
+  --teal: #2fe0dc;
+  --yellow: #ffd23f;
+  --orange: #ff7a3c;
+  --heading: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --cut: 12px;
+  /* A card with its short sides on a slant. */
+  --slant: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+  --hot: linear-gradient(100deg, #ffd23f, #ff7a3c 38%, #ff2f8e);
+  font-family: 'Barlow Semi Condensed', system-ui, sans-serif;
+  font-weight: 500;
+}
+
+html,
+body,
+#root {
+  background: var(--night);
+}
+
+.game {
+  --loader-wash: rgb(11 5 20 / 0.6);
+}
+
+/* Cards */
+
+:is(.status, .toast, .job-card, .heat, .run-card, .in-hand, .counter, .vehicle-hint, .grip, .loot) {
+  border-left: 0;
+  border-radius: 0;
+  clip-path: var(--slant);
+}
+
+:is(.job-card, .counter header, .in-hand, .cut-title, .cut-place, .status .studs, .loot) strong,
+.status .studs,
+.loot,
+.cut-place,
+.countdown,
+.minimap-distance,
+.job-card time {
+  font-family: var(--heading);
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.status {
+  padding: 8px 26px 10px 22px;
+  border-bottom: 3px solid var(--pink);
+}
+
+.status .studs {
+  color: var(--yellow);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.job-card {
+  padding: 10px 28px 12px 24px;
+  background: linear-gradient(100deg, rgb(163 17 154 / 0.5), transparent 60%), var(--panel);
+  border-bottom: 3px solid var(--pink);
+}
+
+.job-card strong {
+  font-size: 23px;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.job-card small {
+  color: #ff9fce;
+}
+
+.job-card time {
+  color: var(--yellow);
+  font-size: 36px;
+}
+
+.job-card em {
+  color: #ffd9a0;
+}
+
+.job-card .meter > span {
+  height: 8px;
+  border-radius: 0;
+  transform: skewX(-20deg);
+}
+
+.job-card .meter i {
+  background: linear-gradient(90deg, #1a8df0, var(--teal));
+}
+
+@keyframes objective {
+  0% {
+    opacity: 0;
+    transform: translateX(-60px) skewX(-14deg);
+  }
+
+  10%,
+  70% {
+    opacity: 1;
+    border-color: var(--yellow);
+    transform: scale(1.08);
+  }
+}
+
+.heat {
+  padding: 8px 24px;
+  background: var(--hot);
+  color: var(--night);
+  font-weight: 700;
+}
+
+.heat.cooling {
+  color: var(--ink);
+}
+
+.heat i {
+  background: rgb(11 5 20 / 0.4);
+}
+
+.heat i.on {
+  background: #fff3d8;
+  box-shadow:
+    inset 0 -2px 0 rgb(163 17 154 / 0.35),
+    0 0 0 2px var(--night);
+}
+
+.heat.cooling i.on {
+  background: var(--pink);
+}
+
+.run-card {
+  padding: 9px 26px 10px 22px;
+  border-bottom: 3px solid var(--teal);
+}
+
+.run-card strong {
+  color: var(--teal);
+}
+
+.run-card.bad {
+  border-color: var(--pink);
+}
+
+.run-card.bad strong {
+  color: #ff6fae;
+}
+
+.run-card.radio {
+  border-color: var(--yellow);
+}
+
+.run-card.radio strong {
+  color: var(--yellow);
+}
+
+.vehicle-hint {
+  padding: 8px 26px;
+}
+
+.grip.burning {
+  background: var(--hot);
+  color: var(--night);
+}
+
+.loot {
+  padding: 4px 22px 5px;
+  background: var(--panel);
+  color: var(--yellow);
+  font-size: 18px;
+}
+
+.in-hand {
+  padding: 8px 28px 9px 22px;
+  border-bottom: 3px solid var(--ink);
+}
+
+.in-hand strong {
+  font-size: 22px;
+  line-height: 1.05;
+}
+
+.in-hand strong b {
+  color: var(--yellow);
+}
+
+.in-hand.uncommon {
+  border-color: var(--teal);
+}
+
+.in-hand.rare {
+  border-color: var(--orange);
+}
+
+.in-hand.legendary {
+  border-color: var(--pink);
+}
+
+kbd {
+  border-color: rgb(255 111 174 / 0.6);
+  border-radius: 3px;
+}
+
+/* The shop's counter */
+
+.counter {
+  --cut: 18px;
+  padding: 12px 30px 14px 26px;
+  border-bottom: 3px solid var(--pink);
+}
+
+.counter header strong {
+  font-size: 24px;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.counter header span {
+  color: var(--yellow);
+  font-weight: 700;
+}
+
+.counter li {
+  border-radius: 0;
+}
+
+.counter li.picked {
+  background: linear-gradient(100deg, rgb(255 47 142 / 0.75), rgb(163 17 154 / 0.35));
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.counter li.picked small {
+  color: #ffdcee;
+}
+
+/* The map and what is round it */
+
+.minimap {
+  border-color: var(--ink);
+  box-shadow:
+    0 0 0 3px var(--night),
+    0 0 26px rgb(255 47 142 / 0.55);
+}
+
+.minimap-distance {
+  font-size: 18px;
+}
+
+.gauges .track {
+  stroke: rgb(11 5 20 / 0.85);
+}
+
+.gauges .left {
+  stroke: #ff3f94;
+}
+
+.gauges .armor .left {
+  stroke: var(--teal);
+}
+
+.gauges .car .left {
+  stroke: var(--yellow);
+}
+
+.gauges .low .left {
+  stroke: #ff5a3c;
+}
+
+.world-map {
+  background: linear-gradient(160deg, rgb(43 10 107 / 0.72), rgb(11 5 20 / 0.86));
+}
+
+.world-map-panel {
+  border-radius: 0;
+  background: none;
+}
+
+.world-map-panel h2,
+.title-page h2 {
+  font-family: var(--heading);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.world-map-panel h2 {
+  font-size: 40px;
+}
+
+:is(.world-map-panel, .title-page) h2 {
+  width: max-content;
+  max-width: 100%;
+  padding-right: 0.15em;
+  background: var(--hot);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+
+.world-map-panel h2 {
+  justify-self: center;
+}
+
+.world-map-canvas {
+  border: 3px solid var(--ink);
+  border-radius: 0;
+  box-shadow: 0 0 40px rgb(255 47 142 / 0.4);
+}
+
+.world-map-tools button {
+  border-radius: 0;
+}
+
+.world-map-filters button {
+  border: 0;
+  border-radius: 0;
+  background: var(--pink);
+  color: var(--night);
+  font-weight: 700;
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  padding: 5px 16px;
+}
+
+.world-map-filters button[aria-pressed='false'] {
+  background: rgb(255 255 255 / 0.18);
+  color: var(--ink);
+  opacity: 0.8;
+}
+
+.dial {
+  border-radius: 0;
+  background: var(--panel);
+  clip-path: var(--slant);
+  padding-inline: 34px;
+}
+
+.dial .rim {
+  fill: #2b1145;
+  stroke: #6b3f96;
+}
+
+.dial .zone {
+  stroke: var(--yellow);
+}
+
+.dial .hub {
+  fill: var(--pink);
+}
+
+.dial .pins i {
+  border-color: #8a67b0;
+}
+
+.dial .pins i.on {
+  background: var(--teal);
+  border-color: var(--teal);
+}
+
+.speech {
+  border-radius: 4px;
+  background: #fff3d8;
+  color: #1a0a2e;
+  box-shadow:
+    0 0 0 3px var(--night),
+    5px 6px 0 3px rgb(255 47 142 / 0.85);
+}
+
+.speech::after {
+  bottom: -12px;
+  border-top-color: #fff3d8;
+}
+
+.speech strong {
+  color: #b80f6b;
+}
+
+/* Cut scenes, and the big words */
+
+.cut-bar {
+  background: var(--night);
+}
+
+.cut-bar.low {
+  border-top: 3px solid var(--pink);
+}
+
+.cut-line b {
+  color: var(--yellow);
+}
+
+.cut-title strong {
+  justify-self: center;
+  padding: 0 0.12em 0.06em 0;
+  background: linear-gradient(#ffe96b, #ff9a3c 45%, #ff1f9c 85%);
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  text-transform: uppercase;
+  /* The title's ink edge: a shadow would show through the letters. */
+  filter: drop-shadow(0 3px 0 var(--night)) drop-shadow(0 0 14px rgb(11 5 20 / 0.7));
+}
+
+.cut-place {
+  color: var(--ink);
+  font-size: clamp(22px, 4vh, 38px);
+  text-shadow: 3px 3px 0 var(--pink);
+}
+
+.countdown {
+  color: var(--yellow);
+  font-size: 150px;
+  text-shadow: 6px 6px 0 var(--pink);
+}
+
+/* The title screen and the pause menu */
+
+.title-shade::after {
+  background: var(--night);
+}
+
+.pictured .title-shade {
+  background: none;
+}
+
+.poster {
+  position: absolute;
+  inset: 0;
+}
+
+.poster svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.poster-back {
+  fill: #fff3d8;
+}
+
+.poster-slab {
+  fill: url(#poster-dusk);
+}
+
+.poster-panel,
+.poster-slab,
+.poster-hero,
+.poster-back {
+  transition: transform 640ms cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+.intro .poster-panel {
+  animation: poster-panel 760ms cubic-bezier(0.16, 1, 0.3, 1) calc(320ms + var(--n) * 90ms)
+    backwards;
+}
+
+.intro .poster-slab {
+  animation: poster-slab 700ms cubic-bezier(0.16, 1, 0.3, 1) 200ms backwards;
+}
+
+.intro .poster-hero {
+  animation: poster-hero 800ms cubic-bezier(0.16, 1, 0.3, 1) 950ms backwards;
+}
+
+.intro .poster-back {
+  animation: poster-back 500ms linear 200ms backwards;
+}
+
+@keyframes poster-panel {
+  from {
+    transform: translate(calc(var(--x) * 700px), calc(var(--y) * 960px));
+  }
+}
+
+@keyframes poster-slab {
+  from {
+    transform: translateX(-760px);
+  }
+}
+
+@keyframes poster-hero {
+  from {
+    transform: translateY(960px);
+  }
+}
+
+@keyframes poster-back {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The pictures drift in their frames, each at its own pace. */
+.poster-picture {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: poster-drift calc(16s + var(--n) * 3s) ease-in-out infinite alternate;
+}
+
+@keyframes poster-drift {
+  from {
+    transform: scale(1.02);
+  }
+
+  to {
+    transform: scale(1.1) translate(-1.2%, 1.2%);
+  }
+}
+
+.leaving .poster-panel {
+  transform: translate(calc(var(--x) * 700px), calc(var(--y) * 960px));
+  transition-delay: calc(var(--n) * 30ms);
+}
+
+.leaving .poster-slab {
+  transform: translateX(-760px);
+}
+
+.leaving .poster-hero {
+  transform: translateY(960px);
+}
+
+.leaving .poster-back {
+  opacity: 0;
+  transition: none;
+}
+
+.title-screen {
+  padding-left: clamp(24px, 4.2vw, 84px);
+}
+
+.title-logo.own {
+  display: block;
+  padding: 0;
+  margin-bottom: 0;
+}
+
+.title-logo.own img {
+  display: block;
+  width: min(40vw, 86vh, 760px);
+  height: auto;
+  animation: logo-in 620ms cubic-bezier(0.2, 1.4, 0.4, 1) 640ms backwards;
+}
+
+.pause .title-logo.own img {
+  width: min(34vw, 560px);
+  animation-delay: 0ms;
+}
+
+.quick .title-logo.own img {
+  animation-delay: 60ms;
+}
+
+@keyframes logo-in {
+  from {
+    opacity: 0;
+    transform: scale(1.5) rotate(-5deg);
+  }
+}
+
+.leaving .title-logo.own img {
+  opacity: 0;
+  transform: translateX(-60vw);
+  transition:
+    opacity 400ms ease-in 150ms,
+    transform 560ms cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+.title-tagline {
+  max-width: 27ch;
+  color: var(--ink);
+}
+
+.title-play {
+  min-height: 58px;
+  padding: 10px 30px 12px 26px;
+  border-radius: 0;
+  background: var(--hot);
+  color: var(--night);
+  font-family: var(--heading);
+  font-size: 32px;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+  box-shadow: none;
+  clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+}
+
+.title-play::before {
+  display: none;
+}
+
+.title-play:hover,
+.title-play:focus-visible {
+  outline: none;
+  background: linear-gradient(100deg, #fff27a, #ffd23f 45%, #ff7a3c);
+  transform: translateX(8px);
+}
+
+.title-play kbd {
+  border-color: rgb(11 5 20 / 0.45);
+  color: var(--night);
+  font-size: 14px;
+  font-style: normal;
+}
+
+.title-subtitle {
+  color: #ff9fce;
+}
+
+.title-item {
+  padding: 7px 4px;
+  font-family: var(--heading);
+  font-size: 25px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.1;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+
+.title-item:hover,
+.title-item:focus-visible,
+.title-item.selected {
+  color: var(--teal);
+}
+
+.title-credit {
+  right: 0;
+  bottom: 14px;
+  padding: 3px 22px 4px;
+  background: var(--panel);
+  color: var(--ink);
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
+}
+
+/* A page over the poster has the pictures step back into the dark. */
+.pictured .title-shade::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, rgb(20 7 43 / 0.97) 45%, rgb(20 7 43 / 0.8));
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+
+.pictured.paged .title-shade::before {
+  opacity: 1;
+}
+
+.title-page .setting,
+.title-page .worlds li {
+  border-color: var(--line);
+}
+
+.title-page .tab.selected {
+  background: var(--pink);
+  color: var(--night);
+}
+
+.pause .title-shade {
+  background: linear-gradient(
+    98deg,
+    rgb(20 7 43 / 0.96) 0 38%,
+    var(--pink) 38.1% 38.5%,
+    rgb(43 10 107 / 0.62) 38.6%
+  );
+  backdrop-filter: blur(5px) saturate(1.2);
+}
+
+.pause.paged .title-shade {
+  background: linear-gradient(98deg, rgb(20 7 43 / 0.96) 55%, rgb(43 10 107 / 0.8));
+}
+
+@media (max-width: 820px), (max-aspect-ratio: 1 / 1) {
+  /* Upright: the man in the middle, and the menu under him. */
+  .poster {
+    inset: 0 auto 30% -44vh;
+    width: 125vh;
+  }
+
+  .poster-slab {
+    display: none;
+  }
+
+  .pictured .title-shade {
+    background: linear-gradient(0deg, var(--night) 32%, rgb(11 5 20 / 0.6) 56%, transparent 74%);
+  }
+
+  .title-screen {
+    align-content: end;
+    padding-bottom: 48px;
+  }
+
+  .title-logo.own img,
+  .pause .title-logo.own img {
+    width: min(86vw, 520px);
+  }
+
+  .pause .title-shade {
+    background: rgb(20 7 43 / 0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(
+    .poster-panel,
+    .poster-slab,
+    .poster-hero,
+    .poster-back,
+    .poster-picture,
+    .title-logo.own img
+  ) {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .leaving .poster {
+    opacity: 0;
+    transition: opacity 400ms;
+  }
+}

@@ -45,22 +45,30 @@ describe('the wardrobe', () => {
     const offers = offersAt(shop, purse(1000));
     expect(offers[0]).toMatchObject({ id: 'shuffle', price: SHUFFLE });
     expect(offers).toHaveLength(OUTFITS.length + 1);
-    expect(offers.find(({ id }) => id === `${WEAR}classic`)!.no).toBe('You have it on');
+    expect(offers.find(({ id }) => id === `${WEAR}palms`)!.no).toBe('You have it on');
     expect(offers.find(({ id }) => id === `${WEAR}king`)!.no).toContain('short');
-    const closet = readCloset({ wears: 'palms', owned: ['palms', 'mix:42'] });
+    const closet = readCloset({ wears: 'king', owned: ['king', 'mix:42'] });
     const later = offersAt(shop, purse(0, closet));
     expect(later.find(({ id }) => id === `${WEAR}classic`)).toMatchObject({ price: 0, free: true });
     expect(later.at(-1)).toMatchObject({ id: `${WEAR}mix:42`, free: true });
     const home = offersAt(house, purse(0, closet, new Set([house.id]))).map(({ id }) => id);
     expect(home.slice(0, 2)).toEqual(['morning', 'evening']);
-    expect(home.slice(2)).toEqual([`${WEAR}classic`, `${WEAR}palms`, `${WEAR}mix:42`]);
+    expect(home.slice(2)).toEqual([
+      `${WEAR}palms`,
+      `${WEAR}classic`,
+      `${WEAR}king`,
+      `${WEAR}mix:42`,
+    ]);
   });
 
   it('reads what was saved, and nothing that was not', () => {
-    expect(readCloset(undefined).wears).toBe('classic');
-    expect(readCloset({ wears: 'king', owned: [] }).wears).toBe('classic');
+    expect(readCloset(undefined).wears).toBe('palms');
+    expect(readCloset({ wears: 'king', owned: [] }).wears).toBe('palms');
+    // From before the palms were what one started in; and somebody who did choose the red shirt.
+    expect(readCloset({ wears: 'classic', owned: ['classic'] }).wears).toBe('palms');
+    expect(readCloset({ wears: 'classic', owned: ['palms', 'classic'] }).wears).toBe('classic');
     const closet = readCloset({ wears: 'mix:7', owned: ['mix:7', 'mix:x', 'emperor', 3] });
-    expect([...closet.owned]).toEqual(['classic', 'mix:7']);
+    expect([...closet.owned]).toEqual(['palms', 'classic', 'mix:7']);
     expect(nameOf(closet.wears)).toContain('7');
     expect(lookOf(closet.wears)).toEqual(shuffled(7));
   });

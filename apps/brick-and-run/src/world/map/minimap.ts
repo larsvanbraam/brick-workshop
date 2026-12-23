@@ -6,7 +6,7 @@ import { RAILS, alongLine, betweenStops, isUnder, metroLine } from '../metro/und
 import { brickamiColumn } from './column.ts';
 import { brickamiStructures } from '../city/structures.ts';
 
-/** Brickami from above, for the map: warm streets on a dark sea, like a printed city plan. */
+/** Brickami from above, for the map: bright streets through a violet town, as if drawn in neon. */
 
 export const MAP_BOUNDS = { x0: 50, z0: 0, x1: 2080, z1: 2440 } as const;
 /** Studs per pixel. */
@@ -40,18 +40,28 @@ export function locate(x: number, z: number): ReturnType<NonNullable<GameMap['lo
 }
 
 const GROUND: Partial<Record<Biome, number>> = {
-  sea: 0x1f5c78,
-  beach: 0xecd9a4,
-  meadow: 0x86b46a,
-  forest: 0x56894f,
-  rock: 0xa59d92,
-  road: 0xfff3dc,
-  pavement: 0xcbb99f,
-  yard: 0xa8c883,
-  field: 0x6fae4e,
-  marsh: 0x7d9a5c,
-  river: 0x4f9aa8,
+  sea: 0x24106b,
+  beach: 0xffb06e,
+  meadow: 0x1fa596,
+  forest: 0x147a78,
+  rock: 0x7a66a8,
+  road: 0xffd9ea,
+  pavement: 0x6a56a8,
+  yard: 0x2bb8a2,
+  field: 0x1c9a8c,
+  marsh: 0x1a7f70,
+  river: 0x3a22a0,
 };
+/** What the roofs and crops, in their own colours, lean toward, and how far. */
+const DUSK = 0x342a78;
+const LEAN = 0.5;
+const channel = (color: number, shift: number) => (color >> shift) & 255;
+const dusky = (color: number) =>
+  [16, 8, 0].reduce(
+    (sum, shift) =>
+      sum | (Math.round(channel(color, shift) * (1 - LEAN) + channel(DUSK, shift) * LEAN) << shift),
+    0,
+  );
 
 const hexOf = new Map(COLORS.map((color) => [color.id, Number.parseInt(color.hex.slice(1), 16)]));
 
@@ -72,7 +82,7 @@ export function drawBrickami(seed: number): Uint8ClampedArray {
       const shade = column.water ? 0.85 + column.height * 0.07 : 0.88 + column.height * 0.012;
       // The farm's fields in the colour of what grows there.
       const crop = column.biome === 'field' && districtOf(x, z) === 'farm';
-      const ground = crop ? hexOf.get(column.paint ?? 70) : GROUND[column.biome];
+      const ground = crop ? dusky(hexOf.get(column.paint ?? 70)!) : GROUND[column.biome];
       put(px, py, ground ?? 0x888888, shade);
     }
   for (const { bounds, color, block } of brickamiStructures(seed)) {
@@ -82,7 +92,7 @@ export function drawBrickami(seed: number): Uint8ClampedArray {
         put(
           Math.floor((x - MAP_BOUNDS.x0) / MAP_STEP),
           Math.floor((z - MAP_BOUNDS.z0) / MAP_STEP),
-          hexOf.get(color) ?? 0x888888,
+          dusky(hexOf.get(color) ?? 0x888888),
           0.82,
         );
   }

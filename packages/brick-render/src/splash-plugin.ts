@@ -17,6 +17,8 @@ export interface SplashOptions {
     shadow?: string;
     accent?: string;
   };
+  /** The letters' bricks, in turn, each with the ink on it. */
+  bricks?: readonly (readonly [color: string, ink: string])[];
   /**
    * `bricks` (the default) drops the title in as lettered bricks, like Brick World's title
    * screen; `minimal` is a small brick mark, the title, a hairline bar and the status line.
@@ -41,13 +43,13 @@ const LETTER_BRICKS = [
 ] as const;
 
 /** The title as words of tilted, coloured letter bricks, which drop in one by one. */
-function logoMarkup(title: string) {
+function logoMarkup(title: string, bricks: NonNullable<SplashOptions['bricks']>) {
   let at = 0;
   const words = title.split(' ').map((word) => {
     const letters = [...word]
       .map((letter) => {
         const index = at++;
-        const [color, ink] = LETTER_BRICKS[index % LETTER_BRICKS.length];
+        const [color, ink] = bricks[index % bricks.length]!;
         const tilt = (((index * 37) % 7) - 3) * 0.9;
         return `<span class="splash-letter" style="--c: ${color}; --ink: ${ink}; --i: ${index}; --tilt: ${tilt}deg">${escape(letter)}</span>`;
       })
@@ -57,9 +59,13 @@ function logoMarkup(title: string) {
   return `<h1 class="splash-logo" aria-label="${escape(title)}" style="--letters: ${at}">${words.join('')}</h1>`;
 }
 
-function bricksMarkup(title: string, message: string) {
+function bricksMarkup(
+  title: string,
+  message: string,
+  bricks: NonNullable<SplashOptions['bricks']>,
+) {
   return (
-    logoMarkup(title) +
+    logoMarkup(title, bricks) +
     `<div class="splash-studs" role="progressbar" aria-label="Loading ${escape(title)}">` +
     '<span></span>'.repeat(5) +
     `</div>` +
@@ -85,6 +91,7 @@ export function splashPlugin({
   title,
   message,
   colors = {},
+  bricks = LETTER_BRICKS,
   variant = 'bricks',
   font,
   cursor = false,
@@ -106,7 +113,9 @@ export function splashPlugin({
     .join('; ');
   const markup =
     `<div id="app-splash" role="status" aria-live="polite"${vars ? ` style="${vars}"` : ''}>` +
-    (variant === 'minimal' ? minimalMarkup(title, message, cursor) : bricksMarkup(title, message)) +
+    (variant === 'minimal'
+      ? minimalMarkup(title, message, cursor)
+      : bricksMarkup(title, message, bricks)) +
     `</div>`;
   return {
     name: 'brick-workshop:splash',

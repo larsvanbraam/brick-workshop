@@ -72,9 +72,12 @@ by `Apron.tsx`). What stands about there is in `src/world/builds/hangar.ts`, and
   after five seconds.
 - **Health.** Hit someone and they hit back; it takes a few blows before they fall apart. Punches and blasts wear
   you down, rest brings you back, and with nothing left you wake up at the nearest hospital, 5% lighter.
-- **Suit Yourself**, on either side of the bay (👔), sells twelve outfits and shuffles whatever else is in the drawer. Pick one
+- **Suit Yourself**, on either side of the bay (👔), sells ten outfits besides the two you start with and shuffles whatever else is in the drawer. Pick one
   to try it on. What you have bought hangs in every house you own. The clothes are in `src/play/wardrobe`: `outfits.ts` says
   what is worn with what, `prints.ts` draws what is printed on it.
+- **The look** is the game's poster (`art/poster.jpg`), in `src/look`: `poster.tsx` puts its panels up behind the title
+  screen, `sky.ts` colours the day (sunny at noon, gold in the afternoon, pink for as long as the sunset lasts, violet at
+  night) and `look.css` everything over the picture. `run.css` says where that goes.
 - **Plate Armor** (200 studs at Arms and Legs, less for a worn one) takes punches and blasts until it breaks, and does
   not mend. Three lie about, none of them where it is safe. It is no help against being separated, or in a car that goes up.
 - **Studs** buy weapons at Arms and Legs, houses with a bed and a drive that keeps a car, and the paint

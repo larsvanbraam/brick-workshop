@@ -27,18 +27,10 @@ const plain = (torso: number, legs: number, rest: Partial<MinifigOutfit> = {}): 
 
 export const OUTFITS: readonly Outfit[] = [
   {
-    id: 'classic',
-    name: 'The Usual',
-    detail: 'Red shirt, blue trousers',
-    price: 0,
-    line: 'As it came out of the box.',
-    look: CLASSIC_OUTFIT,
-  },
-  {
     id: 'palms',
     name: 'Vacation Mode',
     detail: 'Palms, denim, and a proper beard',
-    price: 200,
+    price: 0,
     line: 'Out of office. Back whenever the sun goes down.',
     look: plain(323, 73, {
       head: BLANK,
@@ -49,6 +41,14 @@ export const OUTFITS: readonly Outfit[] = [
         legs: print.JEANS,
       },
     }),
+  },
+  {
+    id: 'classic',
+    name: 'Out of the Box',
+    detail: 'Red shirt, blue trousers',
+    price: 0,
+    line: 'Factory settings.',
+    look: CLASSIC_OUTFIT,
   },
   {
     id: 'vest',
@@ -198,6 +198,10 @@ export const OUTFITS: readonly Outfit[] = [
   },
 ];
 
+/** What everybody starts out with, the first of them on. */
+const OWN = OUTFITS.filter(({ price }) => price === 0).map(({ id }) => id);
+const USUAL = OUTFITS[0]!;
+
 export const outfitById = (id: string) => OUTFITS.find((outfit) => outfit.id === id) ?? null;
 
 /** What a go at the shuffle costs. */
@@ -279,20 +283,23 @@ export interface Closet {
 export const lookOf = (wears: string): MinifigOutfit =>
   wears.startsWith('mix:')
     ? shuffled(Number(wears.slice(4)))
-    : (outfitById(wears)?.look ?? CLASSIC_OUTFIT);
+    : (outfitById(wears)?.look ?? USUAL.look);
 export const nameOf = (wears: string) =>
   wears.startsWith('mix:')
     ? `Random Reassembly no. ${wears.slice(4)}`
-    : (outfitById(wears)?.name ?? 'The Usual');
+    : (outfitById(wears)?.name ?? USUAL.name);
 
 /** Reads what a save game kept, whatever may have become of it. */
 export function readCloset(value: unknown): Closet {
   const kept = (value ?? {}) as { wears?: unknown; owned?: unknown };
   const sound = (id: unknown): id is string =>
     typeof id === 'string' && (outfitById(id) !== null || /^mix:\d{1,9}$/.test(id));
-  const owned = new Set([
-    'classic',
-    ...(Array.isArray(kept.owned) ? kept.owned.filter(sound) : []),
-  ]);
-  return { owned, wears: sound(kept.wears) && owned.has(kept.wears) ? kept.wears : 'classic' };
+  const had = Array.isArray(kept.owned) ? kept.owned.filter(sound) : [];
+  const owned = new Set([...OWN, ...had]);
+  // Whoever only ever had the red shirt never chose it: it was all there was at the time.
+  const chose = had.length !== 1 || had[0] !== 'classic';
+  return {
+    owned,
+    wears: chose && sound(kept.wears) && owned.has(kept.wears) ? kept.wears : USUAL.id,
+  };
 }

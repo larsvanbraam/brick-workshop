@@ -76,6 +76,10 @@
       "types": "./src/minifig-parts.ts",
       "import": "./src/minifig-parts.ts"
     },
+    "./grade": {
+      "types": "./src/grade.ts",
+      "import": "./src/grade.ts"
+    },
     "./motion-blur": {
       "types": "./src/motion-blur.ts",
       "import": "./src/motion-blur.ts"
