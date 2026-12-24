@@ -40,10 +40,15 @@ const FRAGMENT = /* glsl */ `
     return fract(52.9829189 * fract(dot(pixel, vec2(0.06711056, 0.00583715))));
   }
 
+  // Blended from the pixels round a spot, but none past the last in use: what is there is stale.
+  vec2 occlusionAt(const in vec2 uv) {
+    return textureLod(occlusion, min(uv, 1.0 - 0.5 / shadedSize) * shaded, 0.0).xy;
+  }
+
   // The light left at a sharp pixel: of the four half-size pixels round it, those as far away as it is.
   float openAt(const in vec2 uv, const in float away) {
     // On a surface that carries on all round, which is most of the picture, the four just blend.
-    vec2 blend = textureLod(occlusion, uv * shaded, 0.0).xy;
+    vec2 blend = occlusionAt(uv);
     if (abs(blend.y - away) < away * 0.004) return blend.x;
     vec2 at = uv * shadedSize - 0.5;
     ivec2 corner = max(ivec2(floor(at)), ivec2(0));
@@ -64,7 +69,7 @@ const FRAGMENT = /* glsl */ `
   vec4 shadedAt(const in vec2 uv, const in vec2 at) {
     vec4 color = textureLod(inputBuffer, at, 0.0);
     #ifdef OCCLUSION
-      color.rgb *= textureLod(occlusion, uv * shaded, 0.0).x;
+      color.rgb *= occlusionAt(uv).x;
     #endif
     return color;
   }

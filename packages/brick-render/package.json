@@ -84,6 +84,10 @@
       "types": "./src/finish-view.tsx",
       "import": "./src/finish-view.tsx"
     },
+    "./governor-view": {
+      "types": "./src/governor-view.tsx",
+      "import": "./src/governor-view.tsx"
+    },
     "./grade": {
       "types": "./src/grade.ts",
       "import": "./src/grade.ts"

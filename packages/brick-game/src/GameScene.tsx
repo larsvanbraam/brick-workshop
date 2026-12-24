@@ -21,8 +21,7 @@ import {
 import type { Color, Group, Object3D } from 'three';
 import { PLATE_HEIGHT, footprint } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
-import { getCinematicDpr } from '@brick-workshop/render/cinematic-look';
-import { POWER_SAVING_MAX_PIXELS, usePowerSaving } from '@brick-workshop/render/power-saving';
+import { FrameGovernor, useCappedDpr } from '@brick-workshop/render/governor-view';
 import type { BatchLayerStats, BatchStats } from '@brick-workshop/render/ldraw-batches';
 import { partMesh } from '@brick-workshop/render/part-mesh';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
@@ -188,7 +187,7 @@ export function GameScene(props: GameSceneProps) {
   const cutscene = props.addon?.cutscene;
   /** Whether the player has hold of anything: not while a cut scene is on. */
   const hands = props.playing && !cutscene;
-  const [dpr, lowerDpr] = useCappedDpr();
+  const dpr = useCappedDpr();
   const focus = useMemo(() => new Vector3(start.x, GROUND_TOP, start.z), [start]);
   const [figureDone, setFigureDone] = useState(false);
   const figureReady = useCallback(() => setFigureDone(true), []);
@@ -201,7 +200,7 @@ export function GameScene(props: GameSceneProps) {
       dpr={dpr}
       aria-label={game().title}
     >
-      <FrameGovernor onSlow={lowerDpr} />
+      <FrameGovernor />
       {MEASURED && <Bench probe={probe} clock={props.clock} />}
       <GameStage
         size={buildArea}
@@ -330,74 +329,6 @@ function Bench({ probe, clock }: { probe: { current: WalkProbe | null }; clock: 
   useEffect(() => {
     Object.assign(window, { brickGame: { scene, gl, camera, probe, clock } });
   }, [scene, gl, camera, probe, clock]);
-  return null;
-}
-
-/** The most pixels the canvas draws: about a 1080p screen's worth. */
-const MAX_PIXELS = 2_000_000;
-
-/**
- * The canvas's pixel ratio: the screen's, but capped. At a high-density screen's full ratio the
- * canvas holds millions of pixels, each lit, shadowed and shaded for ambient occlusion every
- * frame; capping them keeps walking smooth. A device saving power (a low battery, a busy CPU)
- * gets a smaller budget from the start.
- */
-function useCappedDpr() {
-  const saving = usePowerSaving();
-  const measure = () =>
-    getCinematicDpr(
-      window.innerWidth,
-      window.innerHeight,
-      window.devicePixelRatio || 1,
-      saving ? POWER_SAVING_MAX_PIXELS : MAX_PIXELS,
-    );
-  const [dpr, setDpr] = useState(measure);
-  // How much of that ratio is kept: it only goes down, when frames run slow, and starts over
-  // when the window is resized or the device starts or stops saving power.
-  const [kept, setKept] = useState(1);
-  useEffect(() => {
-    const resize = () => {
-      setDpr(measure());
-      setKept(1);
-    };
-    resize();
-    window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
-    // `measure` only reads `saving` and the window.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saving]);
-  const lower = useCallback(() => setKept((was) => Math.max(MIN_KEPT_DPR, was * 0.85)), []);
-  return [Math.max(0.5, dpr * kept), lower] as const;
-}
-
-/** The least of the pixel ratio the governor leaves, as a share of the capped ratio. */
-const MIN_KEPT_DPR = 0.55;
-/** Frames in one judgement of the frame rate. */
-const GOVERNOR_FRAMES = 90;
-/** A judged stretch slower than this (about 33 fps) costs the canvas some resolution. */
-const SLOW_FRAME = 0.03;
-
-/**
- * Watches how long frames take and asks for a lower pixel ratio when they run slow, so a weak
- * GPU trades sharpness for smoothness. Pauses (a still scene draws nothing) and the first
- * seconds, while chunks build, do not count; the slowest tenth of a stretch is dropped as spikes.
- */
-function FrameGovernor({ onSlow }: { onSlow: () => void }) {
-  const [state] = useState(() => ({ deltas: [] as number[], settled: 0 }));
-  useFrame((_, delta) => {
-    state.settled += delta;
-    if (state.settled < 4 || delta > 0.25) return;
-    state.deltas.push(delta);
-    if (state.deltas.length < GOVERNOR_FRAMES) return;
-    const kept = state.deltas.sort((a, b) => a - b).slice(0, Math.floor(GOVERNOR_FRAMES * 0.9));
-    state.deltas.length = 0;
-    const mean = kept.reduce((sum, value) => sum + value, 0) / kept.length;
-    if (mean > SLOW_FRAME) {
-      onSlow();
-      // The new size settles before it is judged again.
-      state.settled = 2;
-    }
-  });
   return null;
 }
 

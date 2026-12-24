@@ -4,7 +4,7 @@
  * collecting, `bench.end()` hands it over.
  */
 {
-  localStorage.setItem('bench', '1');
+  localStorage.setItem('bench', window.GOVERNED ? 'governed' : '1');
   navigator.getGamepads = () => [];
   // A low battery or a busy machine would have the games draw fewer pixels, now and not the next time.
   navigator.getBattery = undefined;
@@ -158,7 +158,10 @@
     },
     end() {
       on = false;
-      const size = gl ? `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}` : '';
+      const scale = Number(gl?.canvas.dataset.scale ?? 1);
+      const size = gl
+        ? `${gl.drawingBufferWidth}x${gl.drawingBufferHeight}${scale < 1 ? ` at ${scale}` : ''}`
+        : '';
       const count = Math.max(1, log.cpu.length);
       return {
         ...log,

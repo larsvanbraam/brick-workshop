@@ -9,6 +9,8 @@
  *   --size=480x270    the window, 1728x1000 when left out; a tiny one leaves the GPU little to do, so what is
  *                     left is the script's own time
  *   --paced           at a display's pace (60 Hz in a headless browser) instead of as fast as it goes
+ *   --governor        lets the games lower their resolution to keep up, which is held still otherwise;
+ *                     with --paced, as without it there is no display to keep up with
  *   --seconds=8       how long each scene is measured
  *   --query=a=1&b     more for the page's address
  *   --eval=code       runs this in the page once the scene has started, to try something
@@ -146,6 +148,7 @@ try {
   });
   page.on('pageerror', (error) => console.error('in the page:', error.message));
   await page.addInitScript(`window.GPU_TIMES = ${Boolean(options.gpu)}`);
+  await page.addInitScript(`window.GOVERNED = ${Boolean(options.governor)}`);
   await page.addInitScript({ path: fileURLToPath(new URL('./probe.js', import.meta.url)) });
   const wanted = options.scenes?.split(',') ?? Object.keys(game.scenes);
   const extra = options.query ? `&${options.query}` : '';

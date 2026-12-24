@@ -4,6 +4,7 @@ import { useLDrawLibrary } from '@brick-workshop/render/ldraw';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import { Loader } from '@brick-workshop/render/loader';
 import { dismissSplash } from '@brick-workshop/render/splash';
+import { FrameGovernor } from '@brick-workshop/render/governor-view';
 import { usePowerSaving } from '@brick-workshop/render/power-saving';
 import { SLAB_PART_IDS, buildChamber } from './chambers/builder.ts';
 import type { ChamberSpec } from './chambers/builder.ts';
@@ -156,6 +157,7 @@ function Play({
         dpr={saving ? 1 : [1, 1.5]}
         aria-label={`Brick Shift: ${spec.title}`}
       >
+        <FrameGovernor />
         <Stage
           game={game}
           input={input}
@@ -321,6 +323,7 @@ export function App() {
             dpr={saving ? 1 : [1, 1.5]}
             aria-hidden
           >
+            <FrameGovernor />
             <Backdrop models={library.models} />
           </Canvas>
           <TitleMenu shared={shared} />
