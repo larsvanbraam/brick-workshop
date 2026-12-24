@@ -28,10 +28,13 @@ const DRIVEN = ['s4b', 's5a', 's5b', 's7', 's8'];
 
 /** What the film needs of the game's code, changed on its way to the browser; the files stay as they are. */
 const CHANGES = {
-  'GameScene.tsx': [
-    // Four pixels for one, with nothing given up to be quicker, and nobody in the way.
+  // Four pixels for one, with nothing given up to be quicker.
+  'brick-render/src/governor-view.tsx': [
     [/MAX_PIXELS = (2_000_000|2e6|2000000)/, 'MAX_PIXELS = 9e6'],
-    [/MIN_KEPT_DPR = 0?\.55/, 'MIN_KEPT_DPR = 1'],
+    [/if \(timing\.held\) return/, 'return'],
+  ],
+  'GameScene.tsx': [
+    // Nobody in the way.
     [/\.\.\.residentsOf\(terrain, x, z\)/, '...[]'],
     [/if \(people\) specs\.push/, 'if (false) specs.push'],
   ],
