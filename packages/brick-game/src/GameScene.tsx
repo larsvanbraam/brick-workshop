@@ -23,8 +23,8 @@ import { PLATE_HEIGHT, footprint } from '@brick-workshop/engine';
 import type { Brick } from '@brick-workshop/engine';
 import { FrameGovernor, useCappedDpr } from '@brick-workshop/render/governor-view';
 import type { BatchLayerStats, BatchStats } from '@brick-workshop/render/ldraw-batches';
-import { partMesh } from '@brick-workshop/render/part-mesh';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
+import { shaderSamples } from './samples.ts';
 import { displayHex } from '@brick-workshop/render/ldraw-materials';
 import { WalkMode } from '@brick-workshop/walk/walk-view';
 import { Wanderers } from '@brick-workshop/npc/wanderers';
@@ -355,7 +355,7 @@ function FirstView({
   const drawn = useSyncExternalStore(shown.subscribe, shown.getSnapshot);
   const { invalidate, gl, scene, camera } = useThree();
   const complete = figure && (chunks ?? []).every((key) => drawn.has(key));
-  /** A part drawn piece by piece, for its shaders; the minifigure's head always loads. */
+  /** What the samples are made of (see `shaderSamples`); the minifigure's head always loads. */
   const sample = models[MINIFIG_BODY[0]];
   /** Once is enough: coming back to the start later draws its chunks anew. */
   const reported = useRef(false);
@@ -363,16 +363,8 @@ function FirstView({
     if (!complete || !onFirstView || reported.current) return;
     let cancelled = false;
     let frame = 0;
-    // Animals and vehicles are drawn from parts of their own, edges and all, with shaders nothing
-    // here may need yet: the first one to walk into view would hold the game up while they are
-    // made. So one such part is drawn as well, for real, as only that makes the very shaders.
-    const extra = sample && partMesh(sample, 4);
-    if (extra) {
-      extra.scale.setScalar(1e-4);
-      extra.position.copy(camera.position);
-      extra.traverse((object) => (object.frustumCulled = false));
-      scene.add(extra);
-    }
+    const samples = sample && shaderSamples(sample, camera.position, scene);
+    if (samples) scene.add(samples);
     // Compile every shader the first view needs, then let two frames draw it, so the screen
     // lifts off a finished picture and not the first hitch.
     const wait = (frames: number, then: () => void) => {
@@ -385,18 +377,19 @@ function FirstView({
     void Promise.race([gl.compileAsync(scene, camera), enough])
       .catch(() => {})
       .then(() => {
-        if (!cancelled)
-          wait(2, () => {
-            reported.current = true;
-            // Not disposed of: that would let the shaders go too.
-            if (extra) scene.remove(extra);
-            onFirstView();
-          });
+        if (cancelled) return;
+        // Their shadows have shaders too.
+        gl.shadowMap.needsUpdate = true;
+        wait(2, () => {
+          reported.current = true;
+          if (samples) scene.remove(samples);
+          onFirstView();
+        });
       });
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
-      if (extra) scene.remove(extra);
+      if (samples) scene.remove(samples);
     };
   }, [complete, onFirstView, invalidate, gl, scene, camera, sample]);
   return null;
