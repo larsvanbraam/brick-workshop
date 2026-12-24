@@ -23,10 +23,15 @@ interface Insides {
   _multiDrawCount: number;
   _indirectTexture: DataTexture;
   _matricesTexture: DataTexture;
+  _maxVertexCount: number;
   _maxIndexCount: number;
 }
 
-const ROOM = { parts: 1024, vertices: 120_000, indices: 120_000 } as const;
+/**
+ * Room for all that a city full of cars and people was seen to need, and a half more: growing means sending
+ * all of it to the graphics card again, in the middle of a drive.
+ */
+const ROOM = { parts: 1024, vertices: 320_000, indices: 960_000 } as const;
 
 const view = new Matrix4();
 const frustum = new Frustum();
@@ -77,11 +82,12 @@ class PartBatch {
     const { mesh } = this;
     const vertices = shape.getAttribute('position').count;
     const indexed = numbered(shape);
-    if (mesh.unusedVertexCount < vertices || mesh.unusedIndexCount < vertices) {
-      const inside = mesh as unknown as Insides & { _maxVertexCount: number };
+    const indices = indexed.getIndex()!.count;
+    if (mesh.unusedVertexCount < vertices || mesh.unusedIndexCount < indices) {
+      const { _maxVertexCount: most, _maxIndexCount: mostIndices } = mesh as unknown as Insides;
       mesh.setGeometrySize(
-        inside._maxVertexCount * 2 + vertices,
-        inside._maxIndexCount * 2 + vertices,
+        mesh.unusedVertexCount < vertices ? most * 2 + vertices : most,
+        mesh.unusedIndexCount < indices ? mostIndices * 2 + indices : mostIndices,
       );
     }
     this.shapes.set(shape, mesh.getGeometryRangeAt(mesh.addGeometry(indexed))!);
