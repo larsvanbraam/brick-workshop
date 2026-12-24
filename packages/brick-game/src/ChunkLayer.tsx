@@ -350,6 +350,7 @@ export const ChunkLayer = memo(function ChunkLayer({
     const frustum = viewFrustum(state.camera, elapsedTime);
     const hurry = hurried(state.camera, elapsedTime);
     for (const draw of draws.values()) draw.frame(frustum, hurry);
+    CHUNK_LOOKS.send(state.gl);
   });
   return <primitive object={group} matrixAutoUpdate={false} dispose={null} />;
 });

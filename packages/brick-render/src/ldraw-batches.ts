@@ -14,7 +14,15 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import type { Color, DataTexture, Frustum, Intersection, Material, Raycaster } from 'three';
+import type {
+  Color,
+  DataTexture,
+  Frustum,
+  Intersection,
+  Material,
+  Raycaster,
+  WebGLRenderer,
+} from 'three';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
 import { LDrawConditionalLineMaterial } from 'three/addons/materials/LDrawConditionalLineMaterial.js';
 import {
@@ -844,6 +852,10 @@ class GeometryStore {
   /** The standalone geometry behind each id, for raycasts. */
   readonly sources: BufferGeometry[] = [];
   private readonly spare: number[] = [];
+  /** The attributes' buffers on the GPU and what they still lack, once `send` looks after them. */
+  private readonly buffers = new Map<BufferAttribute, WebGLBuffer>();
+  private waiting: { attribute: BufferAttribute; start: number; count: number }[] = [];
+  private context: WebGL2RenderingContext | null = null;
   private readonly vertices: Gaps;
   private readonly indices: Gaps;
 
@@ -920,7 +932,7 @@ class GeometryStore {
     delete this.sources[id];
     this.spare.push(id);
     // The last one out: the buffers go too, and are made again if anything comes back.
-    if (this.spare.length === this.infos.length) this.geometry.dispose();
+    if (this.spare.length === this.infos.length) this.forget();
   }
 
   /** Room in the buffers for the attributes geometries here have, which the first one tells. */
@@ -929,42 +941,116 @@ class GeometryStore {
     for (const [name, attribute] of Object.entries(like.attributes)) {
       const { itemSize } = attribute as BufferAttribute;
       const array = new Float32Array(this.vertices.size * itemSize);
-      this.geometry.setAttribute(name, fresh(array, itemSize));
+      this.geometry.setAttribute(name, this.fresh(array, itemSize));
     }
-    if (like.index) this.geometry.setIndex(fresh(new Uint32Array(this.indices.size), 1));
+    if (like.index) this.geometry.setIndex(this.fresh(new Uint32Array(this.indices.size), 1));
+  }
+
+  /** Lets go of the buffers on the GPU; the geometry itself stays, as every mesh here has it. */
+  private forget() {
+    this.geometry.dispose();
+    this.buffers.clear();
+    this.waiting = [];
   }
 
   private grow(vertices: number, indices: number) {
-    // Forgets the old buffers on the GPU; the geometry itself stays, as every mesh here has it.
-    this.geometry.dispose();
+    this.forget();
     if (vertices) {
       this.vertices.grow(Math.max(this.vertices.size * 2, this.vertices.size + vertices));
       for (const [name, attribute] of Object.entries(this.geometry.attributes)) {
         const { array: old, itemSize } = attribute as BufferAttribute;
         const array = new Float32Array(this.vertices.size * itemSize);
         array.set(old);
-        this.geometry.setAttribute(name, fresh(array, itemSize));
+        this.geometry.setAttribute(name, this.fresh(array, itemSize));
       }
     }
     if (indices) {
       this.indices.grow(Math.max(this.indices.size * 2, this.indices.size + indices));
       const array = new Uint32Array(this.indices.size);
       array.set(this.geometry.index!.array);
-      this.geometry.setIndex(fresh(array, 1));
+      this.geometry.setIndex(this.fresh(array, 1));
     }
   }
 
   private changed(attribute: BufferAttribute, start: number, count: number) {
-    attribute.addUpdateRange(start, count);
-    attribute.needsUpdate = true;
+    if (this.buffers.has(attribute)) this.waiting.push({ attribute, start, count });
+    else {
+      attribute.addUpdateRange(start, count);
+      attribute.needsUpdate = true;
+    }
+  }
+
+  /** The first upload sends all of an attribute, so the ranges gathered until then go. */
+  private fresh(array: Float32Array | Uint32Array, itemSize: number) {
+    const attribute = new BufferAttribute(array, itemSize);
+    attribute.onUpload(() => {
+      attribute.clearUpdateRanges();
+      const { context: gl } = this;
+      if (!gl) return;
+      // three keeps its buffers to itself, but this one it has only just bound.
+      const indices = attribute === this.geometry.index;
+      const bound = indices ? gl.ELEMENT_ARRAY_BUFFER_BINDING : gl.ARRAY_BUFFER_BINDING;
+      this.buffers.set(attribute, gl.getParameter(bound) as WebGLBuffer);
+    });
+    return attribute;
+  }
+
+  /**
+   * Sends what was added since. Written straight into a buffer the last frame is still drawn from, a
+   * few kilobytes have the driver copy all of it first, tens of megabytes; so they go into a small
+   * buffer of their own, and the GPU puts them in place when it gets there.
+   */
+  send(gl: WebGL2RenderingContext) {
+    if (this.context !== gl) {
+      this.context = gl;
+      this.buffers.clear();
+    }
+    const { waiting } = this;
+    if (!waiting.length) return;
+    this.waiting = [];
+    for (const indices of [false, true]) {
+      const parts = waiting.filter(
+        ({ attribute }) => (attribute === this.geometry.index) === indices,
+      );
+      const packed = new Uint8Array(parts.reduce((total, { count }) => total + count * 4, 0));
+      if (!packed.length) continue;
+      let at = 0;
+      for (const { attribute, start, count } of parts) {
+        const { buffer, byteOffset } = attribute.array;
+        packed.set(new Uint8Array(buffer, byteOffset + start * 4, count * 4), at);
+        at += count * 4;
+      }
+      gl.bindBuffer(gl.COPY_READ_BUFFER, stagingOf(gl)[indices ? 'indices' : 'vertices']);
+      gl.bufferData(gl.COPY_READ_BUFFER, packed, gl.STREAM_COPY);
+      at = 0;
+      for (const { attribute, start, count } of parts) {
+        gl.bindBuffer(gl.COPY_WRITE_BUFFER, this.buffers.get(attribute)!);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, at, start * 4, count * 4);
+        at += count * 4;
+      }
+      gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+      gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
+    }
   }
 }
 
-/** A store's attribute. The first upload sends all of it, so the ranges gathered until then go. */
-function fresh(array: Float32Array | Uint32Array, itemSize: number) {
-  const attribute = new BufferAttribute(array, itemSize);
-  attribute.onUpload(() => attribute.clearUpdateRanges());
-  return attribute;
+type Staging = { vertices: WebGLBuffer; indices: WebGLBuffer };
+const stagings = new WeakMap<WebGL2RenderingContext, Staging>();
+/** The small buffers uploads go through, a pair for all stores: filled anew each time. */
+function stagingOf(gl: WebGL2RenderingContext) {
+  let staging = stagings.get(gl);
+  if (!staging) {
+    staging = { vertices: gl.createBuffer(), indices: gl.createBuffer() };
+    stagings.set(gl, staging);
+    // What a buffer is first bound as says for good what it may hold, and indices are only copied
+    // from a buffer of indices. That binding belongs to whatever is being drawn, so it is put back.
+    const drawn = gl.getParameter(gl.VERTEX_ARRAY_BINDING) as WebGLVertexArrayObject | null;
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, staging.indices);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+    gl.bindVertexArray(drawn);
+  }
+  return staging;
 }
 
 /** The parts of three's batched mesh this file works with directly. */
@@ -1083,6 +1169,15 @@ export class LookCache {
     this.stores = Object.fromEntries(
       STORE_KINDS.map((kind) => [kind, [new GeometryStore(room[kind] ?? SMALL_ROOM)]]),
     ) as Record<StoreKind, GeometryStore[]>;
+  }
+
+  /**
+   * Sends the parts that came since to the GPU. For a world that streams in: called every frame before
+   * it is drawn, it keeps new parts from holding the frame up (see `GeometryStore.send`).
+   */
+  send(renderer: WebGLRenderer) {
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    for (const stores of Object.values(this.stores)) for (const store of stores) store.send(gl);
   }
 
   /** The store that is there from the start. */
