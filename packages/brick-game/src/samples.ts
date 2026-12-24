@@ -22,7 +22,7 @@ const CLEAR = 47;
  * first of each would hold the game up for a tenth of a second and more while they are made, so these are
  * drawn once behind the loading screen, for real, as only that makes the very shaders:
  *
- * - a part by itself, edges and all, as animals and vehicles have them;
+ * - a part by itself, solid and see-through, edges and all, as animals and vehicles have them;
  * - the same part among all those that move about, which are drawn in one go: that has a shader of its own,
  *   and buffers with room for a city that are better sent now as well;
  * - a see-through brick, for a start without a window in sight;
@@ -44,7 +44,15 @@ export function shaderSamples(model: Group, at: Vector3, scene: Scene): Group {
   const moving = new Group();
   moving.add(partMesh(model, RED));
   const samples = new Group();
-  samples.add(moving, partMesh(model, RED), glass.object, simple.object, held, outline);
+  samples.add(
+    moving,
+    partMesh(model, RED),
+    partMesh(model, CLEAR),
+    glass.object,
+    simple.object,
+    held,
+    outline,
+  );
   samples.scale.setScalar(1e-4);
   samples.position.copy(at);
   samples.traverse((object) => {

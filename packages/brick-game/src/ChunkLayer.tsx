@@ -11,6 +11,7 @@ import { CHUNK } from './chunks.ts';
 import type { ShownChunks } from './FarView.tsx';
 import type { FrameWork } from './frame-work.ts';
 import { requestShadows } from './shadows.ts';
+import { sendNow } from './warm-up.ts';
 import type { WorldStore } from './world-store.ts';
 
 /** What each chunk draws: its batches, for the crosshair to hit and the outlines to dim. */
@@ -236,6 +237,8 @@ class ChunkDraw implements ChunkDrawing {
     }
     this.building = false;
     this.simple.update(fallback, buildArea);
+    if (!this.object.visible)
+      for (const mesh of [...this.native.meshes, ...this.native.lines]) sendNow(mesh);
     this.object.visible = true;
     shown.add(this.chunk);
     this.redraw();

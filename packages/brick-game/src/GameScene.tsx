@@ -25,6 +25,7 @@ import { FrameGovernor, useCappedDpr } from '@brick-workshop/render/governor-vie
 import type { BatchLayerStats, BatchStats } from '@brick-workshop/render/ldraw-batches';
 import { MINIFIG_BODY } from '@brick-workshop/render/minifig-parts';
 import { shaderSamples } from './samples.ts';
+import { warmUp } from './warm-up.ts';
 import { displayHex } from '@brick-workshop/render/ldraw-materials';
 import { WalkMode } from '@brick-workshop/walk/walk-view';
 import { Wanderers } from '@brick-workshop/npc/wanderers';
@@ -368,27 +369,20 @@ function FirstView({
     let frame = 0;
     const samples = sample && shaderSamples(sample, camera.position, scene);
     if (samples) scene.add(samples);
-    // Compile every shader the first view needs, then let two frames draw it, so the screen
-    // lifts off a finished picture and not the first hitch.
+    // Make every shader there is, then let two frames draw the first view, so the screen lifts
+    // off a finished picture and not the first hitch.
     const wait = (frames: number, then: () => void) => {
       invalidate();
       frame = requestAnimationFrame(() => (frames > 1 ? wait(frames - 1, then) : then()));
     };
-    // Not for ever: when a material is replaced while its shader compiles, three never gets round to
-    // saying that it is done.
-    const enough = new Promise((resolve) => setTimeout(resolve, COMPILE_WAIT));
-    void Promise.race([gl.compileAsync(scene, camera), enough])
-      .catch(() => {})
-      .then(() => {
-        if (cancelled) return;
-        // Their shadows have shaders too.
-        gl.shadowMap.needsUpdate = true;
-        wait(2, () => {
-          reported.current = true;
-          if (samples) scene.remove(samples);
-          onFirstView();
-        });
+    void warmUp(gl, scene, camera, COMPILE_WAIT).then(() => {
+      if (samples) scene.remove(samples);
+      if (cancelled) return;
+      wait(2, () => {
+        reported.current = true;
+        onFirstView();
       });
+    });
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
