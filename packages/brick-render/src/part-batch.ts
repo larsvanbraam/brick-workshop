@@ -91,6 +91,11 @@ class PartBatch {
       );
     }
     this.shapes.set(shape, mesh.getGeometryRangeAt(mesh.addGeometry(indexed))!);
+    // The first time all of it is sent, but three keeps what it was told of piece by piece until then,
+    // and would send all that again along with the next shape.
+    const { attributes, index } = mesh.geometry;
+    for (const each of [...Object.values(attributes), index!] as BufferAttribute[])
+      each.onUpload(() => each.clearUpdateRanges());
     mesh.visible = true;
   }
 
