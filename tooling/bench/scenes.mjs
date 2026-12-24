@@ -174,10 +174,12 @@ const glide = (time, speed = 25) => ({
     ),
 });
 
-const world = (app, port) => ({
+/** `seed` is which world to open, for a game that otherwise makes a new one every time: its save's key and number. */
+const world = (app, port, seed) => ({
   app,
   port,
   open: async (page, url, extra) => {
+    if (seed) await page.addInitScript(([key, value]) => localStorage.setItem(key, value), seed);
     await page.goto(`${url}/?bench${extra}`);
     await click(page);
     await page.evaluate(HELPERS);
@@ -220,7 +222,8 @@ export const GAMES = {
       crash: drive(190, 120, 0.45, 'clear', 0, true),
     },
   },
-  world: world('brick-world', 5302),
+  // Gliding here goes over meadow, forest, rock, snow, marsh and beach, with 51 trees, 15 animals and 8 people.
+  world: world('brick-world', 5302, ['brick-island:seed', '148']),
   island: world('brick-island', 5303),
   shift: {
     app: 'brick-shift',
