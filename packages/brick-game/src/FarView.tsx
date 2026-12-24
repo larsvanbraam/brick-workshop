@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -8,8 +8,10 @@ import {
   Mesh,
   MeshStandardMaterial,
 } from 'three';
+import { Courier } from '@brick-workshop/render/courier';
 import type { FarChunk } from './world/far.ts';
 import { EDGE_STEPS } from './world/far-mesh.ts';
+import type { FrameWork } from './frame-work.ts';
 import { WorldStore } from './world-store.ts';
 
 /**
@@ -153,39 +155,69 @@ export class ShownChunks {
 }
 
 /**
- * Every far chunk not yet shown in full, each its own mesh. One comes or goes nearly every frame
+ * Every far chunk, each its own mesh. One comes or goes nearly every frame
  * while the walker moves, so they are put in and taken out by hand: a list of a hundred and more
  * for React to go through each time cost several milliseconds of the frame.
  */
 export const FarLayer = memo(function FarLayer({
   store,
   shown,
+  work,
 }: {
   store: FarStore;
   /** Chunks shown in full: their far look is hidden. */
   shown: ShownChunks;
+  work: FrameWork;
 }) {
   const invalidate = useThree((state) => state.invalidate);
   const [group] = useState(() => new Group());
+  const [courier] = useState(() => new Courier());
   useEffect(() => {
-    const meshes = new Map<string, { chunk: FarChunk; mesh: Mesh }>();
+    /** `before` is the look a chunk had, on show until the one that takes its place has been sent. */
+    const looks = new Map<string, { chunk: FarChunk; mesh: Mesh; before?: Mesh }>();
+    group.add(courier.mesh);
+    const remove = (mesh: Mesh) => {
+      group.remove(mesh);
+      courier.forget(mesh);
+      mesh.geometry.dispose();
+    };
     const drop = (key: string) => {
-      const known = meshes.get(key);
-      if (!known) return;
-      group.remove(known.mesh);
-      known.mesh.geometry.dispose();
-      meshes.delete(key);
+      const look = looks.get(key);
+      if (!look) return;
+      remove(look.mesh);
+      if (look.before) remove(look.before);
+      looks.delete(key);
     };
     const update = () => {
       const chunks = store.all;
       const full = shown.getSnapshot();
-      for (const [key, { chunk }] of meshes)
-        if (full.has(key) || chunks.get(key) !== chunk) drop(key);
+      for (const key of looks.keys()) if (!chunks.has(key)) drop(key);
       for (const [key, chunk] of chunks) {
-        if (full.has(key) || meshes.has(key)) continue;
+        const was = looks.get(key);
+        // Under a chunk built in full it is only hidden: it is there at once when that goes.
+        const visible = !full.has(key);
+        if (was?.chunk === chunk) {
+          was.mesh.visible = visible;
+          if (was.before) was.before.visible = visible;
+          continue;
+        }
         const mesh = farMesh(chunk);
-        group.add(mesh);
-        meshes.set(key, { chunk, mesh });
+        mesh.visible = visible;
+        // A look that never got to be shown itself makes way at once for whoever is still up.
+        const pending = was && !was.mesh.parent;
+        if (pending) remove(was.mesh);
+        const look = { chunk, mesh, before: pending ? was.before : was?.mesh };
+        if (!pending && was?.before) remove(was.before);
+        looks.set(key, look);
+        const show = () => {
+          group.add(mesh);
+          if (look.before) remove(look.before);
+          look.before = undefined;
+          invalidate();
+        };
+        // Behind the loading screen there is no frame to spare.
+        if (work.rush) show();
+        else courier.take(mesh, show);
       }
       invalidate();
     };
@@ -193,8 +225,9 @@ export const FarLayer = memo(function FarLayer({
     const stops = [store.subscribe(update), shown.subscribe(update)];
     return () => {
       for (const stop of stops) stop();
-      for (const key of [...meshes.keys()]) drop(key);
+      for (const key of [...looks.keys()]) drop(key);
     };
-  }, [store, shown, group, invalidate]);
+  }, [store, shown, group, courier, work, invalidate]);
+  useFrame((_, delta) => courier.load(delta));
   return <primitive object={group} matrixAutoUpdate={false} dispose={null} />;
 });

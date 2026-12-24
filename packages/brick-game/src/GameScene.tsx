@@ -231,7 +231,7 @@ export function GameScene(props: GameSceneProps) {
         focus={focus}
         work={props.work}
       />
-      <FarLayer store={props.farChunks} shown={shown} />
+      <FarLayer store={props.farChunks} shown={shown} work={props.work} />
       <AudioListener />
       <WalkMode
         bricks={EMPTY}

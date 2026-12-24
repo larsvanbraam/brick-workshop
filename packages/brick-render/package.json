@@ -24,6 +24,10 @@
       "types": "./src/cinematic-look.ts",
       "import": "./src/cinematic-look.ts"
     },
+    "./courier": {
+      "types": "./src/courier.ts",
+      "import": "./src/courier.ts"
+    },
     "./fallback-batch": {
       "types": "./src/fallback-batch.ts",
       "import": "./src/fallback-batch.ts"
