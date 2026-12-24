@@ -1,13 +1,15 @@
 # Brick Workshop
 
 **Build with real LDraw parts, in the browser.** One engine that knows what holds together
-and what falls over, a workshop to design with it, and two games where a minifigure walks
-through a world made of the same bricks.
+and what falls over, a workshop to design with it, and four games where a minifigure runs
+loose in worlds made of the same bricks.
 
 <p align="center">
   <a href="#brick-studio"><b>Brick Studio</b></a> ·
   <a href="#brick-world"><b>Brick World</b></a> ·
   <a href="#brick-island"><b>Brick Island</b></a> ·
+  <a href="#brick--run"><b>Brick & Run</b></a> ·
+  <a href="#brick-shift"><b>Brick Shift</b></a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#how-its-organised">How it's organised</a>
 </p>
@@ -62,15 +64,38 @@ the vehicles parked about the island. There's no building here, just somewhere t
 [**Play Brick Island**](https://brick-island.larsvanbraam.nl) · run it locally with `pnpm dev:island` ·
 [Brick Island details](apps/brick-island/README.md)
 
-The two games share the `brick-game` core and bring their own `GameConfig`: see [brick-game](packages/brick-game/README.md#games-are-apps).
-
 ---
 
 ## Brick & Run
 
+<p align="center">
+  <a href="https://brick-and-run.larsvanbraam.nl"><img src="apps/brick-and-run/public/og-image.jpg" alt="Brick & Run" width="720"></a>
+</p>
+
 **A send-up of open-world crime games.** Borrow cars, do odd jobs and knock down buildings in Brickami,
-a sunny city of bricks, while the Brick Separators try to take you apart. Run it locally with
-`pnpm dev:run` · [Brick & Run details](apps/brick-and-run/README.md)
+a sunny city of bricks, while the Brick Separators try to take you apart.
+
+- Drive, sail or fly whatever you find, from tractors and jet skis to an airliner.
+- Smash things for their bricks, then build ramps, barricades and bunkers with them.
+- Crack bank vaults, find fifteen weapons and dress for the occasion.
+
+[**Play Brick & Run**](https://brick-and-run.larsvanbraam.nl) · run it locally with `pnpm dev:run` ·
+[Brick & Run details](apps/brick-and-run/README.md)
+
+---
+
+## Brick Shift
+
+<p align="center">
+  <a href="https://brick-shift.larsvanbraam.nl"><img src="apps/brick-shift/public/og-image.jpg" alt="Brick Shift" width="720"></a>
+</p>
+
+**A puzzle-platformer where gravity follows the studs under your feet.** Walk into a stud wall and
+it becomes the floor; step onto smooth tiles up there and you fall. Fifteen chambers of lasers, doors
+and turntables, a pocketful of bricks to make your own way with, and an endless run after that.
+
+[**Play Brick Shift**](https://brick-shift.larsvanbraam.nl) · run it locally with `pnpm dev:shift` ·
+[Brick Shift details](apps/brick-shift/README.md)
 
 ---
 
@@ -81,7 +106,7 @@ Requires Node.js 22.18+, 24.11+ or 26+ and pnpm 12.16.1.
 ```sh
 pnpm install
 pnpm ldraw:fetch   # optional: download the LDraw library into data/ldraw
-pnpm dev:studio    # or pnpm dev:world, pnpm dev:island
+pnpm dev:studio    # or dev:world, dev:island, dev:run, dev:shift, dev:portfolio
 ```
 
 Each dev server starts on http://localhost:5173, or the next free port. Without the LDraw
@@ -95,12 +120,12 @@ pnpm build   # typecheck, all apps, engine and adapter packages
 pnpm fmt     # format the workspace
 ```
 
-`pnpm build:studio` builds one app only; there are also `build:world`, `build:island` and
-`build:packages`.
+`pnpm build:studio` builds one app only; there are also `build:world`, `build:island`,
+`build:run`, `build:shift`, `build:portfolio` and `build:packages`.
 
 ## How it's organised
 
-Everything builds on `brick-engine`; the three apps sit on top.
+Everything builds on `brick-engine`; the apps sit on top.
 
 | Package                                     | What it does                                                                                                             |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -113,8 +138,10 @@ Everything builds on `brick-engine`; the three apps sit on top.
 | [`brick-vehicles`](packages/brick-vehicles) | Drivable vehicles, their models and sounds.                                                                              |
 | [`brick-audio`](packages/brick-audio)       | The music composer and voices.                                                                                           |
 
-`apps/brick-world` and `apps/brick-island` each hold a game (its config, world and extras) on top of `brick-game`. `data` holds the
-local, Git-ignored LDraw library and inventory downloads.
+`apps/brick-world`, `apps/brick-island` and `apps/brick-and-run` each hold a game on top of `brick-game`: its world, its extras
+and the [`GameConfig`](packages/brick-game/README.md#games-are-apps) it passes in. `apps/brick-shift` has a core of its own, as its
+gravity turns, and shares the drawing, minifigure and sound packages. [`apps/portfolio`](apps/portfolio/README.md) is a homepage
+in the shape of a brick-built desk. `data` holds the local, Git-ignored LDraw library and inventory downloads.
 
 ## Go deeper
 
@@ -131,7 +158,7 @@ and sets `VITE_WORKSHOP_GENERATION=false` to hide generation. Saving to
 `builds/` and previews of arbitrary library parts need the local server.
 
 The games deploy as their own Vercel projects from the same repository. Set a project's
-**Root Directory** to `apps/brick-world` or `apps/brick-island` (leave "Include files
+**Root Directory** to the game's folder, such as `apps/brick-and-run` (leave "Include files
 outside the root directory" on) and that app's `vercel.json` does the rest. It fetches the
 same LDraw library, builds the game as a static site into the app's `dist` and needs no
 environment variables.
