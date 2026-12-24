@@ -1515,6 +1515,7 @@ function Game({
           walkWorld={walk}
           revision={revision}
           models={library.models}
+          lost={library.lost}
           buildArea={FRAME}
           distance={distance}
           spawn={spawn}

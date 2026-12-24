@@ -142,6 +142,9 @@ class ChunkDraw implements ChunkDrawing {
   private readonly around: Surroundings;
   private pieces: readonly Brick[] = [];
   private models: Models = {};
+  private lost: ReadonlySet<string> = new Set();
+  /** Whether it was ever built, or had to wait for its parts. */
+  private asked = false;
   /** The loaded parts among the chunk's own: a part's model never changes once it is there. */
   private loaded = '';
   private level: StudLevel;
@@ -169,19 +172,28 @@ class ChunkDraw implements ChunkDrawing {
       pace.speed > HURRY ? 'tiny' : studLevel(chunkDistance(chunk, around.buildArea, here), 'full');
   }
 
-  /** Draws these pieces, with the models there are by now. */
-  set(pieces: readonly Brick[], models: Models) {
+  /**
+   * Draws these pieces, with the models there are by now. A chunk that is not on show yet waits for
+   * those still on their way, its far look standing in: building it from simple shapes first and then
+   * again took dozens of buffers and shaders that nothing else needs. `lost` are the parts that will
+   * not come.
+   */
+  set(pieces: readonly Brick[], models: Models, lost: ReadonlySet<string>) {
     const edited = this.pieces !== pieces;
-    if (!edited && this.models === models) return;
+    if (!edited && this.models === models && this.lost === lost) return;
     this.pieces = pieces;
     this.models = models;
+    this.lost = lost;
     // The library hands over a new set of models whenever any part loads; the chunk is redrawn
     // only when one of the parts its own pieces use has come in, not on every load elsewhere.
     const used = new Set<string>();
     for (const brick of pieces) if (models[brick.partId]) used.add(brick.partId);
+    if (!this.object.visible)
+      for (const { partId } of pieces) if (!(partId in models) && !lost.has(partId)) return;
     const loaded = [...used].sort().join(',');
-    const same = loaded === this.loaded;
+    const same = loaded === this.loaded && this.asked;
     this.loaded = loaded;
+    this.asked = true;
     if (!edited && same) return;
     if (this.building || !this.object.visible || !same || !this.editAtOnce()) this.build();
   }
@@ -268,7 +280,7 @@ class ChunkDraw implements ChunkDrawing {
     const level = hurry ? hurriedLevel(this.level, distance) : studLevel(distance, this.level);
     if (level === this.level) return;
     this.level = level;
-    this.build();
+    if (this.asked) this.build();
   }
 
   dispose() {
@@ -286,6 +298,7 @@ class ChunkDraw implements ChunkDrawing {
 export const ChunkLayer = memo(function ChunkLayer({
   store,
   models,
+  lost,
   buildArea,
   drawings,
   shown,
@@ -294,6 +307,8 @@ export const ChunkLayer = memo(function ChunkLayer({
 }: {
   store: WorldStore<readonly Brick[]>;
   models: Models;
+  /** Parts there is no model of, which are drawn as simple shapes. */
+  lost: ReadonlySet<string>;
   buildArea: number;
   /** Filled with what each chunk draws. */
   drawings: Map<string, ChunkDrawing>;
@@ -306,7 +321,7 @@ export const ChunkLayer = memo(function ChunkLayer({
   const invalidate = useThree((state) => state.invalidate);
   const [group] = useState(() => new Group());
   const [draws] = useState(() => new Map<string, ChunkDraw>());
-  const [latest] = useState(() => ({ models }));
+  const [latest] = useState(() => ({ models, lost }));
   useEffect(() => {
     const around = { camera, buildArea, focus, shown, work, invalidate };
     const drop = (key: string, draw: ChunkDraw) => {
@@ -327,7 +342,7 @@ export const ChunkLayer = memo(function ChunkLayer({
           drawings.set(key, draw);
           group.add(draw.object);
         }
-        draw.set(pieces, latest.models);
+        draw.set(pieces, latest.models, latest.lost);
       }
       invalidate();
     };
@@ -339,12 +354,12 @@ export const ChunkLayer = memo(function ChunkLayer({
     };
   }, [store, camera, buildArea, focus, shown, work, invalidate, draws, drawings, group, latest]);
   useEffect(() => {
-    latest.models = models;
+    Object.assign(latest, { models, lost });
     for (const [key, draw] of draws) {
       const pieces = store.all.get(key);
-      if (pieces) draw.set(pieces, models);
+      if (pieces) draw.set(pieces, models, lost);
     }
-  }, [models, latest, draws, store]);
+  }, [models, lost, latest, draws, store]);
   useFrame((state) => {
     const { elapsedTime } = state.clock;
     const frustum = viewFrustum(state.camera, elapsedTime);

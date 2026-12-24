@@ -90,6 +90,8 @@ export interface GameSceneProps {
   /** Bumped whenever the world changes. */
   revision: number;
   models: Record<string, Group>;
+  /** Parts there is no model of. */
+  lost: ReadonlySet<string>;
   buildArea: number;
   /**
    * Where the minifigure starts, in build-grid studs; a resumed game adds the height it stood at
@@ -221,6 +223,7 @@ export function GameScene(props: GameSceneProps) {
       <ChunkLayer
         store={props.liveChunks}
         models={models}
+        lost={props.lost}
         buildArea={buildArea}
         drawings={drawings}
         shown={shown}

@@ -31,6 +31,8 @@ type Library = {
    * them as fallback shapes first would build thousands of throwaway meshes for a big model.
    */
   pending: readonly string[];
+  /** Required parts that will not come: these are drawn as fallback shapes. */
+  lost: ReadonlySet<string>;
 };
 
 let pendingCatalog: Promise<LibraryCatalog> | undefined;
@@ -223,7 +225,9 @@ export function useLDrawLibrary(
   const { baked } = options;
   // Keyed by the list's identity, so a caller that memoizes it pays for the sort once per change.
   const requiredKey = useMemo(() => [...new Set(requiredParts)].sort().join('\0'), [requiredParts]);
-  const [library, setLibrary] = useState<Omit<Library, 'pending'> & { failed: readonly string[] }>({
+  const [library, setLibrary] = useState<
+    Omit<Library, 'pending' | 'lost'> & { failed: readonly string[] }
+  >({
     status: 'loading',
     models: {},
     message: 'Loading LDraw geometry',
@@ -260,18 +264,19 @@ export function useLDrawLibrary(
       cancelled = true;
     };
   }, [requiredKey, baked]);
+  const lost = useMemo(() => new Set(library.failed), [library.failed]);
   const pending = useMemo(() => {
     if (settledKey === requiredKey || !requiredKey) return [];
-    const failed = new Set(library.failed);
-    return requiredKey.split('\0').filter((id) => !(id in library.models) && !failed.has(id));
-  }, [requiredKey, settledKey, library.models, library.failed]);
+    return requiredKey.split('\0').filter((id) => !(id in library.models) && !lost.has(id));
+  }, [requiredKey, settledKey, library.models, lost]);
   return useMemo(
     () => ({
       status: library.status,
       models: library.models,
       message: library.message,
       pending,
+      lost,
     }),
-    [library.status, library.models, library.message, pending],
+    [library.status, library.models, library.message, pending, lost],
   );
 }
