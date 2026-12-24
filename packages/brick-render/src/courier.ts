@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, Sphere } from 'three';
+import type { LineSegments } from 'three';
 
 /**
  * Bytes for the GPU in a second, about: a steady stream that keeps up with a car, and by
@@ -6,6 +7,8 @@ import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, Sphere } from
  * three million.
  */
 const PACE = 16_000_000;
+
+type Carried = Mesh | LineSegments;
 
 /**
  * Takes big meshes to the GPU an array or two a frame, ahead of their being drawn: three sends all of a
@@ -15,7 +18,7 @@ const PACE = 16_000_000;
 export class Courier {
   readonly mesh: Mesh;
   private room = 0;
-  private readonly waiting: { mesh: Mesh; left: BufferAttribute[]; done: () => void }[] = [];
+  private readonly waiting: { mesh: Carried; left: BufferAttribute[]; done: () => void }[] = [];
 
   constructor() {
     const geometry = new BufferGeometry();
@@ -29,7 +32,7 @@ export class Courier {
   }
 
   /** `done` is called once all of the mesh has gone. */
-  take(mesh: Mesh, done: () => void) {
+  take(mesh: Carried, done: () => void) {
     const { attributes, index } = mesh.geometry;
     this.waiting.push({
       mesh,
@@ -38,7 +41,7 @@ export class Courier {
     });
   }
 
-  forget(mesh: Mesh) {
+  forget(mesh: Carried) {
     const at = this.waiting.findIndex((each) => each.mesh === mesh);
     if (at >= 0) this.waiting.splice(at, 1);
   }

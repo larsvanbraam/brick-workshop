@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { atRest } from '@brick-workshop/render/at-rest';
+import { Courier } from '@brick-workshop/render/courier';
 import { EdgeLod } from '@brick-workshop/render/edge-lod';
+import { isPart } from '@brick-workshop/render/part-mesh';
 import { useFrame, useThree } from '@react-three/fiber';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { LineSegments, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import type { Group, Scene } from 'three';
 import { loadLDrawModels } from '@brick-workshop/render/ldraw';
 import { MINIFIG_PARTS } from '@brick-workshop/render/minifig-parts';
@@ -217,6 +219,7 @@ export function Vehicles({
     invalidate();
   }, [driving, onDrive, onNear, onViewChange, active, paused, view, invalidate]);
 
+  const [courier] = useState(() => new Courier());
   const held = useRef(new Set<string>());
   const [sounds] = useState(() => new DriveSounds());
   useEffect(() => sounds.setEnabled(sound), [sounds, sound]);
@@ -554,7 +557,9 @@ export function Vehicles({
         wake.follow(vehicle, delta, camera.position);
       }
       restOf(rig, scene).pose(vehicle, y);
+      if (!isSent(rig, far, courier) && far > CLOSE) rig.root.visible = false;
     }
+    courier.load(delta);
 
     // A steam locomotive's chimney puffs while it works, harder the faster it goes.
     for (const vehicle of vehicles) {
@@ -689,6 +694,7 @@ export function Vehicles({
   );
   return (
     <>
+      <primitive object={courier.mesh} dispose={null} />
       <primitive object={smoke.group} dispose={null} />
       <primitive object={wake.mesh} dispose={null} />
       <primitive object={tyres.lines} dispose={null} />
@@ -747,6 +753,30 @@ function edgesOf(rig: VehicleRig) {
   let own = edges.get(rig);
   if (!own) edges.set(rig, (own = new EdgeLod([rig.root, ...rig.trailers])));
   return own;
+}
+
+/** Studs away from which one's model is sent ahead, past where the fog closes, and near enough not to wait for it. */
+const AHEAD = 200;
+const CLOSE = 40;
+const sent = new WeakMap<VehicleRig, { done: boolean }>();
+/**
+ * Whether a vehicle's body is with the graphics card, which it is sent to a bit at a time once it comes
+ * within reach: a megabyte or more, which would hold up the frame it was first seen in.
+ */
+function isSent(rig: VehicleRig, far: number, courier: Courier) {
+  let state = sent.get(rig);
+  if (!state && far < AHEAD) {
+    const own: { done: boolean } = { done: false };
+    sent.set(rig, (state = own));
+    let left = 0;
+    rig.body.traverse((object) => {
+      if (!(object instanceof Mesh || object instanceof LineSegments) || isPart(object)) return;
+      left++;
+      courier.take(object, () => (own.done = --left === 0));
+    });
+    own.done = left === 0;
+  }
+  return state?.done ?? false;
 }
 
 /** Notices when one is sprayed, or becomes another kind altogether. */
