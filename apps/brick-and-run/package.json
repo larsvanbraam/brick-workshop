@@ -7,6 +7,7 @@
     "dev": "vp dev",
     "build": "tsc -b && vp build",
     "preview": "vp preview",
+    "share": "node share/share.mjs",
     "trailer": "node trailer/make.mjs"
   },
   "dependencies": {
