@@ -758,9 +758,12 @@ function* bakeLook(baked: Baked, covered: ReadonlySet<string>, key: string): Gen
       geometry.setAttribute(name, new BufferAttribute(data, itemSize(name)));
     return geometry;
   };
+  // The edges along a curve's outline are only drawn right by the camera, and are the bulk of what a
+  // part sends to the GPU: a far look does without.
+  const far = [LOW_STUDS, TINY_STUDS, NO_STUDS].some((level) => covered.has(level));
   const lines = {} as Look['lines'];
   for (const kind of LINE_KINDS) {
-    lines[kind] = lineGeometry(kind);
+    lines[kind] = far && !INDEXED_LINES.has(kind) ? null : lineGeometry(kind);
     if (lines[kind]) yield;
   }
   return { key, baked, surfaces, lines, linesAt: {} as Look['linesAt'], holders: 0 };
@@ -871,6 +874,10 @@ class GeometryStore {
       indices: this.indices.used,
       maxIndices: this.indices.size,
     };
+  }
+
+  get unsent() {
+    return this.waiting.reduce((bytes, { count }) => bytes + count * 4, 0);
   }
 
   /** Whether a geometry fits without growing. */
@@ -1155,7 +1162,7 @@ const surfaceStore = (finish: string): StoreKind => (isGlass(finish) ? 'glass' :
  * way (the same `colorize`) and are drawn by the same renderer; a look goes once no batch holds it.
  *
  * `room` sizes the buffers up front, for a world that would otherwise outgrow them time and again.
- * Should it need more all the same, that goes in small buffers next to them, a sixteenth of the size:
+ * Should it need more all the same, that goes in small buffers next to them, a thirty-second of the size:
  * a few more draw calls, where sending it all again to bigger ones would hold up a frame.
  */
 export class LookCache {
@@ -1180,6 +1187,14 @@ export class LookCache {
     for (const stores of Object.values(this.stores)) for (const store of stores) store.send(gl);
   }
 
+  /** Bytes the next `send` has to send. */
+  get unsent() {
+    let bytes = 0;
+    for (const stores of Object.values(this.stores))
+      for (const store of stores) bytes += store.unsent;
+    return bytes;
+  }
+
   /** The store that is there from the start. */
   mainStore(kind: StoreKind) {
     return this.stores[kind][0];
@@ -1191,10 +1206,10 @@ export class LookCache {
     const room = this.room[kind];
     let store = stores.find((each) => each.fits(geometry));
     if (!store && room) {
-      const sixteenth = (size: number, least = 0) => Math.max(Math.ceil(size / 16), least);
+      const some = (size: number, least = 0) => Math.max(Math.ceil(size / 32), least);
       store = new GeometryStore({
-        vertices: sixteenth(room.vertices, geometry.getAttribute('position').count),
-        indices: sixteenth(room.indices, geometry.index?.count),
+        vertices: some(room.vertices, geometry.getAttribute('position').count),
+        indices: some(room.indices, geometry.index?.count),
       });
       stores.push(store);
     }
@@ -2074,7 +2089,7 @@ export class LDrawBatch {
 
   /**
    * `low` draws studs as eight-sided prisms without edges, `none` leaves every stud out, and both
-   * leave out the hollow undersides, for a chunk far from the camera: a stud
+   * leave out the hollow undersides and the conditional edges, for a chunk far from the camera: a stud
    * is a few dozen triangles and a ring of edge segments, and at that distance it is a pixel or two. Bricks are rewritten
    * on the next update (`changes` counts them), which can be sliced like any other.
    */

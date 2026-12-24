@@ -9,6 +9,7 @@ import type { BatchEntry, StudLevel } from '@brick-workshop/render/ldraw-batches
 import { burySteps } from './buried.ts';
 import { CHUNK } from './chunks.ts';
 import type { ShownChunks } from './FarView.tsx';
+import { ENOUGH } from './frame-work.ts';
 import type { FrameWork } from './frame-work.ts';
 import { requestShadows } from './shadows.ts';
 import { sendNow } from './warm-up.ts';
@@ -22,12 +23,12 @@ export interface ChunkDrawing {
 
 /** Parts baked once for every chunk: the same few dozen parts and colors fill them all. */
 const CHUNK_LOOKS = new LookCache({
-  // Room for all that a world at the normal distance was seen to need and a third more, some 100 MB.
-  // What a longer distance needs besides goes in small buffers of its own.
-  faces: { vertices: 1_048_576, indices: 2_621_440 },
+  // Room for all that the busiest land was seen to need at the normal distance, some 120 MB. What a
+  // longer distance needs besides goes in small buffers of its own.
+  faces: { vertices: 1_572_864, indices: 4_194_304 },
   glass: { vertices: 16_384, indices: 32_768 },
-  edges: { vertices: 393_216, indices: 786_432 },
-  conditional: { vertices: 524_288, indices: 0 },
+  edges: { vertices: 655_360, indices: 1_310_720 },
+  conditional: { vertices: 327_680, indices: 0 },
 });
 
 /**
@@ -120,6 +121,13 @@ interface Surroundings {
   work: FrameWork;
   invalidate: () => void;
 }
+
+/**
+ * Bytes of new parts for the GPU in a millisecond, about: making them is quick next to sending them.
+ * By the millisecond, as a chunk has to be there in time whatever the display: hills at a car's pace
+ * take some nine million a second.
+ */
+const PACE = 14_000;
 
 /** The most pieces an edit changes at once, in the frame it is made; more take their turn. */
 const AT_ONCE = 200;
@@ -223,8 +231,8 @@ class ChunkDraw implements ChunkDrawing {
     this.around.work.add(this.buildSteps(++this.builds));
   }
 
-  private *buildSteps(build: number): Generator<void, void> {
-    const { buildArea, shown } = this.around;
+  private *buildSteps(build: number): Generator<typeof ENOUGH | void, void> {
+    const { buildArea, shown, work } = this.around;
     // Called off before its turn came.
     if (build !== this.builds) return;
     const { batched, fallback } = yield* this.split();
@@ -232,7 +240,7 @@ class ChunkDraw implements ChunkDrawing {
     this.native.setStudLevel(this.level);
     const steps = this.native.updateSteps(batched, buildArea);
     while (!steps.next().done) {
-      yield;
+      yield CHUNK_LOOKS.unsent > PACE * work.frameTime ? ENOUGH : undefined;
       if (build !== this.builds) return;
     }
     this.building = false;

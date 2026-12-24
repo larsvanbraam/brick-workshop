@@ -1,8 +1,9 @@
 /**
  * Work that would hold up a frame in one go, as steps of a fraction of a millisecond with a `yield`
- * between them.
+ * between them. One that yields `ENOUGH` leaves it at that for this frame, however little time it took.
  */
-export type Steps = Generator<void, unknown>;
+export type Steps = Generator<typeof ENOUGH | void, unknown>;
+export const ENOUGH = 'enough';
 
 /** How much of the time from one frame to the next goes to work, and its bounds in milliseconds. */
 const SHARE = 0.24;
@@ -34,6 +35,11 @@ export class FrameWork {
     return this.soon.length;
   }
 
+  /** Milliseconds from one frame to the next, as they have been coming; no more than at 60 a second. */
+  get frameTime() {
+    return Math.min(this.period, 1000 / 60);
+  }
+
   /** What a frame can spare, from how fast they have been coming. */
   get budget() {
     return this.rush ? RUSH : Math.min(MOST, Math.max(LEAST, this.period * SHARE));
@@ -49,8 +55,9 @@ export class FrameWork {
     for (;;) {
       const queue = this.soon.length ? this.soon : this.later;
       if (!queue.length) return;
-      if (queue[0].next().done) queue.shift();
-      if (performance.now() >= deadline) return;
+      const { done, value } = queue[0].next();
+      if (done) queue.shift();
+      if ((value === ENOUGH && !this.rush) || performance.now() >= deadline) return;
     }
   }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test';
-import { FrameWork } from './frame-work.ts';
+import { ENOUGH, FrameWork } from './frame-work.ts';
+import type { Steps } from './frame-work.ts';
 
 describe('work spread over frames', () => {
   it('stops at the budget, goes on where it was and leaves what can wait for last', () => {
@@ -26,6 +27,24 @@ describe('work spread over frames', () => {
     expect(done).toEqual(['a0', 'a1', 'a2', 'a3', 'a4', 'b0', 'late0']);
     expect(work.waiting).toBe(0);
     clock.mockRestore();
+  });
+
+  it('leaves it at that for a frame when a job says so', () => {
+    const work = new FrameWork();
+    work.rush = false;
+    const done: number[] = [];
+    work.add(
+      (function* (): Steps {
+        done.push(1);
+        yield ENOUGH;
+        done.push(2);
+        return undefined;
+      })(),
+    );
+    work.run(0);
+    expect(done).toEqual([1]);
+    work.run(16);
+    expect(done).toEqual([1, 2]);
   });
 
   it('takes less of each frame the faster they come', () => {
